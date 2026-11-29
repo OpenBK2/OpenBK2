@@ -6,6 +6,7 @@
 
 #include "3Dmotor_export.h"
 
+#include <string>
 #include <vector>
 
 namespace NDb
@@ -117,9 +118,18 @@ struct ISkeletonAnimator : public CFuncBase<SSkeletonPose>, public IChannelAnima
 
 	virtual CFuncBase<SFBTransform> *CreateTransform( const std::string &szBoneName ) = 0;
 	virtual CFuncBase<SFBTransform> *CreateTransform( int nBoneIndex ) = 0;
+	virtual IAnimMutator *GetSpecialMutator() const = 0;
 };
 
 _3DMOTOR_EXPORT ISkeletonAnimator *CreateSkeletonAnimator( const SSkeletonHandle &skeleton, CFuncBase<STime> *_pTime );
+
+// Bone 0 is the root. All other bones are its children, with bind positions in mesh space.
+_3DMOTOR_EXPORT ISkeletonAnimator *CreateProceduralSkeletonAnimator( const std::vector<std::string> &boneNames,
+                                                                     const std::vector<CVec3> &bindPositions,
+                                                                     CFuncBase<STime> *pTime );
+_3DMOTOR_EXPORT bool MatchesProceduralSkeleton( ISkeletonAnimator *pAnimator,
+                                                const std::vector<std::string> &boneNames,
+                                                const std::vector<CVec3> &bindPositions );
 
 // Retract opposite the muzzle's local +Z firing axis by a world-space distance at firing time.
 // Store the offset in the recoil bone's frame so it continues to follow turret aiming.

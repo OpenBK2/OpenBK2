@@ -876,10 +876,11 @@ CObjectBase *CGameView::CreateMesh( const SMeshInfo &meshInfo,
 	{
 		meshBound.Create( animStuff.GetAnimation(), animStuff.GetModel() );
 	}
-	// we suppose, that if animation present, then object is potentially animated (CPtr to avoid memory leaks else)
-	if ( animStuff.GetAnimation() && animStuff.GetModel() && animStuff.GetModel()->pSkeleton )
+	// Generated meshes supply a complete skinning pose without an authored model or skeleton resource.
+	const NDb::SModel *pModel = animStuff.GetModel();
+	if ( animStuff.GetAnimation() && ( !pModel || pModel->pSkeleton ) )
 	{
-		pBind = new CBind( animStuff.GetAnimation(), animStuff.GetModel()->pSkeleton, 0 );
+		pBind = new CBind( animStuff.GetAnimation(), pModel ? pModel->pSkeleton.GetPtr() : nullptr, 0 );
 		pMMXAnimation = MakeMMXAnimation( pBind );
 	}
 

@@ -49,6 +49,18 @@ void CTreeFallingMutator::Setup( NAnimation::ISkeletonAnimator *pAnimator,
 	fAnimLength = nFallDuration;
 }
 
+void CTreeFallingMutator::RebindProceduralTwigs( int nTwigCount, float fNewEffectHeight )
+{
+	// Keep the saved fall angles in order. Newly grown twigs counter-rotate without extra jitter.
+	leafBones.resize( nTwigCount, SLeafMutatorData{ 0, 0.0f, fEndAngle } );
+	int nBone = 1;
+	for ( auto &leaf : leafBones )
+	{
+		leaf.nBoneIndex = nBone++;
+	}
+	fEffectHeight = fNewEffectHeight;
+}
+
 float CTreeFallingMutator::GetCoeffForTime( int nTime )
 {
 	if ( bFinished )
@@ -106,23 +118,27 @@ void CTreeFallingMutator::TransformLeafBone( NAnimation::SBoneTransform *pTransf
 
 void CTreeFallingMutator::MutateSkeletonPose( NAnimation::SSkeletonPose *pPose )
 {
+	NAnimation::SBoneTransform *pRoot = pPose ? pPose->GetBone( 0 ) : nullptr;
+	if ( !pRoot )
+	{
+		return;
+	}
 	float fCoeff = GetCoeffForTime( pTimer->GetGameTime() - nStartTime );
 
 	CQuat qRot( fCoeff * fEndAngle, vRotAxis );
 	CQuat qEffectRot( fCoeff * fEndAngle, vEffectRotAxis );
 
-	NAnimation::SBoneTransform *pTransform = pPose->GetBone( 0 );
-	TransformRootBone( pTransform, qRot );
+	TransformRootBone( pRoot, qRot );
 	for ( std::list<SLeafMutatorData>::const_iterator it = leafBones.begin(); it != leafBones.end(); ++it )
 	{
-		if ( it->nBoneIndex == -1 )
+		NAnimation::SBoneTransform *pLeaf = pPose->GetBone( it->nBoneIndex );
+		if ( !pLeaf )
 		{
 			continue;
 		}
 		CQuat qInverseRot( -fCoeff * it->fNormalRotAngle, vRotAxis );
 		CQuat qRndRot( fCoeff * it->fMaxRotAngle, 0.0f, 0.0f, 1.0f );
-		pTransform = pPose->GetBone( it->nBoneIndex );
-		TransformLeafBone( pTransform, qInverseRot * qRndRot );
+		TransformLeafBone( pLeaf, qInverseRot * qRndRot );
 	}
 
 	if ( !bFinished && nEffectID != -1 )

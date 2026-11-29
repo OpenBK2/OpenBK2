@@ -1,6 +1,11 @@
 
 # AGENT LEARNINGS
 
+- A tree can tip correctly at the root even when its foliage ignores every
+  twig joint. Exercise the actual fall mutator and compare the same seeded
+  tree with and without twig motion. Check both that the leaf tips move and
+  that their attachment points stay on the wood.
+
 - A saved procedural placement stores its seed and recipe reference. When
   adding random recipe parameters, draw them on a separate stream and compare
   an equal-endpoint recipe with the old mesh at the same seed.

@@ -23,6 +23,8 @@ public:
 	            const CVec3 &_vPos3,
 	            const std::vector<std::string> &leafNames ) override;
 
+	void RebindProceduralTwigs( int nTwigCount );
+
 	bool NeedUpdate() override;
 	void MutateSkeletonPose( NAnimation::SSkeletonPose *pPose ) override;
 	int operator&( IBinSaver &saver ) override;

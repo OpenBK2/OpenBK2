@@ -271,6 +271,11 @@ public:
 	                     const std::vector<SDesiredBoneMove> &boneMutation ) override;
 	void SetSpecialMutator( IAnimMutator *pMutator ) override;
 
+	IAnimMutator *GetSpecialMutator() const override
+	{
+		return pSpecMutator;
+	}
+
 	bool GetBonePosition( const char *pszBoneName, CVec3 *pResTranslation ) override;
 	bool GetBonePosition( int nBoneIndex, CVec3 *pResTranslation ) override;
 	bool GetBonePosition( const char *pszBoneName, SHMatrix *pRes ) override;

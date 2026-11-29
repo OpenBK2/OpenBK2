@@ -329,6 +329,79 @@ CGltfSkeletonAnimator::CGltfSkeletonAnimator( const SSkeletonHandle &_skeletonH,
 	SetGlobalPositionInternal( identity );
 }
 
+CGltfSkeletonAnimator::CGltfSkeletonAnimator( const std::vector<std::string> &boneNames,
+                                              const std::vector<CVec3> &bindPositions,
+                                              CFuncBase<STime> *_pTime )
+	: CGltfSkeletonAnimator()
+{
+	pTime = _pTime;
+	skeleton.boneNames = boneNames;
+	generatedBindPositions = bindPositions;
+	BuildGeneratedSkeleton();
+}
+
+void CGltfSkeletonAnimator::BuildGeneratedSkeleton()
+{
+	const size_t count = generatedBindPositions.size();
+	if ( count == 0 || skeleton.boneNames.size() != count )
+	{
+		skeleton = NGltf::SSkeletonDefinition();
+		return;
+	}
+	skeleton.boneByName.clear();
+	skeleton.parents.assign( count, 0 );
+	skeleton.parents[0] = -1;
+	skeleton.restPose.assign( count, SBoneTransform() );
+	skeleton.inverseBindMatrices.resize( count );
+	for ( size_t i = 0; i < count; ++i )
+	{
+		const auto &name = skeleton.boneNames[i];
+		if ( name.empty() || !skeleton.boneByName.emplace( name, static_cast<int>( i ) ).second )
+		{
+			skeleton = NGltf::SSkeletonDefinition();
+			return;
+		}
+		const CVec3 &pivot = generatedBindPositions[i];
+		const CVec3 local = i == 0 ? pivot : pivot - generatedBindPositions.front();
+		SBoneTransform &rest = skeleton.restPose[i];
+		rest.Position[0] = local.x;
+		rest.Position[1] = local.y;
+		rest.Position[2] = local.z;
+		// Mesh vertices are already in tree space. Undo the rest translation before applying the posed bone.
+		SHMatrix &inverse = skeleton.inverseBindMatrices[i];
+		Identity( &inverse );
+		inverse._14 = -pivot.x;
+		inverse._24 = -pivot.y;
+		inverse._34 = -pivot.z;
+	}
+	InitPose();
+}
+
+ISkeletonAnimator *CreateProceduralSkeletonAnimator( const std::vector<std::string> &boneNames,
+                                                     const std::vector<CVec3> &bindPositions,
+                                                     CFuncBase<STime> *pTime )
+{
+	if ( !pTime )
+	{
+		return nullptr;
+	}
+	auto *pAnimator = new CGltfSkeletonAnimator( boneNames, bindPositions, pTime );
+	if ( !pAnimator->HasSkeleton() )
+	{
+		delete pAnimator;
+		return nullptr;
+	}
+	return pAnimator;
+}
+
+bool MatchesProceduralSkeleton( ISkeletonAnimator *pAnimator,
+                                const std::vector<std::string> &boneNames,
+                                const std::vector<CVec3> &bindPositions )
+{
+	const auto *pGenerated = dynamic_cast<CGltfSkeletonAnimator *>( pAnimator );
+	return pGenerated && pGenerated->MatchesGeneratedSkeleton( boneNames, bindPositions );
+}
+
 void CGltfSkeletonAnimator::Create( const SSkeletonHandle &_skeletonH, CFuncBase<STime> *_pTime )
 {
 	skeletonH = _skeletonH;
@@ -359,6 +432,11 @@ void CGltfSkeletonAnimator::Create( const SSkeletonHandle &_skeletonH, CFuncBase
 		pSkeletonFile.reset();
 		return;
 	}
+	InitPose();
+}
+
+void CGltfSkeletonAnimator::InitPose()
+{
 	value.localPose = skeleton.restPose;
 	value.worldPose.resize( skeleton.restPose.size() );
 	value.compositePose.resize( skeleton.restPose.size() );
@@ -850,6 +928,31 @@ bool CGltfSkeletonAnimator::NeedUpdate()
 	CheckJustLoaded();
 	const bool timeChanged = pTime.Refresh();
 	const bool transformChanged = pGlobalTransform && pGlobalTransform.Refresh();
+	if ( !generatedBindPositions.empty() )
+	{
+		if ( bSmthChanged || transformChanged )
+		{
+			bSmthChanged = false;
+			bGeneratedMutatorWasActive = IsValid( pSpecMutator );
+			return true;
+		}
+		if ( !timeChanged )
+		{
+			return false;
+		}
+		const bool wasActive = bGeneratedMutatorWasActive;
+		bGeneratedMutatorWasActive = IsValid( pSpecMutator ) && pSpecMutator->NeedUpdate();
+		if ( wasActive || bGeneratedMutatorWasActive )
+		{
+			// A wind mutator that just became calm needs one final sample to return the leaves to rest.
+			return true;
+		}
+		const STime from = (std::min)( tGeneratedPoseSample, pTime->GetValue() );
+		return bBoneMutatorsEnabled &&
+		       std::any_of( boneMutators.begin(),
+		                    boneMutators.end(),
+		                    [from]( const auto &bone ) { return bone.IsEnabled() && bone.GetEnd() > from; } );
+	}
 	if ( bSmthChanged )
 	{
 		bSmthChanged = false;
@@ -876,6 +979,7 @@ void CGltfSkeletonAnimator::Recalc()
 	// Everything below rewrites the local pose; the BuildMatrices() at the end revalidates.
 	bMatricesValid = false;
 	const STime time = pTime->GetValue();
+	tGeneratedPoseSample = time;
 	if ( pGlobalTransform )
 	{
 		pGlobalTransform.Refresh();
@@ -921,6 +1025,11 @@ void CGltfSkeletonAnimator::Recalc()
 CGltfSkeletonAnimator::SAnimID CGltfSkeletonAnimator::AddAnimation(
 		STime tStartTime, const SAnimHandle &h, bool bLoop, float fSpeed, float fWeight, STime tEndTime )
 {
+	// The template model's clips were authored for different bind positions. Generated bones use their own mutators.
+	if ( !generatedBindPositions.empty() )
+	{
+		return -1;
+	}
 	Touch();
 	SAnimationHolder holder;
 	holder.tStartTime = tStartTime;
@@ -1212,6 +1321,7 @@ CFuncBase<SFBTransform> *CGltfSkeletonAnimator::CreateTransform( const std::stri
 
 CFuncBase<SFBTransform> *CGltfSkeletonAnimator::CreateTransform( int index )
 {
+	CheckJustLoaded();
 	if ( index < 0 || index >= static_cast<int>( skeleton.boneNames.size() ) )
 	{
 		return 0;
@@ -1235,6 +1345,12 @@ int CGltfSkeletonAnimator::operator&( CStructureSaver &f )
 	f.Add( 10, &tTransitDuration );
 	f.Add( 11, &boneMutators );
 	f.Add( 12, &bBoneMutatorsEnabled );
+	f.Add( 13, &generatedBindPositions );
+	if ( !generatedBindPositions.empty() )
+	{
+		// File-backed rigs recover their names from the asset. Generated rigs keep the exact skin order in the save.
+		f.Add( 14, &skeleton.boneNames );
+	}
 	if ( f.IsReading() )
 	{
 		bJustLoaded = true;
@@ -1249,7 +1365,14 @@ void CGltfSkeletonAnimator::CheckJustLoaded()
 		return;
 	}
 	const std::vector<SSimpleBoneMutator> savedMutators = boneMutators;
-	Create( skeletonH, pTime );
+	if ( generatedBindPositions.empty() )
+	{
+		Create( skeletonH, pTime );
+	}
+	else
+	{
+		BuildGeneratedSkeleton();
+	}
 	if ( savedMutators.size() == boneMutators.size() )
 	{
 		boneMutators = savedMutators;

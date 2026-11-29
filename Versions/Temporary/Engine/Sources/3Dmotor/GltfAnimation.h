@@ -56,6 +56,9 @@ class CGltfSkeletonAnimator : public ISkeletonAnimator, public IGetBone
 	CObj<IAnimMutator> pSpecMutator;
 	NGltf::TGltfFilePtr pSkeletonFile;
 	NGltf::SSkeletonDefinition skeleton;
+	std::vector<CVec3> generatedBindPositions;
+	STime tGeneratedPoseSample = 0;
+	bool bGeneratedMutatorWasActive = false;
 	std::vector<SAnimationHolder> animations;
 	std::vector<SSimpleBoneMutator> boneMutators;
 	bool bBoneMutatorsEnabled;
@@ -68,6 +71,8 @@ class CGltfSkeletonAnimator : public ISkeletonAnimator, public IGetBone
 	STime tTransitDuration;
 
 	void Create( const SSkeletonHandle &_skeletonH, CFuncBase<STime> *_pTime );
+	void BuildGeneratedSkeleton();
+	void InitPose();
 	bool BindAnimation( SAnimationHolder *pHolder );
 	bool SelectAnimationRange( SAnimationHolder *pHolder );
 	bool SelectAnimationRange( SAnimationHolder *pHolder,
@@ -101,12 +106,20 @@ public:
 			const NGltf::TGltfFilePtr &file, const std::string &clipName, int firstFrame, int lastFrame, float *seconds );
 	CGltfSkeletonAnimator();
 	CGltfSkeletonAnimator( const SSkeletonHandle &_skeletonH, CFuncBase<STime> *_pTime );
+	CGltfSkeletonAnimator( const std::vector<std::string> &boneNames,
+	                       const std::vector<CVec3> &bindPositions,
+	                       CFuncBase<STime> *_pTime );
 
 	~CGltfSkeletonAnimator() override {}
 
 	bool HasSkeleton() const
 	{
 		return !skeleton.boneNames.empty();
+	}
+
+	bool MatchesGeneratedSkeleton( const std::vector<std::string> &names, const std::vector<CVec3> &positions ) const
+	{
+		return !generatedBindPositions.empty() && generatedBindPositions == positions && skeleton.boneNames == names;
 	}
 
 	int operator&( CStructureSaver &f ) override;
@@ -166,6 +179,11 @@ public:
 	                     const STime &tStart,
 	                     const std::vector<SDesiredBoneMove> &boneMutation ) override;
 	void SetSpecialMutator( IAnimMutator *pMutator ) override;
+
+	IAnimMutator *GetSpecialMutator() const override
+	{
+		return pSpecMutator;
+	}
 
 	CFuncBase<SFBTransform> *CreateTransform( const std::string &szBoneName ) override;
 	CFuncBase<SFBTransform> *CreateTransform( int nBoneIndex ) override;

@@ -8,7 +8,7 @@ target_compile_definitions(UnitIconRendering_test PRIVATE NOMINMAX
     ICON_CAMERA_SCHEMA="${CMAKE_SOURCE_DIR}/Versions/Current/Data/types.xml")
 add_unit_test(MultiplayerSceneDebug SceneB2 Stats_B2_M1 System Misc zlib gr2)
 add_unit_test(ProceduralRock SceneB2 3DLib Stats_B2_M1 libdb System Misc zlib gr2)
-add_unit_test(ProceduralTree SceneB2 3DLib Stats_B2_M1 libdb System Misc zlib gr2)
+add_unit_test(ProceduralTree SceneB2 3Dmotor 3DLib Stats_B2_M1 libdb System Misc zlib gr2)
 if(WIN32)
     set_property(TARGET UnitIconRendering_test APPEND PROPERTY LINK_DEPENDS
         $<TARGET_FILE:SceneB2> $<TARGET_FILE:libdb> $<TARGET_FILE:System>)

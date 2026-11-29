@@ -6,6 +6,8 @@
 #include "TreeWindMutator.h"
 #include "WindController.h"
 
+#include <numeric>
+
 #define TIME_COEFF 1
 
 void CTreeWindMutator::Setup( NAnimation::ISkeletonAnimator *pAnimator,
@@ -25,8 +27,20 @@ void CTreeWindMutator::Setup( NAnimation::ISkeletonAnimator *pAnimator,
 	}
 }
 
+void CTreeWindMutator::RebindProceduralTwigs( int nTwigCount )
+{
+	// The regenerated rig assigns one contiguous bone after the trunk to every foliage spray.
+	leafBones.resize( nTwigCount );
+	std::iota( leafBones.begin(), leafBones.end(), 1 );
+}
+
 void CTreeWindMutator::MutateSkeletonPose( NAnimation::SSkeletonPose *pPose )
 {
+	NAnimation::SBoneTransform *pRoot = pPose ? pPose->GetBone( 0 ) : nullptr;
+	if ( !pRoot )
+	{
+		return;
+	}
 	NTimer::STime curTime = Singleton<IGameTimer>()->GetGameTime();
 
 	if ( curTime > lastUpdateTime )
@@ -58,16 +72,14 @@ void CTreeWindMutator::MutateSkeletonPose( NAnimation::SSkeletonPose *pPose )
 	qInverseRot.UnitInverse();
 	CQuat qRndRot( fMagnitude * fCoeffSinRnd * fMaxTurn * 0.3f, fCoeffCos, fCoeffSin, 2.0f, true );
 
-	NAnimation::SBoneTransform *pTransform = pPose->GetBone( 0 );
-	TransformRootBone( pTransform, qRot );
+	TransformRootBone( pRoot, qRot );
 	for ( std::vector<int>::const_iterator it = leafBones.begin(); it != leafBones.end(); ++it )
 	{
 		if ( *it == -1 )
 		{
 			continue;
 		}
-		pTransform = pPose->GetBone( *it );
-		TransformLeafBone( pTransform, qInverseRot * qRndRot );
+		TransformLeafBone( pPose->GetBone( *it ), qInverseRot * qRndRot );
 	}
 }
 

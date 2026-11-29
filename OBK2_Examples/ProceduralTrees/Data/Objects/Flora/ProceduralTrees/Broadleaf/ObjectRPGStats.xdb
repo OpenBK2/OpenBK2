@@ -2646,16 +2646,6 @@
 	<FallEffect href="/Scene/Effects/All/Destructions/TreeFall_ComplexEffect.xdb#xpointer(/ComplexEffect)" />
 	<FallDuration>3000</FallDuration>
 	<FallCycles>2</FallCycles>
-	<SpecificJoints>
-		<Item>Twig01</Item>
-		<Item>Twig02</Item>
-		<Item>Twig03</Item>
-		<Item>Twig04</Item>
-		<Item>Twig05</Item>
-		<Item>Twig06</Item>
-		<Item>Twig07</Item>
-		<Item>Twig08</Item>
-	</SpecificJoints>
 	<HideForPerformance>false</HideForPerformance>
 	<SeasonedEffectExplosion href="/Scene/Effects/All/treecrash/treecrash_complexseasonedeffect.xdb#xpointer(/ComplexSeasonedEffect)" />
 	<SeasonedEffectDeath href="" />

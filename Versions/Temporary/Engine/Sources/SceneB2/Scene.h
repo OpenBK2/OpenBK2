@@ -10,6 +10,8 @@
 #include "SceneB2_export.h"
 
 #include <cstdint>
+#include <string>
+#include <vector>
 
 struct SGameMessage;
 
@@ -166,6 +168,8 @@ struct IScene : public CObjectBase
 	                                 int nSeed,
 	                                 const CVec3 &vPos,
 	                                 const CQuat &qRot ) = 0;
+	// Override the stock fall and wind inputs only while the generated, animated tree is visible.
+	virtual void GetProceduralTreeAnimationInfo( int nID, std::vector<std::string> *pJoints, float *pHeight ) const = 0;
 
 	// CRAP - ugly, should to pass a special object to screen
 	virtual void AddInterfaceObject( struct IWindow *pScreen,

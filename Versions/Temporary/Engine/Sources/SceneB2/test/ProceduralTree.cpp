@@ -2,6 +2,7 @@
 
 #include "3DLib/Bound.h"
 #include "3DLib/GGeometry.h"
+#include "3Dmotor/GAnimation.hpp"
 #include "SceneB2/ProceduralTree.h"
 #include "Stats_B2_M1/RPGStats.h"
 #include "System/Dg.h"
@@ -155,6 +156,118 @@ TEST( ProceduralTree, HeightVariesWithinTheAuthoredRangeAndRepeatsPerSeed )
 	EXPECT_GT( tallest, shortest );
 }
 
+TEST( ProceduralTree, FoliageBonesAndBoundsMatchTheGeneratedSprays )
+{
+	CObj<NDb::SProceduralTreeRecipe> recipe = new NDb::SProceduralTreeRecipe;
+	recipe->nBranchCount = 24;
+	recipe->fHeightMin = 8.0f;
+	recipe->fHeightMax = 20.0f;
+	for ( uint32_t seed : { 0u, 7u, UINT32_MAX } )
+	{
+		SCOPED_TRACE( seed );
+		SProceduralTreeRig rig;
+		CObj<CPtrFuncBase<NGScene::CObjectInfo>> tree = CreateProceduralTree( *recipe, seed, nullptr, &rig );
+		ASSERT_TRUE( tree );
+		ASSERT_EQ( rig.bindPositions.size(), 50u );
+		ASSERT_EQ( rig.boneNames.size(), rig.bindPositions.size() );
+		EXPECT_EQ( rig.boneNames.front(), "Root" );
+		EXPECT_EQ( rig.bindPositions.front(), VNULL3 );
+		EXPECT_EQ( rig.boneNames[1], "Twig01" );
+		EXPECT_EQ( rig.boneNames.back(), "Twig49" );
+		EXPECT_EQ( rig.fHeight, rig.bindPositions.back().z );
+		const auto &mesh = *tree->GetValue();
+		ASSERT_EQ( mesh.GetWeights().size(), mesh.GetPositions().size() );
+		std::vector<int> vertices( rig.bindPositions.size() );
+		std::vector<int> hubs( vertices.size() );
+		for ( size_t i = 0; i < mesh.GetPositions().size(); ++i )
+		{
+			const CVec3 &point = mesh.GetPositions()[i];
+			const auto &weight = mesh.GetWeights()[i];
+			const size_t bone = weight.cBoneIndices[0];
+			ASSERT_LT( bone, vertices.size() );
+			++vertices[bone];
+			EXPECT_EQ( weight.fWeights[0], 1.0f );
+			const CVec3 &pivot = bone == 0 ? point : rig.bindPositions[bone];
+			if ( bone != 0 && pivot == point )
+			{
+				++hubs[bone];
+			}
+			// A leaf corner can reach this far along any axis while its twig rotates.
+			const float radius = fabs( point - pivot );
+			const CVec3 d = rig.animatedBounds.s.ptCenter - pivot;
+			EXPECT_LE( std::abs( d.x ) + radius, rig.animatedBounds.ptHalfBox.x + 0.00001f );
+			EXPECT_LE( std::abs( d.y ) + radius, rig.animatedBounds.ptHalfBox.y + 0.00001f );
+			EXPECT_LE( std::abs( d.z ) + radius, rig.animatedBounds.ptHalfBox.z + 0.00001f );
+		}
+		EXPECT_GT( vertices[0], 5 );
+		for ( size_t i = 1; i < vertices.size(); ++i )
+		{
+			EXPECT_EQ( vertices[i], 5 );
+			EXPECT_EQ( hubs[i], 1 );
+		}
+	}
+}
+
+namespace
+{
+DEFINE_DG_CONSTANT_NODE( CTestTreeTime, STime );
+} // namespace
+
+TEST( ProceduralTree, EachTwigRotatesIndependentlyWhileItsAttachmentFollowsTheFallingTrunk )
+{
+	CObj<NDb::SProceduralTreeRecipe> recipe = new NDb::SProceduralTreeRecipe;
+	SProceduralTreeRig rig;
+	CObj<CPtrFuncBase<NGScene::CObjectInfo>> tree = CreateProceduralTree( *recipe, 42, nullptr, &rig );
+	ASSERT_TRUE( tree );
+	ASSERT_GT( rig.boneNames.size(), 9u );
+	CObj<CTestTreeTime> time = new CTestTreeTime( 0 );
+	CDGPtr<NAnimation::ISkeletonAnimator> animator =
+			NAnimation::CreateProceduralSkeletonAnimator( rig.boneNames, rig.bindPositions, time );
+	ASSERT_TRUE( animator );
+	auto *bones = dynamic_cast<NAnimation::IGetBone *>( animator.GetPtr() );
+	ASSERT_NE( bones, nullptr );
+	animator.Refresh();
+	SHMatrix identity;
+	Identity( &identity );
+	EXPECT_EQ( animator->GetValue().compositePose, std::vector<SHMatrix>( rig.boneNames.size(), identity ) );
+	for ( size_t i = 0; i < rig.boneNames.size(); ++i )
+	{
+		CVec3 position;
+		EXPECT_EQ( bones->GetBoneIndex( rig.boneNames[i].c_str() ), static_cast<int>( i ) );
+		ASSERT_TRUE( animator->GetBonePosition( rig.boneNames[i].c_str(), &position ) );
+		EXPECT_EQ( position, rig.bindPositions[i] );
+	}
+	// A twig beyond the stock tree's eight joints must rotate independently of the first eight.
+	animator->SetBoneMutator( "Root", 0, { { 100, CQuat( FP_PI * 0.5f, V3_AXIS_X ) } } );
+	animator->SetBoneMutator( "Twig09", 0, { { 100, CQuat( FP_PI * 0.5f, V3_AXIS_Z ) } } );
+	time->Set( 100 );
+	MarkNewDGFrame();
+	animator.Refresh();
+	const auto &palette = animator->GetValue().compositePose;
+	ASSERT_EQ( palette.size(), rig.bindPositions.size() );
+	CVec3 tip;
+	palette[0].RotateHVector( &tip, rig.bindPositions.back() );
+	EXPECT_GT( fabs( tip - rig.bindPositions.back() ), rig.fHeight * 0.5f );
+	for ( size_t i = 1; i < palette.size(); ++i )
+	{
+		const CVec3 &pivot = rig.bindPositions[i];
+		CVec3 fixed, attached, rigidCorner, animatedCorner;
+		palette[0].RotateHVector( &fixed, pivot );
+		palette[i].RotateHVector( &attached, pivot );
+		EXPECT_LT( fabs( fixed - attached ), 0.0001f );
+		palette[0].RotateHVector( &rigidCorner, pivot + V3_AXIS_X );
+		palette[i].RotateHVector( &animatedCorner, pivot + V3_AXIS_X );
+		if ( i == 9 )
+		{
+			EXPECT_GT( fabs( animatedCorner - rigidCorner ), 1.0f );
+		}
+		else
+		{
+			EXPECT_LT( fabs( animatedCorner - rigidCorner ), 0.0001f );
+		}
+	}
+}
+
 TEST( ProceduralTree, BranchCountRangeIncludesBothEnds )
 {
 	CObj<NDb::SProceduralTreeRecipe> recipe = new NDb::SProceduralTreeRecipe;
@@ -166,17 +279,22 @@ TEST( ProceduralTree, BranchCountRangeIncludesBothEnds )
 	for ( uint32_t seed = 0; seed < 16; ++seed )
 	{
 		SCOPED_TRACE( seed );
-		CObj<CPtrFuncBase<NGScene::CObjectInfo>> tree = CreateProceduralTree( *recipe, seed, nullptr );
+		SProceduralTreeRig rig;
+		CObj<CPtrFuncBase<NGScene::CObjectInfo>> tree = CreateProceduralTree( *recipe, seed, nullptr, &rig );
 		ASSERT_TRUE( tree );
+		SProceduralTreeRig fourRig, fiveRig;
 		fixed->nBranchCountMin = fixed->nBranchCountMax = 4;
-		CObj<CPtrFuncBase<NGScene::CObjectInfo>> four = CreateProceduralTree( *fixed, seed, nullptr );
+		CObj<CPtrFuncBase<NGScene::CObjectInfo>> four = CreateProceduralTree( *fixed, seed, nullptr, &fourRig );
 		fixed->nBranchCountMin = fixed->nBranchCountMax = 5;
-		CObj<CPtrFuncBase<NGScene::CObjectInfo>> five = CreateProceduralTree( *fixed, seed, nullptr );
+		CObj<CPtrFuncBase<NGScene::CObjectInfo>> five = CreateProceduralTree( *fixed, seed, nullptr, &fiveRig );
 		ASSERT_TRUE( four && five );
 		const auto &positions = tree->GetValue()->GetPositions();
 		const bool hasFour = positions == four->GetValue()->GetPositions();
 		const bool hasFive = positions == five->GetValue()->GetPositions();
 		EXPECT_NE( hasFour, hasFive );
+		EXPECT_EQ( rig.boneNames.size(), hasFour ? 10u : 12u );
+		EXPECT_EQ( rig.boneNames, hasFour ? fourRig.boneNames : fiveRig.boneNames );
+		EXPECT_EQ( rig.bindPositions, hasFour ? fourRig.bindPositions : fiveRig.bindPositions );
 		sawFour |= hasFour;
 		sawFive |= hasFive;
 	}

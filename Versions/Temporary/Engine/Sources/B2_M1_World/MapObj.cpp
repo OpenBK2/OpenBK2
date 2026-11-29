@@ -1242,7 +1242,8 @@ void PlayComplexEffect( const int nID,
 
 bool RunDefaultObjectAnimation( const NDb::SSkeleton *pSkeleton, NAnimation::ISkeletonAnimator *pAnimator )
 {
-	if ( pAnimator == 0 )
+	// A generated rig can animate even when its template has no authored skeleton or idle clips.
+	if ( !pSkeleton || !pAnimator )
 	{
 		return false;
 	}

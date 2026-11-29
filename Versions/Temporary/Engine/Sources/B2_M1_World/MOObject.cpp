@@ -116,8 +116,11 @@ bool CMOObject::Create( const int nUniqueID,
 			{ //It's a tree! And the "animated trees" are on. Add wind mutator.
 				if ( pAnimator )
 				{
+					// Use the same named joints that the generated crown was bound to.
+					std::vector<std::string> joints = pStats->specificJoints;
+					Scene()->GetProceduralTreeAnimationInfo( GetID(), &joints, nullptr );
 					CPtr<ITreeWindMutator> pMutator = MakeObject<ITreeWindMutator>( ITreeWindMutator::typeID );
-					pMutator->Setup( pAnimator, GetCenter(), pStats->specificJoints );
+					pMutator->Setup( pAnimator, GetCenter(), joints );
 					pAnimator->SetSpecialMutator( pMutator );
 				}
 			}
@@ -209,14 +212,18 @@ void CMOObject::AIUpdateFall( const SAITreeBrokenUpdate *pUpdate )
 			{
 				nEffectID = PlayComplexEffect( nEffectID, pStats->pFallEffect, pUpdate->nUpdateTime, vPos );
 			}
+			// The falling crown uses this placement's bound joints and actual trunk height.
+			std::vector<std::string> joints = pStats->specificJoints;
+			float fObjectHeight = static_cast<float>( pStats->nObjectHeight );
+			Scene()->GetProceduralTreeAnimationInfo( GetID(), &joints, &fObjectHeight );
 			pMutator->Setup( pAnimator,
 			                 pUpdate->vDir,
 			                 fAngle,
 			                 qRot,
-			                 pStats->specificJoints,
+			                 joints,
 			                 nEffectID,
 			                 vPos,
-			                 pStats->nObjectHeight * 0.66f,
+			                 fObjectHeight * 0.66f,
 			                 pStats->fFallCycles,
 			                 pStats->nFallDuration,
 			                 pUpdate->nUpdateTime );

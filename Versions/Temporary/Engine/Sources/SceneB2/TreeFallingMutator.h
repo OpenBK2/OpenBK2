@@ -17,7 +17,7 @@ class CTreeFallingMutator : public ITreeFallingMutator
 	};
 
 	//
-	int nRootBoneIdx;
+	int nRootBoneIdx = 0;
 	float fEndAngle;
 	CPtr<IGameTimer> pTimer;
 	NTimer::STime nStartTime;
@@ -52,6 +52,8 @@ public:
 	            float fFallCycles,
 	            int nFallDuration,
 	            NTimer::STime timeStart ) override;
+
+	void RebindProceduralTwigs( int nTwigCount, float fNewEffectHeight );
 
 	bool NeedUpdate() override
 	{

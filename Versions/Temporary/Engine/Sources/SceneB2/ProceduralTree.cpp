@@ -12,6 +12,8 @@
 #include <random>
 #include <vector>
 
+#include <fmt/format.h>
+
 namespace
 {
 // A fork starts at an existing joint. Each limb has its own radius there so a twig
@@ -361,7 +363,7 @@ class CTreeGeometry : public CPtrFuncBase<NGScene::CObjectInfo>
 	CTreeGeometry() {}
 
 public:
-	CTreeGeometry( const STreeSkeleton &tree, SBound *pBound )
+	CTreeGeometry( const STreeSkeleton &tree, SBound *pBound, SProceduralTreeRig *pRig )
 	{
 		NGScene::CObjectInfo::SData mesh;
 		AddTrunk( &mesh, tree );
@@ -373,21 +375,57 @@ public:
 		const CVec3 right = Horizontal( tree.fRootAngle ) * fRootSize;
 		const float fRootHeight = fRootSize * 0.30f;
 		AddFan( &mesh, V3_AXIS_Z * fRootHeight, { 0, right, V3_AXIS_Z ^ right, fRootHeight, 3 }, false );
+		NGScene::SVertexWeight weight;
+		weight.fWeights[0] = 1.0f;
+		SBoundCalcer animated;
+		if ( pRig )
+		{
+			mesh.weights.assign( mesh.verts.size(), weight );
+			pRig->boneNames = { "Root" };
+			pRig->bindPositions = { VNULL3 };
+			pRig->boneNames.reserve( tree.foliage.size() + 1 );
+			pRig->bindPositions.reserve( tree.foliage.size() + 1 );
+		}
 		for ( const SLeafSpray &spray : tree.foliage )
 		{
-			AddFan( &mesh, tree.joints[spray.nJoint], spray, true );
+			const CVec3 &pivot = tree.joints[spray.nJoint];
+			const size_t first = mesh.verts.size();
+			AddFan( &mesh, pivot, spray, true );
+			if ( pRig )
+			{
+				// Assign the skin index and its joint together, in the logical tree's growth order.
+				const size_t index = pRig->bindPositions.size();
+				pRig->boneNames.push_back( fmt::format( "Twig{:02}", index ) );
+				pRig->bindPositions.push_back( pivot );
+				weight.cBoneIndices[0] = static_cast<uint8_t>( index );
+				mesh.weights.resize( mesh.verts.size(), weight );
+				// The leaf card can turn through any angle about this attachment during a fall.
+				float radiusSquared = 0.0f;
+				for ( size_t i = first; i < mesh.verts.size(); ++i )
+				{
+					radiusSquared = (std::max)( radiusSquared, fabs2( mesh.verts[i].pos - pivot ) );
+				}
+				animated.Add( pivot, std::sqrt( radiusSquared ) );
+			}
 		}
-		if ( pBound )
+		if ( pBound || pRig )
 		{
 			SBoundCalcer bounds;
 			bounds.LookSet( mesh.verts, []( const NGScene::SVertex &v ) -> const CVec3 & { return v.pos; } );
-			bounds.Make( pBound );
+			if ( pBound )
+			{
+				bounds.Make( pBound );
+			}
+			if ( pRig )
+			{
+				animated.Add( bounds );
+				animated.Make( &pRig->animatedBounds );
+			}
 		}
-		// The stock leaf bones have different pivots. The root tracks whole-tree
-		// motion, including wind and falling, without moving twigs off their limbs.
-		NGScene::SVertexWeight root;
-		root.fWeights[0] = 1.0f;
-		mesh.weights.assign( mesh.verts.size(), root );
+		if ( !pRig )
+		{
+			mesh.weights.assign( mesh.verts.size(), weight );
+		}
 		pValue = new NGScene::CObjectInfo;
 		pValue->Assign( mesh, false );
 	}
@@ -397,6 +435,12 @@ public:
 
 CPtrFuncBase<NGScene::CObjectInfo> *
 CreateProceduralTree( const NDb::SProceduralTreeRecipe &r, uint32_t nSeed, SBound *pBound )
+{
+	return CreateProceduralTree( r, nSeed, pBound, nullptr );
+}
+
+CPtrFuncBase<NGScene::CObjectInfo> *
+CreateProceduralTree( const NDb::SProceduralTreeRecipe &r, uint32_t nSeed, SBound *pBound, SProceduralTreeRig *pRig )
 {
 	const SRecipeRange height( r.fHeightMin, r.fHeightMax, r.fHeight );
 	const SRecipeRange crownRadius( r.fCrownRadiusMin, r.fCrownRadiusMax, r.fCrownRadius );
@@ -425,5 +469,9 @@ CreateProceduralTree( const NDb::SProceduralTreeRecipe &r, uint32_t nSeed, SBoun
 	                                 random.Sample( branchLift ),
 	                                 random.Sample( trunkBend ),
 	                                 random.Sample( foliageScale ) };
-	return new CTreeGeometry( GrowSkeleton( params, nSeed ), pBound );
+	if ( pRig )
+	{
+		pRig->fHeight = params.fHeight;
+	}
+	return new CTreeGeometry( GrowSkeleton( params, nSeed ), pBound, pRig );
 }

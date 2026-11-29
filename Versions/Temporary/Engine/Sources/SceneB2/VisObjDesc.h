@@ -289,7 +289,7 @@ struct SAnimatedVisObjDescBase : public SModelVisObjDesc
 
 	NAnimation::ISkeletonAnimator *GetAnimator( bool bRefreshAnimator ) override
 	{
-		if ( bRefreshAnimator )
+		if ( bRefreshAnimator && pAnimator )
 		{
 			pAnimator.Refresh();
 		}

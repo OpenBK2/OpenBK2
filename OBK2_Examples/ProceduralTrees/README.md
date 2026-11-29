@@ -32,3 +32,5 @@ Edit [Tree.xdb](Data/Objects/Flora/ProceduralTrees/Broadleaf/Tree.xdb) to change
 Existing recipes with single values keep their original seeded shapes. You can migrate one property at a time. For instance, an older recipe with `Height` set to `12` needs only `HeightMax` set to `16` to produce trunks from 12 to 16. Updating a recipe also changes trees already placed with it, including earlier placements of this Broadleaf example.
 
 The [placeable object](Data/Objects/Flora/ProceduralTrees/Broadleaf/ObjectRPGStats.xdb) uses the original Tree's picking hull, passability and fall effects. If you make a much larger or smaller species, adjust its gameplay footprint to suit.
+
+Broadleaf generates a twig joint for each leaf spray. Each main bough has two, one at its tip and one on its fork, and the crown has one at the top. A tree with 12 boughs therefore has 25 joints named `Twig01` through `Twig25`, plus the `Root` joint that tips the trunk. Wind and falls use this placement's generated joints automatically. You can leave `SpecificJoints` empty in the object stats. The fall effect follows the height of that tree.

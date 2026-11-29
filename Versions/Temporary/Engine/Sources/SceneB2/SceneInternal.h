@@ -707,6 +707,7 @@ public:
 	                         int nSeed,
 	                         const CVec3 &vPos,
 	                         const CQuat &qRot ) override;
+	void GetProceduralTreeAnimationInfo( int nID, std::vector<std::string> *pJoints, float *pHeight ) const override;
 
 	bool ChangeModel( const int nObjectID, const NDb::SModel *pModel ) override;
 	NAnimation::ISkeletonAnimator *GetAnimator( const int nID, bool bRefreshAnimator = true ) override;

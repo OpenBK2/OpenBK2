@@ -2,10 +2,13 @@
 
 #include "3DLib/Transform.h"
 #include "3Dmotor/DBScene.h"
+#include "3Dmotor/GAnimation.hpp"
 #include "ProceduralRock.h"
 #include "ProceduralTree.h"
 #include "SceneInternal.h"
 #include "Stats_B2_M1/RPGStats.h"
+#include "TreeFallingMutator.h"
+#include "TreeWindMutator.h"
 #include "VisObjDesc.h"
 
 static CPtrFuncBase<NGScene::CObjectInfo> *
@@ -90,11 +93,15 @@ class CProceduralTreeBound : public CFuncBase<SBound>
 
 	void Recalc() override
 	{
-		// The whole tree follows the root, including when a vehicle tips the crown onto the ground.
+		// The local bounds include the full sweep of each leaf spray. The root tips that volume with the trunk.
 		const auto &bones = pAnimator->GetValue().compositePose;
 		if ( !bones.empty() )
 		{
 			TransformBound( &value, localBounds, bones.front() );
+		}
+		else
+		{
+			value = localBounds;
 		}
 	}
 
@@ -119,6 +126,46 @@ struct SProceduralTreeVisObjDesc : public SAnimatedStaticVisObjDesc
 	OBJECT_NOCOPY_METHODS( SProceduralTreeVisObjDesc );
 	CObj<CPtrFuncBase<NGScene::CObjectInfo>> pGeometry;
 	SBound bounds = {};
+	SProceduralTreeRig rig;
+
+	void PrepareGeneratedTree( CCSTime *pTimer )
+	{
+		if ( !pGeometry )
+		{
+			pGeometry = CreateProceduralTree( *pRecipe, static_cast<uint32_t>( nSeed ), &bounds, &rig );
+		}
+		if ( !pGeometry )
+		{
+			pAnimator = nullptr;
+			return;
+		}
+		if ( NAnimation::MatchesProceduralSkeleton( pAnimator, rig.boneNames, rig.bindPositions ) )
+		{
+			return;
+		}
+		// Older saves kept the seasonal animator. Carry a fall already in progress onto the new rig.
+		CObj<NAnimation::IAnimMutator> pMutator = pAnimator ? pAnimator->GetSpecialMutator() : nullptr;
+		pAnimator = NAnimation::CreateProceduralSkeletonAnimator( rig.boneNames, rig.bindPositions, pTimer );
+		if ( !pAnimator )
+		{
+			pGeometry = nullptr;
+			return;
+		}
+		pAnimator->SetGlobalTransform( pTransform );
+		if ( pMutator )
+		{
+			const int nTwigs = static_cast<int>( rig.boneNames.size() ) - 1;
+			if ( auto *pFall = dynamic_cast<CTreeFallingMutator *>( pMutator.GetPtr() ) )
+			{
+				pFall->RebindProceduralTwigs( nTwigs, Vis2AI( rig.fHeight ) * 0.66f );
+			}
+			else if ( auto *pWind = dynamic_cast<CTreeWindMutator *>( pMutator.GetPtr() ) )
+			{
+				pWind->RebindProceduralTwigs( nTwigs );
+			}
+			pAnimator->SetSpecialMutator( pMutator );
+		}
+	}
 
 public:
 	CDBPtr<NDb::SProceduralTreeRecipe> pRecipe;
@@ -134,25 +181,80 @@ public:
 		return 0;
 	}
 
-	CObjectBase *CreateModelMesh( NGScene::IGameView *pView ) override
+	void ReCreateObject( NGScene::IGameView *pView, CSyncSrc<IVisObj> *pSyncSrc, CCSTime *pTimer, bool bShowBB ) override
 	{
-		if ( pModel == pIntactModel && pRecipe && !pModel->materials.empty() && pModel->materials.front() )
+		if ( bHidden || !pModel )
 		{
-			if ( !pGeometry )
+			return;
+		}
+		if ( pModel == pIntactModel )
+		{
+			if ( pRecipe && !pModel->materials.empty() && pModel->materials.front() )
 			{
-				pGeometry = CreateProceduralTree( *pRecipe, static_cast<uint32_t>( nSeed ), &bounds );
+				PrepareGeneratedTree( pTimer );
 			}
-			if ( pGeometry )
+			else
 			{
-				// Keep the stock root animator for wind and falling, and the seasonal material for both bark and leaves.
-				pBounder = new CProceduralTreeBound( bounds, pAnimator );
-				return pView->CreateMesh( pView->MakeMeshInfo( pGeometry, pModel->materials.front() ),
-				                          pTransform.GetPtr(),
-				                          pBounder.GetPtr(),
-				                          NGScene::CMeshAnimStuff( pModel, pAnimator ) );
+				pGeometry = nullptr;
+				pAnimator = nullptr;
 			}
 		}
+		if ( !pAnimator && pModel->pSkeleton )
+		{
+			pAnimator = NAnimation::CreateSkeletonAnimator( NAnimation::SSkeletonHandle( pModel->pSkeleton, 0 ), pTimer );
+			if ( pAnimator )
+			{
+				pAnimator->SetGlobalTransform( pTransform );
+			}
+		}
+		SAnimatedStaticVisObjDesc::ReCreateObject( pView, pSyncSrc, pTimer, bShowBB );
+	}
+
+	void ChangeModel( const NDb::SModel *pNewModel,
+	                  CCSTime *pTimer,
+	                  NGScene::IGameView *pView,
+	                  CSyncSrc<IVisObj> *pSyncSrc,
+	                  bool bShowBB ) override
+	{
+		ClearObject();
+		if ( pModel != pNewModel && ( !pModel || !pNewModel || pModel == pIntactModel || pNewModel == pIntactModel ||
+		                              pModel->pSkeleton != pNewModel->pSkeleton ) )
+		{
+			// A damage model can share the intact material template's skeleton, but has its own skin indices.
+			attachedObjects.clear();
+			pAnimator = nullptr;
+		}
+		pModel = pNewModel;
+		ReCreateObject( pView, pSyncSrc, pTimer, bShowBB );
+	}
+
+	CObjectBase *CreateModelMesh( NGScene::IGameView *pView ) override
+	{
+		if ( pGeometry && pModel == pIntactModel )
+		{
+			pBounder = new CProceduralTreeBound( rig.animatedBounds, pAnimator );
+			return pView->CreateMesh( pView->MakeMeshInfo( pGeometry, pModel->materials.front() ),
+			                          pTransform.GetPtr(),
+			                          pBounder.GetPtr(),
+			                          NGScene::CMeshAnimStuff( nullptr, pAnimator ) );
+		}
 		return SAnimatedStaticVisObjDesc::CreateModelMesh( pView );
+	}
+
+	void GetAnimationInfo( std::vector<std::string> *pJoints, float *pHeight ) const
+	{
+		if ( pGeometry && pModel == pIntactModel )
+		{
+			if ( pJoints )
+			{
+				// Bone zero carries the wood. All remaining joints are generated foliage attachments.
+				pJoints->assign( rig.boneNames.begin() + 1, rig.boneNames.end() );
+			}
+			if ( pHeight )
+			{
+				*pHeight = Vis2AI( rig.fHeight );
+			}
+		}
 	}
 
 	void GetVisualBounds( CVec3 *pCenter, CVec3 *pHalfSize ) const override
@@ -188,20 +290,13 @@ int CScene::AddProceduralObject( int nID,
 	}
 	CPtr<SModelVisObjDesc> pDesc;
 	const auto *pTree = dynamic_cast<const NDb::SProceduralTreeRecipe *>( pRecipe );
-	if ( pTree && pModel->pSkeleton )
+	if ( pTree )
 	{
 		CPtr<SProceduralTreeVisObjDesc> pTreeDesc = new SProceduralTreeVisObjDesc();
 		pTreeDesc->pRecipe = pTree;
 		pTreeDesc->pIntactModel = pIntactModel;
 		pTreeDesc->nSeed = nSeed;
-		pTreeDesc->pAnimator = NAnimation::CreateSkeletonAnimator( NAnimation::SSkeletonHandle( pModel->pSkeleton, 0 ),
-		                                                           data[eScene]->pGameTimer );
-		if ( !pTreeDesc->pAnimator )
-		{
-			return -1;
-		}
 		pTreeDesc->pTransform = new CCSFBTransform;
-		pTreeDesc->pAnimator->SetGlobalTransform( pTreeDesc->pTransform );
 		pDesc = pTreeDesc;
 	}
 	else
@@ -226,6 +321,19 @@ int CScene::AddProceduralObject( int nID,
 	}
 	data[eScene]->visObjects[nObjectID] = pDesc;
 	return nObjectID;
+}
+
+void CScene::GetProceduralTreeAnimationInfo( int nID, std::vector<std::string> *pJoints, float *pHeight ) const
+{
+	const auto &objects = data[eScene]->visObjects;
+	const auto it = objects.find( nID );
+	if ( it != objects.end() )
+	{
+		if ( const auto *pTree = dynamic_cast<const SProceduralTreeVisObjDesc *>( it->second.GetPtr() ) )
+		{
+			pTree->GetAnimationInfo( pJoints, pHeight );
+		}
+	}
 }
 
 REGISTER_SAVELOAD_CLASS( SCENEB2, 0x10141BC6, SProceduralVisObjDesc );
