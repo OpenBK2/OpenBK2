@@ -1,6 +1,12 @@
 
 # AGENT LEARNINGS
 
+- A texel-center check on the stock small-rock atlas missed the black flank on
+  two procedural rocks. Check the engine's exported triangle UVs with bilinear
+  filtering across the shipped mip levels. To keep the requested artwork,
+  preserve every contributing texel and extend its edge colors before
+  generating smaller mip levels.
+
 - When copying a unit or flagstaff reference into a generated map, resolve the
   href relative to the reinforcement or party XDB first. Write the game-root
   path with its original xpointer so moving the reference preserves its target.

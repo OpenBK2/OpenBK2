@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ProceduralRockRecipe>
+	<Size>
+		<x>1.04</x>
+		<y>0.99</y>
+		<z>0.50</z>
+	</Size>
+	<Roughness>0.15</Roughness>
+</ProceduralRockRecipe>

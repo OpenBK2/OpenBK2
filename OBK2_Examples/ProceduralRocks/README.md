@@ -1,5 +1,32 @@
 # Procedural rocks
 
+## Paint a rock field
+
+The **ProceduralRocks** field scatters seven placeable rock types inside a polygon. Small stones follow the border, a band of boulders sits just inside them, and pebbles and chips fill the center.
+
+1. Copy the contents of this example's `Data` folder into your mod's data root, keeping the `Objects` and `Other` directories side by side. [Example data](Data)
+2. Open the mod in the current OpenBK2 Map Editor. Use **File > Register XDB** to register `Other/Field/All/Summer/ProceduralRocks.xdb`. Registering this one file is enough to paint the field. [Field preset](Data/Other/Field/All/Summer/ProceduralRocks.xdb)
+3. Open a map that uses `Summer_TGTerraSet`, such as `Maps/Multiplayer/Summer_Europe_2players_8x8/MapInfo.xdb`. In **Terrain > Fields**, choose the entry ending in `ProceduralRocks.xdb` under **Available fields**. Enable **Place Objects**. For an object-only field with the outline you draw, clear **Fill Terrain**, **Modify Terrain Heights**, and **Randomize Polygon**.
+4. On clear ground, click the corners of a square about 32 AI tiles across (16 terrain tiles). Press **Enter** to close the polygon. Adjust the outline if needed, then press **Enter** again to place the rocks.
+
+The field measures distance inward from the nearest edge of the polygon. A narrow strip needs to be more than 12 AI tiles wide to have room for the small center rocks.
+
+| Distance from the edge | Rock types |
+| --- | --- |
+| First 2 AI tiles | FlatShingle and FieldCobble |
+| Next 4 AI tiles | BroadBoulder, HighBoulder, and CraggyBoulder |
+| Remaining interior | WornPebble and SplitChip |
+
+![The seven generated rocks at seed 42 and the same scale, grouped by their position in the field.](RockFieldRecipes.png)
+
+The preview shows the generated meshes rendered offline with their Summer materials. Each time you paint a field, the editor chooses a position, a direction, and a `ProceduralSeed` for each rock. Saving the map preserves the group. To change just one rock's shape, edit its seed in the placement properties.
+
+FlatShingle and SplitChip use the same `BigStone05` boulder artwork as CraggyBoulder. Their copy preserves the original pixels sampled by the mesh and extends the edge colors before building the smaller mip levels. This keeps black atlas padding off the rocks when you zoom out. [Small stone texture](Data/Objects/SimpleObjects/RockField/SmallStone/Texture.xdb)
+
+Each rock folder contains a `Rock.xdb` recipe and a placeable `ObjectRPGStats.xdb`. For direct placement from a fresh editor session, register the rock's stats file and select it from the `ObjectRPGStats` tree under `Objects/SimpleObjects/RockField`. [Rock records](Data/Objects/SimpleObjects/RockField)
+
+To tune a band, change its `Width` in AI tiles or lower its `Ratio` to scatter fewer rocks. To use the field on another terrain set, copy the field XDB, change its `TerraSet` reference to match the map, and register the copy.
+
 ## Compare four placements
 
 The examples use the procedural recipe type from the current OpenBK2 database schema. If your editor uses a separate game-data installation, it needs the matching `types.xml` and the Rounded and Flat records. [Database schema](../../Versions/Current/Data/types.xml) · [Bundled rock records](../../Versions/Current/Data/Objects/SimpleObjects/ProceduralRocks)

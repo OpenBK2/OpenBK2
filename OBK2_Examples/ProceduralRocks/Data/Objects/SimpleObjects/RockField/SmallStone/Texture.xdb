@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Texture>
+	<!-- BigStone05/1/summer_1_texture.dds with edge padding around the rock's UV footprint. -->
+	<DestName href="Boulder.dds" />
+	<Type>REGULAR</Type>
+	<AddrType>CLAMP</AddrType>
+	<Format>TF_8888</Format>
+	<Width>64</Width>
+	<Height>64</Height>
+	<NMips>7</NMips>
+	<AverageColor>-10662348</AverageColor>
+	<StandardExport>false</StandardExport>
+</Texture>

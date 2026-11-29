@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Material>
+	<Texture href="Texture.xdb#xpointer(/Texture)" />
+	<LightingMode>L_NORMAL</LightingMode>
+	<Effect>M_GENERIC</Effect>
+	<AlphaMode>AM_OPAQUE</AlphaMode>
+</Material>

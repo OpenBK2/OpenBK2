@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Field>
+	<TerraSet href="/Terrain/TGTerraSet/Sets/Summer_TGTerraSet.xdb#xpointer(/TGTerraSet)" />
+	<ObjectShells>
+		<!-- Outermost two AI tiles, measured inward from the polygon edge. -->
+		<Item>
+			<Objects>
+				<Item>
+					<Value href="/Objects/SimpleObjects/RockField/FlatShingle/ObjectRPGStats.xdb#xpointer(/ObjectRPGStats)" />
+					<Weight>1</Weight>
+				</Item>
+				<Item>
+					<Value href="/Objects/SimpleObjects/RockField/FieldCobble/ObjectRPGStats.xdb#xpointer(/ObjectRPGStats)" />
+					<Weight>1</Weight>
+				</Item>
+			</Objects>
+			<Width>2</Width>
+			<BetweenDistance>2</BetweenDistance>
+			<Ratio>0.7</Ratio>
+		</Item>
+		<!-- The next four tiles contain the larger rocks. -->
+		<Item>
+			<Objects>
+				<Item>
+					<Value href="/Objects/SimpleObjects/RockField/BroadBoulder/ObjectRPGStats.xdb#xpointer(/ObjectRPGStats)" />
+					<Weight>1</Weight>
+				</Item>
+				<Item>
+					<Value href="/Objects/SimpleObjects/RockField/HighBoulder/ObjectRPGStats.xdb#xpointer(/ObjectRPGStats)" />
+					<Weight>1</Weight>
+				</Item>
+				<Item>
+					<Value href="/Objects/SimpleObjects/RockField/CraggyBoulder/ObjectRPGStats.xdb#xpointer(/ObjectRPGStats)" />
+					<Weight>1</Weight>
+				</Item>
+			</Objects>
+			<Width>4</Width>
+			<BetweenDistance>3</BetweenDistance>
+			<Ratio>0.7</Ratio>
+		</Item>
+		<!-- Fill the remaining interior with pebbles and chips. -->
+		<Item>
+			<Objects>
+				<Item>
+					<Value href="/Objects/SimpleObjects/RockField/WornPebble/ObjectRPGStats.xdb#xpointer(/ObjectRPGStats)" />
+					<Weight>1</Weight>
+				</Item>
+				<Item>
+					<Value href="/Objects/SimpleObjects/RockField/SplitChip/ObjectRPGStats.xdb#xpointer(/ObjectRPGStats)" />
+					<Weight>1</Weight>
+				</Item>
+			</Objects>
+			<Width>32768</Width>
+			<BetweenDistance>2</BetweenDistance>
+			<Ratio>0.7</Ratio>
+		</Item>
+	</ObjectShells>
+	<Height>-1</Height>
+</Field>

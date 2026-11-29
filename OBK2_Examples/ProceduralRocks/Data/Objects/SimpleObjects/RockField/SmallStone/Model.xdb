@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Model>
+	<!-- The shared material uses BigStone05 artwork. Rocks/3 supplies the small picking hull. -->
+	<Materials>
+		<Item href="Material.xdb#xpointer(/Material)" />
+	</Materials>
+	<Geometry href="/Objects/SimpleObjects/Rocks/3/summer_03_geometry.xdb#xpointer(/Geometry)" />
+	<Skeleton href="/Objects/SimpleObjects/Rocks/3/summer_03_skeleton.xdb#xpointer(/Skeleton)" />
+	<WindPower>1</WindPower>
+</Model>
