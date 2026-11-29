@@ -6,6 +6,7 @@
 #include "Stats_B2_M1/RPGStats.h"
 #include "System/Dg.h"
 
+#include <algorithm>
 #include <array>
 #include <limits>
 
@@ -124,5 +125,45 @@ TEST( ProceduralTree, UsesTheAuthoredBarkRootAndLeafIslands )
 	for ( int count : uses )
 	{
 		EXPECT_GT( count, 0 );
+	}
+}
+
+TEST( ProceduralTree, TrunkBarkRepeatsAtTheSameScaleOnTallTrees )
+{
+	CObj<NDb::SProceduralTreeRecipe> recipe = new NDb::SProceduralTreeRecipe;
+	constexpr float unitsPerTexel = NGScene::N_VERTEX_TEX_SIZE / 128.0f;
+	// The stock strip is 30 texels along the grain, tiled every three scene units.
+	constexpr float texelsPerUnit = 30.0f / 3.0f;
+	for ( float height : { recipe->fHeight, 15.0f, 256.0f } )
+	{
+		SCOPED_TRACE( height );
+		recipe->fHeight = height;
+		CObj<CPtrFuncBase<NGScene::CObjectInfo>> tree = CreateProceduralTree( *recipe, 42, nullptr );
+		ASSERT_TRUE( tree );
+		const auto &mesh = *tree->GetValue();
+		const auto z = [&]( int i ) { return mesh.positions[mesh.posIndices[i]].z; };
+		bool grainRises = false;
+		bool grainFalls = false;
+		for ( const STriangle &tri : mesh.GetGeometry() )
+		{
+			const auto &tex = mesh.verts[tri.i1].tex;
+			if ( tex.nU < 70 * unitsPerTexel || tex.nV < 106 * unitsPerTexel )
+			{
+				continue;
+			}
+			const std::array<int, 3> corners = { tri.i1, tri.i2, tri.i3 };
+			const auto [bottom, top] =
+					std::minmax_element( corners.begin(), corners.end(), [&]( int a, int b ) { return z( a ) < z( b ); } );
+			const float dz = z( *top ) - z( *bottom );
+			const float du = ( mesh.verts[*top].tex.nU - mesh.verts[*bottom].tex.nU ) / unitsPerTexel;
+			ASSERT_GT( dz, 0.0f );
+			// A triangle that interpolates across a mirrored fold stretches the grain there.
+			EXPECT_NEAR( std::abs( du ), texelsPerUnit * dz, 0.125f );
+			const auto [left, right] = std::minmax( { tex.nV, mesh.verts[tri.i2].tex.nV, mesh.verts[tri.i3].tex.nV } );
+			EXPECT_NEAR( ( right - left ) / unitsPerTexel, 7.5f, 0.125f );
+			grainRises |= du > 0.0f;
+			grainFalls |= du < 0.0f;
+		}
+		EXPECT_TRUE( grainRises && grainFalls );
 	}
 }

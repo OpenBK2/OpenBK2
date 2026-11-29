@@ -147,8 +147,12 @@ STreeSkeleton GrowSkeleton( const NDb::SProceduralTreeRecipe &r, uint32_t nSeed 
 	return tree;
 }
 
-uint16_t AddVertex(
-		NGScene::CObjectInfo::SData *pMesh, const CVec3 &pos, const CVec3 &normal, const CVec3 &tangent, const CVec2 &uv )
+uint16_t AddVertex( NGScene::CObjectInfo::SData *pMesh,
+                    const CVec3 &pos,
+                    const CVec3 &normal,
+                    const CVec3 &tangent,
+                    const CVec2 &uv,
+                    bool bFlipTexV = false )
 {
 	NGScene::SVertex vertex;
 	vertex.pos = pos;
@@ -157,27 +161,89 @@ uint16_t AddVertex(
 	Normalize( &v );
 	NGfx::CalcCompactVector( &vertex.normal, normal );
 	NGfx::CalcCompactVector( &vertex.texU, v ^ normal );
-	NGfx::CalcCompactVector( &vertex.texV, v );
+	NGfx::CalcCompactVector( &vertex.texV, bFlipTexV ? -v : v );
 	pMesh->verts.push_back( vertex );
 	return static_cast<uint16_t>( pMesh->verts.size() - 1 );
 }
 
-void AddWood( NGScene::CObjectInfo::SData *pMesh, const STreeSkeleton &tree, const TLimb &limb, bool bTrunk )
+constexpr int N_TRUNK_SIDES = 6;
+
+void AddTrunkRing( NGScene::CObjectInfo::SData *pMesh,
+                   const std::array<CVec3, N_TRUNK_SIDES> &normals,
+                   const CVec3 &center,
+                   float fRadius,
+                   float fUTexel,
+                   bool bMirrorU )
 {
-	const int nSides = bTrunk ? 6 : 4;
-	const CVec3 reference =
-			bTrunk ? V3_AXIS_X : V3_AXIS_Z ^ ( tree.joints[limb.back().nJoint] - tree.joints[limb.front().nJoint] );
+	const CVec3 tangent = bMirrorU ? V3_AXIS_Z : -V3_AXIS_Z;
+	for ( int j = 0; j < N_TRUNK_SIDES; ++j )
+	{
+		// Each facet gets the strip's full width. Mirrored neighbors meet at
+		// identical texels but need their own tangent frames.
+		const bool bMirrorV = j % 2 != 0;
+		for ( int edge : { j, j + 1 } )
+		{
+			const CVec3 &normal = normals[edge % N_TRUNK_SIDES];
+			const float fVTexel = edge % 2 == 0 ? 115.5f : 123.0f;
+			AddVertex(
+					pMesh, center + normal * fRadius, normal, tangent, CVec2( fUTexel, fVTexel ) / 128.0f, bMirrorU != bMirrorV );
+		}
+	}
+}
+
+void AddTrunk( NGScene::CObjectInfo::SData *pMesh, const STreeSkeleton &tree )
+{
+	constexpr float fTileHeight = 3.0f;
+	std::array<CVec3, N_TRUNK_SIDES> normals;
+	for ( int j = 0; j < N_TRUNK_SIDES; ++j )
+	{
+		normals[j] = Horizontal( tree.fRootAngle + FP_2PI * j / N_TRUNK_SIDES );
+	}
+
+	// The bark runs along U in the stock atlas. Split the original trunk faces at each
+	// repeat so all triangles sample the bark island, including halfway between vertices.
+	const TLimb &trunk = tree.limbs.front();
+	for ( size_t k = 1; k < trunk.size(); ++k )
+	{
+		const CVec3 &bottom = tree.joints[trunk[k - 1].nJoint];
+		const CVec3 &top = tree.joints[trunk[k].nJoint];
+		for ( int band = static_cast<int>( bottom.z / fTileHeight ); band * fTileHeight < top.z; ++band )
+		{
+			const float fBandBase = band * fTileHeight;
+			const bool bMirrorU = band % 2 != 0;
+			const auto first = static_cast<uint16_t>( pMesh->verts.size() );
+			for ( float z : { (std::max)( bottom.z, fBandBase ), (std::min)( top.z, fBandBase + fTileHeight ) } )
+			{
+				const float t = ( z - bottom.z ) / ( top.z - bottom.z );
+				const CVec3 center( bottom.x * ( 1.0f - t ) + top.x * t, bottom.y * ( 1.0f - t ) + top.y * t, z );
+				const float fRadius = trunk[k - 1].fRadius * ( 1.0f - t ) + trunk[k].fRadius * t;
+				const float fTileU = ( z - fBandBase ) / fTileHeight;
+				const float fUTexel = bMirrorU ? 85.0f + 30.0f * fTileU : 115.0f - 30.0f * fTileU;
+				AddTrunkRing( pMesh, normals, center, fRadius, fUTexel, bMirrorU );
+			}
+			for ( int j = 0; j < N_TRUNK_SIDES; ++j )
+			{
+				const uint16_t a = first + 2 * j;
+				const uint16_t b = a + 2 * N_TRUNK_SIDES;
+				pMesh->geometry.emplace_back( a, a + 1, b + 1 );
+				pMesh->geometry.emplace_back( a, b + 1, b );
+			}
+		}
+	}
+}
+
+void AddBranch( NGScene::CObjectInfo::SData *pMesh, const STreeSkeleton &tree, const TLimb &limb )
+{
+	constexpr int nSides = 4;
+	const CVec3 reference = V3_AXIS_Z ^ ( tree.joints[limb.back().nJoint] - tree.joints[limb.front().nJoint] );
 	const float fStartZ = tree.joints[limb.front().nJoint].z;
 	const float fLengthZ = tree.joints[limb.back().nJoint].z - fStartZ;
 	for ( int k = 0; k < static_cast<int>( limb.size() ); ++k )
 	{
 		const CVec3 pos = tree.joints[limb[k].nJoint];
 		const float t = ( pos.z - fStartZ ) / fLengthZ;
-		// Horizontal leader rings keep the flared foot flush with the ground as
-		// the trunk leans. Branch rings turn with the bough at each fork.
-		CVec3 axis = bTrunk ? V3_AXIS_Z
-		                    : tree.joints[limb[(std::min)( k + 1, int( limb.size() ) - 1 )].nJoint] -
-		                          tree.joints[limb[(std::max)( k - 1, 0 )].nJoint];
+		CVec3 axis = tree.joints[limb[(std::min)( k + 1, int( limb.size() ) - 1 )].nJoint] -
+		             tree.joints[limb[(std::max)( k - 1, 0 )].nJoint];
 		Normalize( &axis );
 		CVec3 v = axis ^ reference;
 		Normalize( &v );
@@ -188,14 +254,9 @@ void AddWood( NGScene::CObjectInfo::SData *pMesh, const STreeSkeleton &tree, con
 			const float s = float( j ) / nSides;
 			const float fAngle = tree.fRootAngle + FP_2PI * ( j % nSides ) / nSides;
 			const CVec3 radial = u * std::cos( fAngle ) + v * std::sin( fAngle );
-			// The authored trunk runs horizontally across the bottom strip. The
-			// bough island narrows towards its tip on the right of the same atlas.
-			// Inset both wraps into the part that stays above the seasonal alpha
-			// cutoff even in the stock atlas's 8x8 mip.
-			const CVec2 texel = bTrunk ? CVec2( 115.0f - 30.0f * t, 115.5f + 7.5f * s )
-			                           : CVec2( 117.0f + ( 2.0f * s - 1.0f ) * ( 5.0f - 4.0f * t ), 90.0f - 38.0f * t );
-			const uint16_t index =
-					AddVertex( pMesh, pos + radial * limb[k].fRadius, radial, bTrunk ? -axis : axis ^ radial, texel / 128.0f );
+			// The bough island narrows towards its tip on the right of the atlas.
+			const CVec2 texel( 117.0f + ( 2.0f * s - 1.0f ) * ( 5.0f - 4.0f * t ), 90.0f - 38.0f * t );
+			const uint16_t index = AddVertex( pMesh, pos + radial * limb[k].fRadius, radial, axis ^ radial, texel / 128.0f );
 			if ( k > 0 && j > 0 )
 			{
 				pMesh->geometry.emplace_back( index - nSides - 2, index - nSides - 1, index );
@@ -258,9 +319,10 @@ public:
 	CTreeGeometry( const STreeSkeleton &tree, SBound *pBound )
 	{
 		NGScene::CObjectInfo::SData mesh;
-		for ( size_t i = 0; i < tree.limbs.size(); ++i )
+		AddTrunk( &mesh, tree );
+		for ( size_t i = 1; i < tree.limbs.size(); ++i )
 		{
-			AddWood( &mesh, tree, tree.limbs[i], i == 0 );
+			AddBranch( &mesh, tree, tree.limbs[i] );
 		}
 		const float fRootSize = tree.limbs.front().front().fRadius * 2.4f;
 		const CVec3 right = Horizontal( tree.fRootAngle ) * fRootSize;

@@ -1,6 +1,10 @@
 
 # AGENT LEARNINGS
 
+- The full-tree preview hid stretched bark on the lower trunk. Compare a
+  close-up against the stock tree at the same scale and check how many atlas
+  texels span a scene unit on both short and tall recipes.
+
 - The editor and game XDB readers can round the same decimal recipe limit a
   few ULPs apart. Exercise inclusive limits with an authored XDB in both
   readers so valid dimensions at the edge still generate a mesh.
