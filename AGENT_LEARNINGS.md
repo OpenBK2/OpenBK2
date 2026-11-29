@@ -1,6 +1,10 @@
 
 # AGENT LEARNINGS
 
+- The editor and game XDB readers can round the same decimal recipe limit a
+  few ULPs apart. Exercise inclusive limits with an authored XDB in both
+  readers so valid dimensions at the edge still generate a mesh.
+
 - A texel-center check on the stock small-rock atlas missed the black flank on
   two procedural rocks. Check the engine's exported triangle UVs with bilinear
   filtering across the shipped mip levels. To keep the requested artwork,

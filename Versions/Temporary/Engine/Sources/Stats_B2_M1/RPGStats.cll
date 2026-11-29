@@ -727,6 +727,30 @@ class SProceduralRockRecipe : public SProceduralObjectRecipe
 	Percent1 _Roughness = 0.6;
 };
 
+[typeID = 0x51C3B402; export; no_checksum]
+class SProceduralTreeRecipe : public SProceduralObjectRecipe
+{
+	// Tree height in scene units (0.1 to 256).
+	[minInclusive = 0; maxInclusive = 256] float _Height = 13.8;
+	// Nominal horizontal crown radius in scene units (0.1 to 256).
+	[minInclusive = 0; maxInclusive = 256] float _CrownRadius = 5.5;
+	// Radius at the foot of the trunk, at least 0.01 scene units and smaller than both the crown radius and one fifth of the height.
+	[minInclusive = 0; maxInclusive = 256] float _TrunkRadius = 0.48;
+	// Fraction of tree height where the first main branch attaches (0.12 to 0.75).
+	[editorControl = "float_slider"; stringParam = "min:0.12, max:0.75, step:0.01, page:0.1"]
+	float _CrownBase = 0.3;
+	// Number of main branches growing from the trunk.
+	[minInclusive = 4; maxInclusive = 24] int _BranchCount = 12;
+	// Main branch habit, from spreading (0) to upright (1).
+	Percent1 _BranchLift = 0.45;
+	// Amount of sideways trunk bend as a fraction of tree height (0 to 0.25).
+	[editorControl = "float_slider"; stringParam = "min:0, max:0.25, step:0.01, page:0.05"]
+	float _TrunkBend = 0.06;
+	// Size multiplier for the textured foliage sprays at branch tips (0.4 to 1.6).
+	[editorControl = "float_slider"; stringParam = "min:0.4, max:1.6, step:0.05, page:0.1"]
+	float _FoliageScale = 1.0;
+};
+
 class SObjectBaseRPGStats : public SStaticObjectRPGStats
 {
 	[noCode] struct SStaticDebris

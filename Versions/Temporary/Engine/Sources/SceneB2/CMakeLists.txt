@@ -36,6 +36,7 @@ set(SOURCES
     PrecipicesManager.cpp
     PrecipicesRender.cpp
     ProceduralRock.cpp
+    ProceduralTree.cpp
     RiversBuilder.cpp
     RoadsBuilder.cpp
     Scene.cpp

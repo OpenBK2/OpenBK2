@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ProceduralTreeRecipe>
+	<Height>13.8</Height>
+	<CrownRadius>5.5</CrownRadius>
+	<TrunkRadius>0.48</TrunkRadius>
+	<CrownBase>0.30</CrownBase>
+	<BranchCount>12</BranchCount>
+	<BranchLift>0.45</BranchLift>
+	<TrunkBend>0.06</TrunkBend>
+	<FoliageScale>1.0</FoliageScale>
+</ProceduralTreeRecipe>

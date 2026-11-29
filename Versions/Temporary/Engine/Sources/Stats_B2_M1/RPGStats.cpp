@@ -2083,6 +2083,56 @@ int SProceduralRockRecipe::operator&( IBinSaver &saver )
 
 
 
+void SProceduralTreeRecipe::ReportMetaInfo() const
+{
+	NMetaInfo::StartMetaInfoReport( "ProceduralTreeRecipe", typeID, sizeof(*this) );
+	SProceduralObjectRecipe::ReportMetaInfo();
+
+	uint8_t *pThis = (uint8_t*)this;
+	NMetaInfo::ReportMetaInfo( "Height", (uint8_t*)&fHeight - pThis, sizeof(fHeight), NTypeDef::TYPE_TYPE_FLOAT );
+	NMetaInfo::ReportMetaInfo( "CrownRadius", (uint8_t*)&fCrownRadius - pThis, sizeof(fCrownRadius), NTypeDef::TYPE_TYPE_FLOAT );
+	NMetaInfo::ReportMetaInfo( "TrunkRadius", (uint8_t*)&fTrunkRadius - pThis, sizeof(fTrunkRadius), NTypeDef::TYPE_TYPE_FLOAT );
+	NMetaInfo::ReportMetaInfo( "CrownBase", (uint8_t*)&fCrownBase - pThis, sizeof(fCrownBase), NTypeDef::TYPE_TYPE_FLOAT );
+	NMetaInfo::ReportMetaInfo( "BranchCount", (uint8_t*)&nBranchCount - pThis, sizeof(nBranchCount), NTypeDef::TYPE_TYPE_INT );
+	NMetaInfo::ReportMetaInfo( "BranchLift", (uint8_t*)&fBranchLift - pThis, sizeof(fBranchLift), NTypeDef::TYPE_TYPE_FLOAT );
+	NMetaInfo::ReportMetaInfo( "TrunkBend", (uint8_t*)&fTrunkBend - pThis, sizeof(fTrunkBend), NTypeDef::TYPE_TYPE_FLOAT );
+	NMetaInfo::ReportMetaInfo( "FoliageScale", (uint8_t*)&fFoliageScale - pThis, sizeof(fFoliageScale), NTypeDef::TYPE_TYPE_FLOAT );
+	NMetaInfo::FinishMetaInfoReport();
+}
+
+int SProceduralTreeRecipe::operator&( IXmlSaver &saver )
+{
+	NMetaInfo::STerminalClassReporter reporter( this, saver );
+	saver.AddTypedSuper( (SProceduralObjectRecipe*)(this) );
+	saver.Add( "Height", &fHeight );
+	saver.Add( "CrownRadius", &fCrownRadius );
+	saver.Add( "TrunkRadius", &fTrunkRadius );
+	saver.Add( "CrownBase", &fCrownBase );
+	saver.Add( "BranchCount", &nBranchCount );
+	saver.Add( "BranchLift", &fBranchLift );
+	saver.Add( "TrunkBend", &fTrunkBend );
+	saver.Add( "FoliageScale", &fFoliageScale );
+
+	return 0;
+}
+
+int SProceduralTreeRecipe::operator&( IBinSaver &saver )
+{
+	saver.Add( 1, (SProceduralObjectRecipe*)this );
+	saver.Add( 2, &fHeight );
+	saver.Add( 3, &fCrownRadius );
+	saver.Add( 4, &fTrunkRadius );
+	saver.Add( 5, &fCrownBase );
+	saver.Add( 6, &nBranchCount );
+	saver.Add( 7, &fBranchLift );
+	saver.Add( 8, &fTrunkBend );
+	saver.Add( 9, &fFoliageScale );
+
+	return 0;
+}
+
+
+
 void SObjectBaseRPGStats::SDynamicDebris::SDynamicMaskDesc::ReportMetaInfo( const std::string &szAddName, uint8_t *pThis ) const
 {
 	NMetaInfo::ReportMetaInfo( szAddName + "Material", (uint8_t*)&pMaterial - pThis, sizeof(pMaterial), NTypeDef::TYPE_TYPE_REF );
@@ -7075,6 +7125,7 @@ REGISTER_DATABASE_CLASS( STATS_B2_M1, 0x11069B82, SWeaponRPGStats )
 REGISTER_DATABASE_CLASS( STATS_B2_M1, 0x140BAB41, SDynamicDebrisSet )
 BASIC_REGISTER_DATABASE_CLASS( STATS_B2_M1, SProceduralObjectRecipe )
 REGISTER_DATABASE_CLASS( STATS_B2_M1, 0x51C3B401, SProceduralRockRecipe )
+REGISTER_DATABASE_CLASS( STATS_B2_M1, 0x51C3B402, SProceduralTreeRecipe )
 BASIC_REGISTER_DATABASE_CLASS( STATS_B2_M1, SObjectBaseRPGStats )
 REGISTER_DATABASE_CLASS( STATS_B2_M1, 0x11069BC1, STerraObjSetRPGStats )
 REGISTER_DATABASE_CLASS( STATS_B2_M1, 0x11069BC4, SObjectRPGStats )

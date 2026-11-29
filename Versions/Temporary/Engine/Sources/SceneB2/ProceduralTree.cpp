@@ -1,0 +1,310 @@
+#include "stdafx.h"
+
+#include "3DLib/Bound.h"
+#include "3DLib/GGeometry.h"
+#include "ProceduralTree.h"
+#include "Stats_B2_M1/RPGStats.h"
+#include "System/Dg.h"
+
+#include <array>
+#include <cmath>
+#include <limits>
+#include <random>
+#include <vector>
+
+namespace
+{
+// A fork starts at an existing joint. Each limb has its own radius there so a twig
+// can meet a thick bough without inheriting the bough's girth.
+struct SLimbJoint
+{
+	int nJoint;
+	float fRadius;
+};
+
+using TLimb = std::vector<SLimbJoint>;
+
+struct SLeafSpray
+{
+	int nJoint;
+	CVec3 right;
+	CVec3 forward;
+	float fDome;
+	int nIsland;
+};
+
+struct STreeSkeleton
+{
+	std::vector<CVec3> joints;
+	std::vector<TLimb> limbs;
+	std::vector<SLeafSpray> foliage;
+	float fRootAngle;
+
+	int AddJoint( const CVec3 &pos )
+	{
+		joints.push_back( pos );
+		return static_cast<int>( joints.size() ) - 1;
+	}
+};
+
+class CTreeRandom
+{
+	std::mt19937 engine;
+
+public:
+	explicit CTreeRandom( uint32_t nSeed )
+		: engine( nSeed )
+	{
+	}
+
+	float Range( float fMin, float fMax )
+	{
+		return fMin + ( fMax - fMin ) * ( static_cast<float>( engine() >> 8 ) / 16777216.0f );
+	}
+};
+
+CVec3 Horizontal( float fAngle )
+{
+	return CVec3( std::cos( fAngle ), std::sin( fAngle ), 0.0f );
+}
+
+void AddSpray( STreeSkeleton *pTree, CTreeRandom *pRandom, int nJoint, float fRadius, float fAngle, int nIsland )
+{
+	// The original leaf clusters are shallow domes seen from above. Pitch and roll
+	// neighboring clusters independently so their silhouettes also read from the side.
+	const CVec3 right = Horizontal( fAngle );
+	const CVec3 forward = V3_AXIS_Z ^ right;
+	const float fWidth = fRadius * pRandom->Range( 0.88f, 1.12f );
+	const float fDepth = fRadius * pRandom->Range( 0.76f, 1.04f );
+	const float fPitch = pRandom->Range( -0.50f, 0.44f );
+	const float fRoll = pRandom->Range( -0.24f, 0.24f );
+	const float fDome = fRadius * pRandom->Range( 0.22f, 0.44f );
+	const float fDrop = fDome + fWidth * std::abs( fRoll ) + fDepth * std::abs( fPitch );
+	const float fVerticalScale = (std::min)( 1.0f, 0.95f * pTree->joints[nJoint].z / fDrop );
+	pTree->foliage.push_back( { nJoint,
+	                            fWidth * ( right + V3_AXIS_Z * ( fRoll * fVerticalScale ) ),
+	                            fDepth * ( forward + V3_AXIS_Z * ( fPitch * fVerticalScale ) ),
+	                            fDome * fVerticalScale,
+	                            nIsland } );
+}
+
+STreeSkeleton GrowSkeleton( const NDb::SProceduralTreeRecipe &r, uint32_t nSeed )
+{
+	CTreeRandom random( nSeed );
+	STreeSkeleton tree;
+	tree.fRootAngle = random.Range( 0.0f, FP_2PI );
+	const CVec3 lean = Horizontal( random.Range( 0.0f, FP_2PI ) ) * ( r.fHeight * r.fTrunkBend );
+	const CVec3 bend = Horizontal( random.Range( 0.0f, FP_2PI ) ) * ( r.fHeight * r.fTrunkBend * 0.65f );
+	auto trunkAt = [&]( float t ) { return lean * t * t + bend * std::sin( FP_PI * t ) + V3_AXIS_Z * ( r.fHeight * t ); };
+
+	// Reserve the leader's place in the graph. All primary limbs share a joint with it.
+	tree.limbs.emplace_back();
+	TLimb leader = { { tree.AddJoint( VNULL3 ), r.fTrunkRadius * 1.28f },
+	                 { tree.AddJoint( trunkAt( 0.065f ) ), r.fTrunkRadius } };
+	const float fCrownDepth = r.fHeight * ( 1.0f - r.fCrownBase );
+	for ( int i = 0; i < r.nBranchCount; ++i )
+	{
+		const float t = ( i + random.Range( 0.10f, 0.85f ) ) / r.nBranchCount;
+		const float fStation = r.fCrownBase + ( 0.88f - r.fCrownBase ) * t;
+		const CVec3 origin = trunkAt( fStation );
+		const int nOrigin = tree.AddJoint( origin );
+		const float fStemRadius = r.fTrunkRadius * ( 1.0f - 0.90f * fStation );
+		leader.push_back( { nOrigin, fStemRadius } );
+
+		// Successive limbs turn by the golden angle. Offsets in height, direction and
+		// reach break up the spiral while leaving each branch a share of the daylight.
+		const float fAngle = tree.fRootAngle + 2.39996323f * i + random.Range( -0.42f, 0.42f );
+		const CVec3 dir = Horizontal( fAngle );
+		const CVec3 side = V3_AXIS_Z ^ dir;
+		const float fEnvelope = 0.38f + 0.62f * std::sin( FP_PI * ( 0.15f + 0.84f * t ) );
+		const float fSpread = r.fCrownRadius * fEnvelope * random.Range( 0.85f, 1.13f );
+		const float fLift = ( r.fHeight - origin.z ) * ( 0.17f + 0.32f * r.fBranchLift ) * random.Range( 0.78f, 1.16f );
+		const float fBranchRadius = fStemRadius * random.Range( 0.40f, 0.64f );
+		const float fSide = random.Range( 0.16f, 0.32f ) * ( i % 2 == 0 ? 1.0f : -1.0f );
+		const CVec3 fork = origin + dir * ( 0.32f * fSpread ) + V3_AXIS_Z * ( 0.38f * fLift );
+		const int nFork = tree.AddJoint( fork );
+		const int nTip = tree.AddJoint( origin + ( dir * 0.72f + side * fSide ) * fSpread + V3_AXIS_Z * fLift );
+		const float fForkLift = fLift * random.Range( 0.72f, 1.24f );
+		const int nSide =
+				tree.AddJoint( origin + ( dir * 0.53f - side * ( 1.23f * fSide ) ) * fSpread + V3_AXIS_Z * fForkLift );
+		tree.limbs.push_back(
+				{ { nOrigin, fBranchRadius }, { nFork, fBranchRadius * 0.64f }, { nTip, fBranchRadius * 0.13f } } );
+		tree.limbs.push_back( { { nFork, fBranchRadius * 0.48f }, { nSide, fBranchRadius * 0.10f } } );
+
+		// Neighboring terminal sprays overlap at the fork, with smaller, airier
+		// clusters near the edge. Limit vertical relief on wide, short crowns.
+		const float fLeafRadius =
+				(std::min)( r.fCrownRadius * ( 0.34f + 0.13f * fEnvelope ), fCrownDepth * 0.50f ) * r.fFoliageScale;
+		const float fYaw = fAngle + random.Range( -0.85f, 0.85f );
+		AddSpray( &tree, &random, nTip, fLeafRadius, fYaw, i % 4 == 0 ? 0 : 1 );
+		AddSpray( &tree, &random, nSide, fLeafRadius * 0.81f, fYaw + 1.54f, i % 3 == 0 ? 0 : 2 );
+	}
+	const int nTop = tree.AddJoint( trunkAt( 1.0f ) );
+	leader.push_back( { nTop, r.fTrunkRadius * 0.045f } );
+	tree.limbs.front().swap( leader );
+	const float fTopRadius = (std::min)( 0.42f * r.fCrownRadius, 0.35f * fCrownDepth ) * r.fFoliageScale;
+	AddSpray( &tree, &random, nTop, fTopRadius, tree.fRootAngle, 2 );
+	return tree;
+}
+
+uint16_t AddVertex(
+		NGScene::CObjectInfo::SData *pMesh, const CVec3 &pos, const CVec3 &normal, const CVec3 &tangent, const CVec2 &uv )
+{
+	NGScene::SVertex vertex;
+	vertex.pos = pos;
+	vertex.tex = uv;
+	CVec3 v = normal ^ tangent;
+	Normalize( &v );
+	NGfx::CalcCompactVector( &vertex.normal, normal );
+	NGfx::CalcCompactVector( &vertex.texU, v ^ normal );
+	NGfx::CalcCompactVector( &vertex.texV, v );
+	pMesh->verts.push_back( vertex );
+	return static_cast<uint16_t>( pMesh->verts.size() - 1 );
+}
+
+void AddWood( NGScene::CObjectInfo::SData *pMesh, const STreeSkeleton &tree, const TLimb &limb, bool bTrunk )
+{
+	const int nSides = bTrunk ? 6 : 4;
+	const CVec3 reference =
+			bTrunk ? V3_AXIS_X : V3_AXIS_Z ^ ( tree.joints[limb.back().nJoint] - tree.joints[limb.front().nJoint] );
+	const float fStartZ = tree.joints[limb.front().nJoint].z;
+	const float fLengthZ = tree.joints[limb.back().nJoint].z - fStartZ;
+	for ( int k = 0; k < static_cast<int>( limb.size() ); ++k )
+	{
+		const CVec3 pos = tree.joints[limb[k].nJoint];
+		const float t = ( pos.z - fStartZ ) / fLengthZ;
+		// Horizontal leader rings keep the flared foot flush with the ground as
+		// the trunk leans. Branch rings turn with the bough at each fork.
+		CVec3 axis = bTrunk ? V3_AXIS_Z
+		                    : tree.joints[limb[(std::min)( k + 1, int( limb.size() ) - 1 )].nJoint] -
+		                          tree.joints[limb[(std::max)( k - 1, 0 )].nJoint];
+		Normalize( &axis );
+		CVec3 v = axis ^ reference;
+		Normalize( &v );
+		const CVec3 u = v ^ axis;
+		for ( int j = 0; j <= nSides; ++j )
+		{
+			// Duplicate the seam UV while keeping its position exactly coincident.
+			const float s = float( j ) / nSides;
+			const float fAngle = tree.fRootAngle + FP_2PI * ( j % nSides ) / nSides;
+			const CVec3 radial = u * std::cos( fAngle ) + v * std::sin( fAngle );
+			// The authored trunk runs horizontally across the bottom strip. The
+			// bough island narrows towards its tip on the right of the same atlas.
+			// Inset both wraps into the part that stays above the seasonal alpha
+			// cutoff even in the stock atlas's 8x8 mip.
+			const CVec2 texel = bTrunk ? CVec2( 115.0f - 30.0f * t, 115.5f + 7.5f * s )
+			                           : CVec2( 117.0f + ( 2.0f * s - 1.0f ) * ( 5.0f - 4.0f * t ), 90.0f - 38.0f * t );
+			const uint16_t index =
+					AddVertex( pMesh, pos + radial * limb[k].fRadius, radial, bTrunk ? -axis : axis ^ radial, texel / 128.0f );
+			if ( k > 0 && j > 0 )
+			{
+				pMesh->geometry.emplace_back( index - nSides - 2, index - nSides - 1, index );
+				pMesh->geometry.emplace_back( index - nSides - 2, index, index - 1 );
+			}
+		}
+	}
+}
+
+struct SAtlasRect
+{
+	float u0, v0, u1, v1;
+};
+
+// The first three rectangles are the stock sparse, dense upper and dense lower crowns.
+constexpr std::array<SAtlasRect, 4> islands = { SAtlasRect{ 0.015f, 0.124f, 0.354f, 0.463f },
+                                                SAtlasRect{ 0.387f, 0.012f, 0.846f, 0.471f },
+                                                SAtlasRect{ 0.002f, 0.492f, 0.508f, 0.998f },
+                                                SAtlasRect{ 0.54f, 0.54f, 0.80f, 0.79f } };
+
+void AddFan( NGScene::CObjectInfo::SData *pMesh, const CVec3 &center, const SLeafSpray &spray, bool bTwoSided )
+{
+	const SAtlasRect &rect = islands[spray.nIsland];
+	const uint16_t hub = AddVertex(
+			pMesh, center, V3_AXIS_Z, spray.right, CVec2( 0.5f * ( rect.u0 + rect.u1 ), 0.5f * ( rect.v0 + rect.v1 ) ) );
+	for ( int i = 0; i < 4; ++i )
+	{
+		const bool bRight = i == 1 || i == 2;
+		const bool bFront = i >= 2;
+		const CVec3 rim = ( bRight ? spray.right : -spray.right ) + ( bFront ? spray.forward : -spray.forward );
+		// Smooth the rosette's lighting around its crown, including its underside.
+		// The seasonal leaf images already contain the shadows of individual twigs.
+		CVec3 normal( rim.x, rim.y, 2.8f * fabs( rim ) );
+		Normalize( &normal );
+		AddVertex( pMesh,
+		           center + rim - V3_AXIS_Z * spray.fDome,
+		           normal,
+		           spray.right,
+		           CVec2( bRight ? rect.u1 : rect.u0, bFront ? rect.v0 : rect.v1 ) );
+	}
+	for ( int i = 0; i < 4; ++i )
+	{
+		const uint16_t a = hub + 1 + i;
+		const uint16_t b = hub + 1 + ( i + 1 ) % 4;
+		pMesh->geometry.emplace_back( hub, a, b );
+		if ( bTwoSided )
+		{
+			pMesh->geometry.emplace_back( hub, b, a );
+		}
+	}
+}
+
+class CTreeGeometry : public CPtrFuncBase<NGScene::CObjectInfo>
+{
+	OBJECT_NOCOPY_METHODS( CTreeGeometry );
+
+	CTreeGeometry() {}
+
+public:
+	CTreeGeometry( const STreeSkeleton &tree, SBound *pBound )
+	{
+		NGScene::CObjectInfo::SData mesh;
+		for ( size_t i = 0; i < tree.limbs.size(); ++i )
+		{
+			AddWood( &mesh, tree, tree.limbs[i], i == 0 );
+		}
+		const float fRootSize = tree.limbs.front().front().fRadius * 2.4f;
+		const CVec3 right = Horizontal( tree.fRootAngle ) * fRootSize;
+		const float fRootHeight = fRootSize * 0.30f;
+		AddFan( &mesh, V3_AXIS_Z * fRootHeight, { 0, right, V3_AXIS_Z ^ right, fRootHeight, 3 }, false );
+		for ( const SLeafSpray &spray : tree.foliage )
+		{
+			AddFan( &mesh, tree.joints[spray.nJoint], spray, true );
+		}
+		if ( pBound )
+		{
+			SBoundCalcer bounds;
+			bounds.LookSet( mesh.verts, []( const NGScene::SVertex &v ) -> const CVec3 & { return v.pos; } );
+			bounds.Make( pBound );
+		}
+		// The stock leaf bones have different pivots. The root tracks whole-tree
+		// motion, including wind and falling, without moving twigs off their limbs.
+		NGScene::SVertexWeight root;
+		root.fWeights[0] = 1.0f;
+		mesh.weights.assign( mesh.verts.size(), root );
+		pValue = new NGScene::CObjectInfo;
+		pValue->Assign( mesh, false );
+	}
+};
+
+bool InRange( float fValue, float fMin, float fMax )
+{
+	// The game and editor decimal readers can round an inclusive XDB limit a
+	// few ULPs apart. Keep the exact zero lower bound on bend and branch lift.
+	constexpr float tolerance = 8.0f * std::numeric_limits<float>::epsilon();
+	return fValue >= fMin * ( 1.0f - tolerance ) && fValue <= fMax * ( 1.0f + tolerance );
+}
+} // namespace
+
+CPtrFuncBase<NGScene::CObjectInfo> *
+CreateProceduralTree( const NDb::SProceduralTreeRecipe &r, uint32_t nSeed, SBound *pBound )
+{
+	if ( !( InRange( r.fHeight, 0.1f, 256.0f ) && InRange( r.fCrownRadius, 0.1f, 256.0f ) &&
+	        InRange( r.fTrunkRadius, 0.01f, 256.0f ) && r.fTrunkRadius < r.fCrownRadius &&
+	        r.fTrunkRadius < r.fHeight * 0.2f && InRange( r.fCrownBase, 0.12f, 0.75f ) && r.nBranchCount >= 4 &&
+	        r.nBranchCount <= 24 && InRange( r.fBranchLift, 0.0f, 1.0f ) && InRange( r.fTrunkBend, 0.0f, 0.25f ) &&
+	        InRange( r.fFoliageScale, 0.4f, 1.6f ) ) )
+	{
+		return nullptr;
+	}
+	return new CTreeGeometry( GrowSkeleton( r, nSeed ), pBound );
+}

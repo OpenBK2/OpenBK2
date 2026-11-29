@@ -311,6 +311,7 @@ struct SAnimatedVisObjDescBase : public SModelVisObjDesc
 	                  NGScene::IGameView *pGScene,
 	                  CSyncSrc<IVisObj> *pSyncSrc,
 	                  bool bShowBB ) override;
+	virtual CObjectBase *CreateModelMesh( NGScene::IGameView *pGScene );
 	virtual CObjectBase *CreateAnimatedMesh( NGScene::IGameView *pGScene,
 	                                         const NDb::SModel *pModel,
 	                                         NGScene::IGameView::SMeshInfo *pMeshInfoPassed ) = 0;

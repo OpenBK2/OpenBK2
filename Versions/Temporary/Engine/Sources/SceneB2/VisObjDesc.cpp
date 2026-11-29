@@ -475,6 +475,13 @@ void SAnimatedVisObjDescBase::ClearObject()
 	}
 }
 
+CObjectBase *SAnimatedVisObjDescBase::CreateModelMesh( NGScene::IGameView *pGScene )
+{
+	NGScene::IGameView::SMeshInfo meshInfo;
+	pGScene->CreateMeshInfo( pModel, &meshInfo, true );
+	return CreateAnimatedMesh( pGScene, pModel, &meshInfo );
+}
+
 void SAnimatedVisObjDescBase::ReCreateObject( NGScene::IGameView *pGScene,
                                               CSyncSrc<IVisObj> *pSyncSrc,
                                               CCSTime *pTimer,
@@ -485,9 +492,7 @@ void SAnimatedVisObjDescBase::ReCreateObject( NGScene::IGameView *pGScene,
 		return;
 	}
 	// create main object
-	NGScene::IGameView::SMeshInfo meshInfo;
-	pGScene->CreateMeshInfo( pModel, &meshInfo, true );
-	if ( CObjectBase *_pObj = CreateAnimatedMesh( pGScene, pModel, &meshInfo ) )
+	if ( CObjectBase *_pObj = CreateModelMesh( pGScene ) )
 	{
 		pObj = _pObj;
 		if ( pModel->pGeometry->pAIGeometry && pSyncSrc )

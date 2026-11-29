@@ -1019,6 +1019,40 @@ namespace NDb
 		uint32_t CalcCheckSum() const override { return 0; }
 	};
 
+	struct STATS_B2_M1_EXPORT SProceduralTreeRecipe : public SProceduralObjectRecipe
+	{
+		OBJECT_BASIC_METHODS( SProceduralTreeRecipe )
+	public:
+		enum { typeID = 0x51C3B402 };
+		float fHeight;
+		float fCrownRadius;
+		float fTrunkRadius;
+		float fCrownBase;
+		int nBranchCount;
+		float fBranchLift;
+		float fTrunkBend;
+		float fFoliageScale;
+
+		SProceduralTreeRecipe() :
+			fHeight( 13.8000f ),
+			fCrownRadius( 5.5000f ),
+			fTrunkRadius( 0.4800f ),
+			fCrownBase( 0.3000f ),
+			nBranchCount( 12 ),
+			fBranchLift( 0.4500f ),
+			fTrunkBend( 0.0600f ),
+			fFoliageScale( 1.0000f )
+		{ }
+		//
+		int GetTypeID() const override { return typeID; }
+		//
+		void ReportMetaInfo() const;
+		//
+		int operator&( IBinSaver &saver ) override;
+		int operator&( IXmlSaver &saver ) override;
+		uint32_t CalcCheckSum() const override { return 0; }
+	};
+
 	struct SObjectBaseRPGStats : public SStaticObjectRPGStats
 	{
 	public:
