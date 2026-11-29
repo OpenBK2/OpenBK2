@@ -1,6 +1,10 @@
 
 # AGENT LEARNINGS
 
+- A saved procedural placement stores its seed and recipe reference. When
+  adding random recipe parameters, draw them on a separate stream and compare
+  an equal-endpoint recipe with the old mesh at the same seed.
+
 - The full-tree preview hid stretched bark on the lower trunk. Compare a
   close-up against the stock tree at the same scale and check how many atlas
   texels span a scene unit on both short and tall recipes.

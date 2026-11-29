@@ -1,7 +1,7 @@
 
 # Changes to the game
 
-- Map authors can grow seeded broadleaf trees with adjustable trunks, branching and foliage. They use the original Tree's seasonal bark and foliage artwork. [Place a tree and tune its recipe](OBK2_Examples/ProceduralTrees/README.md)
+- Map authors can grow seeded broadleaf trees with height, crown, trunk, branching and foliage ranges. Each placement samples the recipe once and uses the original Tree's seasonal artwork. [Place a tree and tune its recipe](OBK2_Examples/ProceduralTrees/README.md)
 
 - Map authors can place rounded and flat procedural rocks from `Objects/SimpleObjects/ProceduralRocks`. Each placement's `ProceduralSeed` reproduces its rock shape in the editor and game. The rocks use the BigStone seasonal materials and gameplay footprints. [Map placements and example mod object](OBK2_Examples/ProceduralRocks/README.md)
 

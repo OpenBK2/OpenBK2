@@ -1032,6 +1032,24 @@ namespace NDb
 		float fBranchLift;
 		float fTrunkBend;
 		float fFoliageScale;
+		float fHeightMin;
+		float fHeightMax;
+		float fCrownRadiusMin;
+		float fCrownRadiusMax;
+		float fTrunkRadiusMin;
+		float fTrunkRadiusMax;
+		float fCrownBaseMin;
+		float fCrownBaseMax;
+		int nBranchCountMin;
+		int nBranchCountMax;
+		float fBranchLiftMin;
+		float fBranchLiftMax;
+		float fTrunkBendMin;
+		float fTrunkBendMax;
+		float fFoliageScaleMin;
+		float fFoliageScaleMax;
+
+		#include "include_ProceduralTreeRecipe.h"
 
 		SProceduralTreeRecipe() :
 			fHeight( 13.8000f ),
@@ -1041,7 +1059,23 @@ namespace NDb
 			nBranchCount( 12 ),
 			fBranchLift( 0.4500f ),
 			fTrunkBend( 0.0600f ),
-			fFoliageScale( 1.0000f )
+			fFoliageScale( 1.0000f ),
+			fHeightMin( -1.0000f ),
+			fHeightMax( -1.0000f ),
+			fCrownRadiusMin( -1.0000f ),
+			fCrownRadiusMax( -1.0000f ),
+			fTrunkRadiusMin( -1.0000f ),
+			fTrunkRadiusMax( -1.0000f ),
+			fCrownBaseMin( -1.0000f ),
+			fCrownBaseMax( -1.0000f ),
+			nBranchCountMin( -1 ),
+			nBranchCountMax( -1 ),
+			fBranchLiftMin( -1.0000f ),
+			fBranchLiftMax( -1.0000f ),
+			fTrunkBendMin( -1.0000f ),
+			fTrunkBendMax( -1.0000f ),
+			fFoliageScaleMin( -1.0000f ),
+			fFoliageScaleMax( -1.0000f )
 		{ }
 		//
 		int GetTypeID() const override { return typeID; }

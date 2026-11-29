@@ -33433,24 +33433,17 @@
 					<Type>d3010000</Type>
 					<Name>Height</Name>
 					<ChunkID>2</ChunkID>
-					<Description>Tree height in scene units (0.1 to 256).</Description>
+					<Description />
 					<Constraints />
 					<Attributes>
 						<__ClassTypeID>270064327</__ClassTypeID>
 						<__ObjectData>
 							<Attributes>
 								<Item>
-									<Key>maxInclusive</Key>
+									<Key>hidden</Key>
 									<Data>
-										<Type>01000000</Type>
-										<Data>256</Data>
-									</Data>
-								</Item>
-								<Item>
-									<Key>minInclusive</Key>
-									<Data>
-										<Type>01000000</Type>
-										<Data>0</Data>
+										<Type>03000000</Type>
+										<Data />
 									</Data>
 								</Item>
 							</Attributes>
@@ -33468,24 +33461,17 @@
 					<Type>d3010000</Type>
 					<Name>CrownRadius</Name>
 					<ChunkID>3</ChunkID>
-					<Description>Nominal horizontal crown radius in scene units (0.1 to 256).</Description>
+					<Description />
 					<Constraints />
 					<Attributes>
 						<__ClassTypeID>270064327</__ClassTypeID>
 						<__ObjectData>
 							<Attributes>
 								<Item>
-									<Key>maxInclusive</Key>
+									<Key>hidden</Key>
 									<Data>
-										<Type>01000000</Type>
-										<Data>256</Data>
-									</Data>
-								</Item>
-								<Item>
-									<Key>minInclusive</Key>
-									<Data>
-										<Type>01000000</Type>
-										<Data>0</Data>
+										<Type>03000000</Type>
+										<Data />
 									</Data>
 								</Item>
 							</Attributes>
@@ -33503,24 +33489,17 @@
 					<Type>d3010000</Type>
 					<Name>TrunkRadius</Name>
 					<ChunkID>4</ChunkID>
-					<Description>Radius at the foot of the trunk, at least 0.01 scene units and smaller than both the crown radius and one fifth of the height.</Description>
+					<Description />
 					<Constraints />
 					<Attributes>
 						<__ClassTypeID>270064327</__ClassTypeID>
 						<__ObjectData>
 							<Attributes>
 								<Item>
-									<Key>maxInclusive</Key>
+									<Key>hidden</Key>
 									<Data>
-										<Type>01000000</Type>
-										<Data>256</Data>
-									</Data>
-								</Item>
-								<Item>
-									<Key>minInclusive</Key>
-									<Data>
-										<Type>01000000</Type>
-										<Data>0</Data>
+										<Type>03000000</Type>
+										<Data />
 									</Data>
 								</Item>
 							</Attributes>
@@ -33538,24 +33517,17 @@
 					<Type>d3010000</Type>
 					<Name>CrownBase</Name>
 					<ChunkID>5</ChunkID>
-					<Description>Fraction of tree height where the first main branch attaches (0.12 to 0.75).</Description>
+					<Description />
 					<Constraints />
 					<Attributes>
 						<__ClassTypeID>270064327</__ClassTypeID>
 						<__ObjectData>
 							<Attributes>
 								<Item>
-									<Key>editorControl</Key>
+									<Key>hidden</Key>
 									<Data>
 										<Type>03000000</Type>
-										<Data>float_slider</Data>
-									</Data>
-								</Item>
-								<Item>
-									<Key>stringParam</Key>
-									<Data>
-										<Type>03000000</Type>
-										<Data>min:0.12, max:0.75, step:0.01, page:0.1</Data>
+										<Data />
 									</Data>
 								</Item>
 							</Attributes>
@@ -33573,24 +33545,17 @@
 					<Type>cc010000</Type>
 					<Name>BranchCount</Name>
 					<ChunkID>6</ChunkID>
-					<Description>Number of main branches growing from the trunk.</Description>
+					<Description />
 					<Constraints />
 					<Attributes>
 						<__ClassTypeID>270064327</__ClassTypeID>
 						<__ObjectData>
 							<Attributes>
 								<Item>
-									<Key>maxInclusive</Key>
+									<Key>hidden</Key>
 									<Data>
-										<Type>01000000</Type>
-										<Data>24</Data>
-									</Data>
-								</Item>
-								<Item>
-									<Key>minInclusive</Key>
-									<Data>
-										<Type>01000000</Type>
-										<Data>4</Data>
+										<Type>03000000</Type>
+										<Data />
 									</Data>
 								</Item>
 							</Attributes>
@@ -33608,7 +33573,7 @@
 					<Type>d3010000</Type>
 					<Name>BranchLift</Name>
 					<ChunkID>7</ChunkID>
-					<Description>Main branch habit, from spreading (0) to upright (1).</Description>
+					<Description />
 					<Constraints />
 					<Attributes>
 						<__ClassTypeID>270064327</__ClassTypeID>
@@ -33619,6 +33584,13 @@
 									<Data>
 										<Type>03000000</Type>
 										<Data>float_slider</Data>
+									</Data>
+								</Item>
+								<Item>
+									<Key>hidden</Key>
+									<Data>
+										<Type>03000000</Type>
+										<Data />
 									</Data>
 								</Item>
 								<Item>
@@ -33657,24 +33629,17 @@
 					<Type>d3010000</Type>
 					<Name>TrunkBend</Name>
 					<ChunkID>8</ChunkID>
-					<Description>Amount of sideways trunk bend as a fraction of tree height (0 to 0.25).</Description>
+					<Description />
 					<Constraints />
 					<Attributes>
 						<__ClassTypeID>270064327</__ClassTypeID>
 						<__ObjectData>
 							<Attributes>
 								<Item>
-									<Key>editorControl</Key>
+									<Key>hidden</Key>
 									<Data>
 										<Type>03000000</Type>
-										<Data>float_slider</Data>
-									</Data>
-								</Item>
-								<Item>
-									<Key>stringParam</Key>
-									<Data>
-										<Type>03000000</Type>
-										<Data>min:0, max:0.25, step:0.01, page:0.05</Data>
+										<Data />
 									</Data>
 								</Item>
 							</Attributes>
@@ -33692,7 +33657,287 @@
 					<Type>d3010000</Type>
 					<Name>FoliageScale</Name>
 					<ChunkID>9</ChunkID>
-					<Description>Size multiplier for the textured foliage sprays at branch tips (0.4 to 1.6).</Description>
+					<Description />
+					<Constraints />
+					<Attributes>
+						<__ClassTypeID>270064327</__ClassTypeID>
+						<__ObjectData>
+							<Attributes>
+								<Item>
+									<Key>hidden</Key>
+									<Data>
+										<Type>03000000</Type>
+										<Data />
+									</Data>
+								</Item>
+							</Attributes>
+						</__ObjectData>
+					</Attributes>
+					<DefaultValue>
+						<Type>02000000</Type>
+						<Data>1</Data>
+					</DefaultValue>
+					<ComplexDefaultValue>
+						<Type>00000000</Type>
+					</ComplexDefaultValue>
+				</Item>
+				<Item>
+					<Type>d3010000</Type>
+					<Name>HeightMin</Name>
+					<ChunkID>10</ChunkID>
+					<Description>Minimum height of the trunk tip in scene units (0.1 to 256).</Description>
+					<Constraints />
+					<Attributes>
+						<__ClassTypeID>270064327</__ClassTypeID>
+						<__ObjectData>
+							<Attributes>
+								<Item>
+									<Key>maxInclusive</Key>
+									<Data>
+										<Type>01000000</Type>
+										<Data>256</Data>
+									</Data>
+								</Item>
+								<Item>
+									<Key>minInclusive</Key>
+									<Data>
+										<Type>01000000</Type>
+										<Data>0</Data>
+									</Data>
+								</Item>
+								<Item>
+									<Key>preserveDefault</Key>
+									<Data>
+										<Type>03000000</Type>
+										<Data />
+									</Data>
+								</Item>
+							</Attributes>
+						</__ObjectData>
+					</Attributes>
+					<DefaultValue>
+						<Type>02000000</Type>
+						<Data>-1</Data>
+					</DefaultValue>
+					<ComplexDefaultValue>
+						<Type>00000000</Type>
+					</ComplexDefaultValue>
+				</Item>
+				<Item>
+					<Type>d3010000</Type>
+					<Name>HeightMax</Name>
+					<ChunkID>11</ChunkID>
+					<Description>Maximum height of the trunk tip in scene units (0.1 to 256).</Description>
+					<Constraints />
+					<Attributes>
+						<__ClassTypeID>270064327</__ClassTypeID>
+						<__ObjectData>
+							<Attributes>
+								<Item>
+									<Key>maxInclusive</Key>
+									<Data>
+										<Type>01000000</Type>
+										<Data>256</Data>
+									</Data>
+								</Item>
+								<Item>
+									<Key>minInclusive</Key>
+									<Data>
+										<Type>01000000</Type>
+										<Data>0</Data>
+									</Data>
+								</Item>
+								<Item>
+									<Key>preserveDefault</Key>
+									<Data>
+										<Type>03000000</Type>
+										<Data />
+									</Data>
+								</Item>
+							</Attributes>
+						</__ObjectData>
+					</Attributes>
+					<DefaultValue>
+						<Type>02000000</Type>
+						<Data>-1</Data>
+					</DefaultValue>
+					<ComplexDefaultValue>
+						<Type>00000000</Type>
+					</ComplexDefaultValue>
+				</Item>
+				<Item>
+					<Type>d3010000</Type>
+					<Name>CrownRadiusMin</Name>
+					<ChunkID>12</ChunkID>
+					<Description>Minimum horizontal crown radius in scene units (0.1 to 256).</Description>
+					<Constraints />
+					<Attributes>
+						<__ClassTypeID>270064327</__ClassTypeID>
+						<__ObjectData>
+							<Attributes>
+								<Item>
+									<Key>maxInclusive</Key>
+									<Data>
+										<Type>01000000</Type>
+										<Data>256</Data>
+									</Data>
+								</Item>
+								<Item>
+									<Key>minInclusive</Key>
+									<Data>
+										<Type>01000000</Type>
+										<Data>0</Data>
+									</Data>
+								</Item>
+								<Item>
+									<Key>preserveDefault</Key>
+									<Data>
+										<Type>03000000</Type>
+										<Data />
+									</Data>
+								</Item>
+							</Attributes>
+						</__ObjectData>
+					</Attributes>
+					<DefaultValue>
+						<Type>02000000</Type>
+						<Data>-1</Data>
+					</DefaultValue>
+					<ComplexDefaultValue>
+						<Type>00000000</Type>
+					</ComplexDefaultValue>
+				</Item>
+				<Item>
+					<Type>d3010000</Type>
+					<Name>CrownRadiusMax</Name>
+					<ChunkID>13</ChunkID>
+					<Description>Maximum horizontal crown radius in scene units (0.1 to 256).</Description>
+					<Constraints />
+					<Attributes>
+						<__ClassTypeID>270064327</__ClassTypeID>
+						<__ObjectData>
+							<Attributes>
+								<Item>
+									<Key>maxInclusive</Key>
+									<Data>
+										<Type>01000000</Type>
+										<Data>256</Data>
+									</Data>
+								</Item>
+								<Item>
+									<Key>minInclusive</Key>
+									<Data>
+										<Type>01000000</Type>
+										<Data>0</Data>
+									</Data>
+								</Item>
+								<Item>
+									<Key>preserveDefault</Key>
+									<Data>
+										<Type>03000000</Type>
+										<Data />
+									</Data>
+								</Item>
+							</Attributes>
+						</__ObjectData>
+					</Attributes>
+					<DefaultValue>
+						<Type>02000000</Type>
+						<Data>-1</Data>
+					</DefaultValue>
+					<ComplexDefaultValue>
+						<Type>00000000</Type>
+					</ComplexDefaultValue>
+				</Item>
+				<Item>
+					<Type>d3010000</Type>
+					<Name>TrunkRadiusMin</Name>
+					<ChunkID>14</ChunkID>
+					<Description>Minimum radius above the root flare in scene units (at least 0.01).</Description>
+					<Constraints />
+					<Attributes>
+						<__ClassTypeID>270064327</__ClassTypeID>
+						<__ObjectData>
+							<Attributes>
+								<Item>
+									<Key>maxInclusive</Key>
+									<Data>
+										<Type>01000000</Type>
+										<Data>256</Data>
+									</Data>
+								</Item>
+								<Item>
+									<Key>minInclusive</Key>
+									<Data>
+										<Type>01000000</Type>
+										<Data>0</Data>
+									</Data>
+								</Item>
+								<Item>
+									<Key>preserveDefault</Key>
+									<Data>
+										<Type>03000000</Type>
+										<Data />
+									</Data>
+								</Item>
+							</Attributes>
+						</__ObjectData>
+					</Attributes>
+					<DefaultValue>
+						<Type>02000000</Type>
+						<Data>-1</Data>
+					</DefaultValue>
+					<ComplexDefaultValue>
+						<Type>00000000</Type>
+					</ComplexDefaultValue>
+				</Item>
+				<Item>
+					<Type>d3010000</Type>
+					<Name>TrunkRadiusMax</Name>
+					<ChunkID>15</ChunkID>
+					<Description>Maximum trunk radius in scene units. Keep it below the smallest crown radius and one fifth of the shortest height.</Description>
+					<Constraints />
+					<Attributes>
+						<__ClassTypeID>270064327</__ClassTypeID>
+						<__ObjectData>
+							<Attributes>
+								<Item>
+									<Key>maxInclusive</Key>
+									<Data>
+										<Type>01000000</Type>
+										<Data>256</Data>
+									</Data>
+								</Item>
+								<Item>
+									<Key>minInclusive</Key>
+									<Data>
+										<Type>01000000</Type>
+										<Data>0</Data>
+									</Data>
+								</Item>
+								<Item>
+									<Key>preserveDefault</Key>
+									<Data>
+										<Type>03000000</Type>
+										<Data />
+									</Data>
+								</Item>
+							</Attributes>
+						</__ObjectData>
+					</Attributes>
+					<DefaultValue>
+						<Type>02000000</Type>
+						<Data>-1</Data>
+					</DefaultValue>
+					<ComplexDefaultValue>
+						<Type>00000000</Type>
+					</ComplexDefaultValue>
+				</Item>
+				<Item>
+					<Type>d3010000</Type>
+					<Name>CrownBaseMin</Name>
+					<ChunkID>16</ChunkID>
+					<Description>Lowest first-branch position as a fraction of tree height (0.12 to 0.75).</Description>
 					<Constraints />
 					<Attributes>
 						<__ClassTypeID>270064327</__ClassTypeID>
@@ -33703,6 +33948,377 @@
 									<Data>
 										<Type>03000000</Type>
 										<Data>float_slider</Data>
+									</Data>
+								</Item>
+								<Item>
+									<Key>preserveDefault</Key>
+									<Data>
+										<Type>03000000</Type>
+										<Data />
+									</Data>
+								</Item>
+								<Item>
+									<Key>stringParam</Key>
+									<Data>
+										<Type>03000000</Type>
+										<Data>min:0.12, max:0.75, step:0.01, page:0.1</Data>
+									</Data>
+								</Item>
+							</Attributes>
+						</__ObjectData>
+					</Attributes>
+					<DefaultValue>
+						<Type>02000000</Type>
+						<Data>-1</Data>
+					</DefaultValue>
+					<ComplexDefaultValue>
+						<Type>00000000</Type>
+					</ComplexDefaultValue>
+				</Item>
+				<Item>
+					<Type>d3010000</Type>
+					<Name>CrownBaseMax</Name>
+					<ChunkID>17</ChunkID>
+					<Description>Highest first-branch position as a fraction of tree height (0.12 to 0.75).</Description>
+					<Constraints />
+					<Attributes>
+						<__ClassTypeID>270064327</__ClassTypeID>
+						<__ObjectData>
+							<Attributes>
+								<Item>
+									<Key>editorControl</Key>
+									<Data>
+										<Type>03000000</Type>
+										<Data>float_slider</Data>
+									</Data>
+								</Item>
+								<Item>
+									<Key>preserveDefault</Key>
+									<Data>
+										<Type>03000000</Type>
+										<Data />
+									</Data>
+								</Item>
+								<Item>
+									<Key>stringParam</Key>
+									<Data>
+										<Type>03000000</Type>
+										<Data>min:0.12, max:0.75, step:0.01, page:0.1</Data>
+									</Data>
+								</Item>
+							</Attributes>
+						</__ObjectData>
+					</Attributes>
+					<DefaultValue>
+						<Type>02000000</Type>
+						<Data>-1</Data>
+					</DefaultValue>
+					<ComplexDefaultValue>
+						<Type>00000000</Type>
+					</ComplexDefaultValue>
+				</Item>
+				<Item>
+					<Type>cc010000</Type>
+					<Name>BranchCountMin</Name>
+					<ChunkID>18</ChunkID>
+					<Description>Fewest main branches growing from the trunk (4 to 24).</Description>
+					<Constraints />
+					<Attributes>
+						<__ClassTypeID>270064327</__ClassTypeID>
+						<__ObjectData>
+							<Attributes>
+								<Item>
+									<Key>maxInclusive</Key>
+									<Data>
+										<Type>01000000</Type>
+										<Data>24</Data>
+									</Data>
+								</Item>
+								<Item>
+									<Key>minInclusive</Key>
+									<Data>
+										<Type>01000000</Type>
+										<Data>4</Data>
+									</Data>
+								</Item>
+								<Item>
+									<Key>preserveDefault</Key>
+									<Data>
+										<Type>03000000</Type>
+										<Data />
+									</Data>
+								</Item>
+							</Attributes>
+						</__ObjectData>
+					</Attributes>
+					<DefaultValue>
+						<Type>01000000</Type>
+						<Data>-1</Data>
+					</DefaultValue>
+					<ComplexDefaultValue>
+						<Type>00000000</Type>
+					</ComplexDefaultValue>
+				</Item>
+				<Item>
+					<Type>cc010000</Type>
+					<Name>BranchCountMax</Name>
+					<ChunkID>19</ChunkID>
+					<Description>Most main branches growing from the trunk (4 to 24).</Description>
+					<Constraints />
+					<Attributes>
+						<__ClassTypeID>270064327</__ClassTypeID>
+						<__ObjectData>
+							<Attributes>
+								<Item>
+									<Key>maxInclusive</Key>
+									<Data>
+										<Type>01000000</Type>
+										<Data>24</Data>
+									</Data>
+								</Item>
+								<Item>
+									<Key>minInclusive</Key>
+									<Data>
+										<Type>01000000</Type>
+										<Data>4</Data>
+									</Data>
+								</Item>
+								<Item>
+									<Key>preserveDefault</Key>
+									<Data>
+										<Type>03000000</Type>
+										<Data />
+									</Data>
+								</Item>
+							</Attributes>
+						</__ObjectData>
+					</Attributes>
+					<DefaultValue>
+						<Type>01000000</Type>
+						<Data>-1</Data>
+					</DefaultValue>
+					<ComplexDefaultValue>
+						<Type>00000000</Type>
+					</ComplexDefaultValue>
+				</Item>
+				<Item>
+					<Type>d3010000</Type>
+					<Name>BranchLiftMin</Name>
+					<ChunkID>20</ChunkID>
+					<Description>Lowest main branch lift, from spreading (0) to upright (1).</Description>
+					<Constraints />
+					<Attributes>
+						<__ClassTypeID>270064327</__ClassTypeID>
+						<__ObjectData>
+							<Attributes>
+								<Item>
+									<Key>editorControl</Key>
+									<Data>
+										<Type>03000000</Type>
+										<Data>float_slider</Data>
+									</Data>
+								</Item>
+								<Item>
+									<Key>maxInclusive</Key>
+									<Data>
+										<Type>01000000</Type>
+										<Data>1</Data>
+									</Data>
+								</Item>
+								<Item>
+									<Key>minInclusive</Key>
+									<Data>
+										<Type>01000000</Type>
+										<Data>0</Data>
+									</Data>
+								</Item>
+								<Item>
+									<Key>preserveDefault</Key>
+									<Data>
+										<Type>03000000</Type>
+										<Data />
+									</Data>
+								</Item>
+								<Item>
+									<Key>stringParam</Key>
+									<Data>
+										<Type>03000000</Type>
+										<Data>min:0, max:1, step:0.1, page:0.1</Data>
+									</Data>
+								</Item>
+							</Attributes>
+						</__ObjectData>
+					</Attributes>
+					<DefaultValue>
+						<Type>02000000</Type>
+						<Data>-1</Data>
+					</DefaultValue>
+					<ComplexDefaultValue>
+						<Type>00000000</Type>
+					</ComplexDefaultValue>
+				</Item>
+				<Item>
+					<Type>d3010000</Type>
+					<Name>BranchLiftMax</Name>
+					<ChunkID>21</ChunkID>
+					<Description>Highest main branch lift, from spreading (0) to upright (1).</Description>
+					<Constraints />
+					<Attributes>
+						<__ClassTypeID>270064327</__ClassTypeID>
+						<__ObjectData>
+							<Attributes>
+								<Item>
+									<Key>editorControl</Key>
+									<Data>
+										<Type>03000000</Type>
+										<Data>float_slider</Data>
+									</Data>
+								</Item>
+								<Item>
+									<Key>maxInclusive</Key>
+									<Data>
+										<Type>01000000</Type>
+										<Data>1</Data>
+									</Data>
+								</Item>
+								<Item>
+									<Key>minInclusive</Key>
+									<Data>
+										<Type>01000000</Type>
+										<Data>0</Data>
+									</Data>
+								</Item>
+								<Item>
+									<Key>preserveDefault</Key>
+									<Data>
+										<Type>03000000</Type>
+										<Data />
+									</Data>
+								</Item>
+								<Item>
+									<Key>stringParam</Key>
+									<Data>
+										<Type>03000000</Type>
+										<Data>min:0, max:1, step:0.1, page:0.1</Data>
+									</Data>
+								</Item>
+							</Attributes>
+						</__ObjectData>
+					</Attributes>
+					<DefaultValue>
+						<Type>02000000</Type>
+						<Data>-1</Data>
+					</DefaultValue>
+					<ComplexDefaultValue>
+						<Type>00000000</Type>
+					</ComplexDefaultValue>
+				</Item>
+				<Item>
+					<Type>d3010000</Type>
+					<Name>TrunkBendMin</Name>
+					<ChunkID>22</ChunkID>
+					<Description>Minimum sideways trunk bend as a fraction of tree height (0 to 0.25).</Description>
+					<Constraints />
+					<Attributes>
+						<__ClassTypeID>270064327</__ClassTypeID>
+						<__ObjectData>
+							<Attributes>
+								<Item>
+									<Key>editorControl</Key>
+									<Data>
+										<Type>03000000</Type>
+										<Data>float_slider</Data>
+									</Data>
+								</Item>
+								<Item>
+									<Key>preserveDefault</Key>
+									<Data>
+										<Type>03000000</Type>
+										<Data />
+									</Data>
+								</Item>
+								<Item>
+									<Key>stringParam</Key>
+									<Data>
+										<Type>03000000</Type>
+										<Data>min:0, max:0.25, step:0.01, page:0.05</Data>
+									</Data>
+								</Item>
+							</Attributes>
+						</__ObjectData>
+					</Attributes>
+					<DefaultValue>
+						<Type>02000000</Type>
+						<Data>-1</Data>
+					</DefaultValue>
+					<ComplexDefaultValue>
+						<Type>00000000</Type>
+					</ComplexDefaultValue>
+				</Item>
+				<Item>
+					<Type>d3010000</Type>
+					<Name>TrunkBendMax</Name>
+					<ChunkID>23</ChunkID>
+					<Description>Maximum sideways trunk bend as a fraction of tree height (0 to 0.25).</Description>
+					<Constraints />
+					<Attributes>
+						<__ClassTypeID>270064327</__ClassTypeID>
+						<__ObjectData>
+							<Attributes>
+								<Item>
+									<Key>editorControl</Key>
+									<Data>
+										<Type>03000000</Type>
+										<Data>float_slider</Data>
+									</Data>
+								</Item>
+								<Item>
+									<Key>preserveDefault</Key>
+									<Data>
+										<Type>03000000</Type>
+										<Data />
+									</Data>
+								</Item>
+								<Item>
+									<Key>stringParam</Key>
+									<Data>
+										<Type>03000000</Type>
+										<Data>min:0, max:0.25, step:0.01, page:0.05</Data>
+									</Data>
+								</Item>
+							</Attributes>
+						</__ObjectData>
+					</Attributes>
+					<DefaultValue>
+						<Type>02000000</Type>
+						<Data>-1</Data>
+					</DefaultValue>
+					<ComplexDefaultValue>
+						<Type>00000000</Type>
+					</ComplexDefaultValue>
+				</Item>
+				<Item>
+					<Type>d3010000</Type>
+					<Name>FoliageScaleMin</Name>
+					<ChunkID>24</ChunkID>
+					<Description>Smallest foliage spray size multiplier (0.4 to 1.6).</Description>
+					<Constraints />
+					<Attributes>
+						<__ClassTypeID>270064327</__ClassTypeID>
+						<__ObjectData>
+							<Attributes>
+								<Item>
+									<Key>editorControl</Key>
+									<Data>
+										<Type>03000000</Type>
+										<Data>float_slider</Data>
+									</Data>
+								</Item>
+								<Item>
+									<Key>preserveDefault</Key>
+									<Data>
+										<Type>03000000</Type>
+										<Data />
 									</Data>
 								</Item>
 								<Item>
@@ -33717,7 +34333,49 @@
 					</Attributes>
 					<DefaultValue>
 						<Type>02000000</Type>
-						<Data>1</Data>
+						<Data>-1</Data>
+					</DefaultValue>
+					<ComplexDefaultValue>
+						<Type>00000000</Type>
+					</ComplexDefaultValue>
+				</Item>
+				<Item>
+					<Type>d3010000</Type>
+					<Name>FoliageScaleMax</Name>
+					<ChunkID>25</ChunkID>
+					<Description>Largest foliage spray size multiplier (0.4 to 1.6).</Description>
+					<Constraints />
+					<Attributes>
+						<__ClassTypeID>270064327</__ClassTypeID>
+						<__ObjectData>
+							<Attributes>
+								<Item>
+									<Key>editorControl</Key>
+									<Data>
+										<Type>03000000</Type>
+										<Data>float_slider</Data>
+									</Data>
+								</Item>
+								<Item>
+									<Key>preserveDefault</Key>
+									<Data>
+										<Type>03000000</Type>
+										<Data />
+									</Data>
+								</Item>
+								<Item>
+									<Key>stringParam</Key>
+									<Data>
+										<Type>03000000</Type>
+										<Data>min:0.4, max:1.6, step:0.05, page:0.1</Data>
+									</Data>
+								</Item>
+							</Attributes>
+						</__ObjectData>
+					</Attributes>
+					<DefaultValue>
+						<Type>02000000</Type>
+						<Data>-1</Data>
 					</DefaultValue>
 					<ComplexDefaultValue>
 						<Type>00000000</Type>

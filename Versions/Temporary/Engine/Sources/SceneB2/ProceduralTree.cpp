@@ -47,6 +47,39 @@ struct STreeSkeleton
 	}
 };
 
+// Concrete dimensions for this placement. Each branch grows from the same sampled tree.
+struct STreeParameters
+{
+	float fHeight;
+	float fCrownRadius;
+	float fTrunkRadius;
+	float fCrownBase;
+	int nBranchCount;
+	float fBranchLift;
+	float fTrunkBend;
+	float fFoliageScale;
+};
+
+template <class T>
+struct SRecipeRange
+{
+	T minimum;
+	T maximum;
+
+	SRecipeRange( T lower, T upper, T legacy )
+		: minimum( NDb::SProceduralTreeRecipe::ResolveEndpoint( lower, legacy ) )
+		, maximum( NDb::SProceduralTreeRecipe::ResolveEndpoint( upper, legacy ) )
+	{
+	}
+
+	bool Fits( T lower, T upper ) const
+	{
+		// The game and editor XDB readers can round an inclusive decimal limit a few ULPs apart.
+		constexpr T tolerance = 8 * std::numeric_limits<T>::epsilon();
+		return minimum <= maximum && minimum >= lower * ( 1 - tolerance ) && maximum <= upper * ( 1 + tolerance );
+	}
+};
+
 class CTreeRandom
 {
 	std::mt19937 engine;
@@ -60,6 +93,18 @@ public:
 	float Range( float fMin, float fMax )
 	{
 		return fMin + ( fMax - fMin ) * ( static_cast<float>( engine() >> 8 ) / 16777216.0f );
+	}
+
+	float Sample( const SRecipeRange<float> &range )
+	{
+		return Range( range.minimum, range.maximum );
+	}
+
+	int Sample( const SRecipeRange<int> &range )
+	{
+		// Map one full-width draw to the inclusive integer range, including when it has one value.
+		const uint64_t span = static_cast<uint64_t>( range.maximum - range.minimum + 1 );
+		return range.minimum + static_cast<int>( ( span * engine() ) >> 32 );
 	}
 };
 
@@ -88,7 +133,7 @@ void AddSpray( STreeSkeleton *pTree, CTreeRandom *pRandom, int nJoint, float fRa
 	                            nIsland } );
 }
 
-STreeSkeleton GrowSkeleton( const NDb::SProceduralTreeRecipe &r, uint32_t nSeed )
+STreeSkeleton GrowSkeleton( const STreeParameters &r, uint32_t nSeed )
 {
 	CTreeRandom random( nSeed );
 	STreeSkeleton tree;
@@ -348,25 +393,37 @@ public:
 	}
 };
 
-bool InRange( float fValue, float fMin, float fMax )
-{
-	// The game and editor decimal readers can round an inclusive XDB limit a
-	// few ULPs apart. Keep the exact zero lower bound on bend and branch lift.
-	constexpr float tolerance = 8.0f * std::numeric_limits<float>::epsilon();
-	return fValue >= fMin * ( 1.0f - tolerance ) && fValue <= fMax * ( 1.0f + tolerance );
-}
 } // namespace
 
 CPtrFuncBase<NGScene::CObjectInfo> *
 CreateProceduralTree( const NDb::SProceduralTreeRecipe &r, uint32_t nSeed, SBound *pBound )
 {
-	if ( !( InRange( r.fHeight, 0.1f, 256.0f ) && InRange( r.fCrownRadius, 0.1f, 256.0f ) &&
-	        InRange( r.fTrunkRadius, 0.01f, 256.0f ) && r.fTrunkRadius < r.fCrownRadius &&
-	        r.fTrunkRadius < r.fHeight * 0.2f && InRange( r.fCrownBase, 0.12f, 0.75f ) && r.nBranchCount >= 4 &&
-	        r.nBranchCount <= 24 && InRange( r.fBranchLift, 0.0f, 1.0f ) && InRange( r.fTrunkBend, 0.0f, 0.25f ) &&
-	        InRange( r.fFoliageScale, 0.4f, 1.6f ) ) )
+	const SRecipeRange height( r.fHeightMin, r.fHeightMax, r.fHeight );
+	const SRecipeRange crownRadius( r.fCrownRadiusMin, r.fCrownRadiusMax, r.fCrownRadius );
+	const SRecipeRange trunkRadius( r.fTrunkRadiusMin, r.fTrunkRadiusMax, r.fTrunkRadius );
+	const SRecipeRange crownBase( r.fCrownBaseMin, r.fCrownBaseMax, r.fCrownBase );
+	const SRecipeRange branchCount( r.nBranchCountMin, r.nBranchCountMax, r.nBranchCount );
+	const SRecipeRange branchLift( r.fBranchLiftMin, r.fBranchLiftMax, r.fBranchLift );
+	const SRecipeRange trunkBend( r.fTrunkBendMin, r.fTrunkBendMax, r.fTrunkBend );
+	const SRecipeRange foliageScale( r.fFoliageScaleMin, r.fFoliageScaleMax, r.fFoliageScale );
+	// Check the extremes together so a recipe works for every seed.
+	if ( !( height.Fits( 0.1f, 256.0f ) && crownRadius.Fits( 0.1f, 256.0f ) && trunkRadius.Fits( 0.01f, 256.0f ) &&
+	        trunkRadius.maximum < crownRadius.minimum && trunkRadius.maximum < height.minimum * 0.2f &&
+	        crownBase.Fits( 0.12f, 0.75f ) && branchCount.Fits( 4, 24 ) && branchLift.Fits( 0.0f, 1.0f ) &&
+	        trunkBend.Fits( 0.0f, 0.25f ) && foliageScale.Fits( 0.4f, 1.6f ) ) )
 	{
 		return nullptr;
 	}
-	return new CTreeGeometry( GrowSkeleton( r, nSeed ), pBound );
+	// Sample in a fixed order on a separate stream. Editing a range preserves the branch layout's
+	// random draws, and equal endpoints reproduce the original fixed recipe for this seed.
+	CTreeRandom random( nSeed ^ 0x9e3779b9u );
+	const STreeParameters params = { random.Sample( height ),
+	                                 random.Sample( crownRadius ),
+	                                 random.Sample( trunkRadius ),
+	                                 random.Sample( crownBase ),
+	                                 random.Sample( branchCount ),
+	                                 random.Sample( branchLift ),
+	                                 random.Sample( trunkBend ),
+	                                 random.Sample( foliageScale ) };
+	return new CTreeGeometry( GrowSkeleton( params, nSeed ), pBound );
 }

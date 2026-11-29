@@ -36,6 +36,38 @@ TEST( ProceduralTree, SeedAndRecipeChooseTheShape )
 	EXPECT_GT( bushier->GetValue()->GetGeometry().size(), mesh.GetGeometry().size() );
 }
 
+TEST( ProceduralTree, FixedRangesReproduceLegacyTrees )
+{
+	CObj<NDb::SProceduralTreeRecipe> legacy = new NDb::SProceduralTreeRecipe;
+	CObj<NDb::SProceduralTreeRecipe> ranged = new NDb::SProceduralTreeRecipe;
+	ranged->fHeightMin = ranged->fHeightMax = legacy->fHeight = 18.0f;
+	ranged->fCrownRadiusMin = ranged->fCrownRadiusMax = legacy->fCrownRadius = 4.0f;
+	ranged->fTrunkRadiusMin = ranged->fTrunkRadiusMax = legacy->fTrunkRadius = 0.3f;
+	ranged->fCrownBaseMin = ranged->fCrownBaseMax = legacy->fCrownBase = 0.5f;
+	ranged->nBranchCountMin = ranged->nBranchCountMax = legacy->nBranchCount = 9;
+	ranged->fBranchLiftMin = ranged->fBranchLiftMax = legacy->fBranchLift = 0.8f;
+	ranged->fTrunkBendMin = ranged->fTrunkBendMax = legacy->fTrunkBend = 0.04f;
+	ranged->fFoliageScaleMin = ranged->fFoliageScaleMax = legacy->fFoliageScale = 1.2f;
+	CObj<CPtrFuncBase<NGScene::CObjectInfo>> oldTree = CreateProceduralTree( *legacy, 0, nullptr );
+	CObj<CPtrFuncBase<NGScene::CObjectInfo>> newTree = CreateProceduralTree( *ranged, 0, nullptr );
+	ASSERT_TRUE( oldTree && newTree );
+	EXPECT_EQ( oldTree->GetValue()->GetPositions(), newTree->GetValue()->GetPositions() );
+}
+
+TEST( ProceduralTree, OmittedEndpointsUseTheirLegacyScalar )
+{
+	CObj<NDb::SProceduralTreeRecipe> mixed = new NDb::SProceduralTreeRecipe;
+	CObj<NDb::SProceduralTreeRecipe> explicitRange = new NDb::SProceduralTreeRecipe;
+	mixed->fHeight = explicitRange->fHeightMin = 10.0f;
+	mixed->fHeightMax = explicitRange->fHeightMax = 21.0f;
+	mixed->nBranchCountMin = explicitRange->nBranchCountMin = 5;
+	mixed->nBranchCount = explicitRange->nBranchCountMax = 20;
+	CObj<CPtrFuncBase<NGScene::CObjectInfo>> first = CreateProceduralTree( *mixed, 7, nullptr );
+	CObj<CPtrFuncBase<NGScene::CObjectInfo>> second = CreateProceduralTree( *explicitRange, 7, nullptr );
+	ASSERT_TRUE( first && second );
+	EXPECT_EQ( first->GetValue()->GetPositions(), second->GetValue()->GetPositions() );
+}
+
 TEST( ProceduralTree, TopologyBoundsAndRootWeightsMatchTheRenderedTree )
 {
 	CObj<NDb::SProceduralTreeRecipe> pRecipe = new NDb::SProceduralTreeRecipe;
@@ -82,6 +114,75 @@ TEST( ProceduralTree, TopologyBoundsAndRootWeightsMatchTheRenderedTree )
 	}
 }
 
+TEST( ProceduralTree, HeightVariesWithinTheAuthoredRangeAndRepeatsPerSeed )
+{
+	CObj<NDb::SProceduralTreeRecipe> recipe = new NDb::SProceduralTreeRecipe;
+	recipe->fHeightMin = 8.0f;
+	recipe->fHeightMax = 20.0f;
+	recipe->fTrunkBendMin = 0.0f;
+	recipe->fTrunkBendMax = 0.0f;
+	float shortest = recipe->fHeightMax;
+	float tallest = recipe->fHeightMin;
+	for ( uint32_t seed = 0; seed < 16; ++seed )
+	{
+		SCOPED_TRACE( seed );
+		CObj<CPtrFuncBase<NGScene::CObjectInfo>> tree = CreateProceduralTree( *recipe, seed, nullptr );
+		ASSERT_TRUE( tree );
+		const auto &positions = tree->GetValue()->GetPositions();
+		// With a straight trunk the top spray attaches directly above the origin.
+		// Its leaves can extend above that point, so the bounding box can be taller.
+		float tip = 0.0f;
+		for ( const CVec3 &p : positions )
+		{
+			if ( p.x == 0.0f && p.y == 0.0f )
+			{
+				tip = (std::max)( tip, p.z );
+			}
+		}
+		EXPECT_GE( tip, recipe->fHeightMin );
+		EXPECT_LE( tip, recipe->fHeightMax );
+		if ( seed == 7 )
+		{
+			// A change to the parameter stream would change tree heights on saved maps.
+			EXPECT_NEAR( tip, 14.205907f, 0.00001f );
+		}
+		shortest = (std::min)( shortest, tip );
+		tallest = (std::max)( tallest, tip );
+		CObj<CPtrFuncBase<NGScene::CObjectInfo>> repeated = CreateProceduralTree( *recipe, seed, nullptr );
+		ASSERT_TRUE( repeated );
+		EXPECT_EQ( positions, repeated->GetValue()->GetPositions() );
+	}
+	EXPECT_GT( tallest, shortest );
+}
+
+TEST( ProceduralTree, BranchCountRangeIncludesBothEnds )
+{
+	CObj<NDb::SProceduralTreeRecipe> recipe = new NDb::SProceduralTreeRecipe;
+	CObj<NDb::SProceduralTreeRecipe> fixed = new NDb::SProceduralTreeRecipe;
+	recipe->nBranchCountMin = 4;
+	recipe->nBranchCountMax = 5;
+	bool sawFour = false;
+	bool sawFive = false;
+	for ( uint32_t seed = 0; seed < 16; ++seed )
+	{
+		SCOPED_TRACE( seed );
+		CObj<CPtrFuncBase<NGScene::CObjectInfo>> tree = CreateProceduralTree( *recipe, seed, nullptr );
+		ASSERT_TRUE( tree );
+		fixed->nBranchCountMin = fixed->nBranchCountMax = 4;
+		CObj<CPtrFuncBase<NGScene::CObjectInfo>> four = CreateProceduralTree( *fixed, seed, nullptr );
+		fixed->nBranchCountMin = fixed->nBranchCountMax = 5;
+		CObj<CPtrFuncBase<NGScene::CObjectInfo>> five = CreateProceduralTree( *fixed, seed, nullptr );
+		ASSERT_TRUE( four && five );
+		const auto &positions = tree->GetValue()->GetPositions();
+		const bool hasFour = positions == four->GetValue()->GetPositions();
+		const bool hasFive = positions == five->GetValue()->GetPositions();
+		EXPECT_NE( hasFour, hasFive );
+		sawFour |= hasFour;
+		sawFive |= hasFive;
+	}
+	EXPECT_TRUE( sawFour && sawFive );
+}
+
 TEST( ProceduralTree, RejectsInvalidRecipe )
 {
 	CObj<NDb::SProceduralTreeRecipe> pRecipe = new NDb::SProceduralTreeRecipe;
@@ -97,6 +198,24 @@ TEST( ProceduralTree, RejectsInvalidRecipe )
 	recipe.fFoliageScale = 1.0f;
 	recipe.fTrunkRadius = std::numeric_limits<float>::denorm_min();
 	EXPECT_EQ( CreateProceduralTree( recipe, 0, nullptr ), nullptr );
+}
+
+TEST( ProceduralTree, RejectsInvalidEndpointsBeforeSampling )
+{
+	CObj<NDb::SProceduralTreeRecipe> recipe = new NDb::SProceduralTreeRecipe;
+	recipe->fHeightMin = 20.0f;
+	recipe->fHeightMax = 10.0f;
+	EXPECT_EQ( CreateProceduralTree( *recipe, 42, nullptr ), nullptr );
+	recipe->fHeightMin = 8.0f;
+	recipe->fHeightMax = std::numeric_limits<float>::quiet_NaN();
+	EXPECT_EQ( CreateProceduralTree( *recipe, 42, nullptr ), nullptr );
+	recipe->fHeightMax = 20.0f;
+	recipe->fTrunkBendMin = -0.1f;
+	EXPECT_EQ( CreateProceduralTree( *recipe, 42, nullptr ), nullptr );
+	recipe->fTrunkBendMin = 0.0f;
+	// Some individual samples fit, but the widest trunk would exceed a fifth of the shortest tree's height.
+	recipe->fTrunkRadiusMax = 2.0f;
+	EXPECT_EQ( CreateProceduralTree( *recipe, 42, nullptr ), nullptr );
 }
 
 TEST( ProceduralTree, UsesTheAuthoredBarkRootAndLeafIslands )

@@ -1,11 +1,19 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <ProceduralTreeRecipe>
-	<Height>13.8</Height>
-	<CrownRadius>5.5</CrownRadius>
-	<TrunkRadius>0.48</TrunkRadius>
-	<CrownBase>0.30</CrownBase>
-	<BranchCount>12</BranchCount>
-	<BranchLift>0.45</BranchLift>
-	<TrunkBend>0.06</TrunkBend>
-	<FoliageScale>1.0</FoliageScale>
+	<HeightMin>10.5</HeightMin>
+	<HeightMax>17.0</HeightMax>
+	<CrownRadiusMin>4.2</CrownRadiusMin>
+	<CrownRadiusMax>6.4</CrownRadiusMax>
+	<TrunkRadiusMin>0.36</TrunkRadiusMin>
+	<TrunkRadiusMax>0.61</TrunkRadiusMax>
+	<CrownBaseMin>0.23</CrownBaseMin>
+	<CrownBaseMax>0.40</CrownBaseMax>
+	<BranchCountMin>9</BranchCountMin>
+	<BranchCountMax>15</BranchCountMax>
+	<BranchLiftMin>0.25</BranchLiftMin>
+	<BranchLiftMax>0.66</BranchLiftMax>
+	<TrunkBendMin>0.025</TrunkBendMin>
+	<TrunkBendMax>0.095</TrunkBendMax>
+	<FoliageScaleMin>0.85</FoliageScaleMin>
+	<FoliageScaleMax>1.12</FoliageScaleMax>
 </ProceduralTreeRecipe>

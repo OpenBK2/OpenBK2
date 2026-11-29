@@ -730,25 +730,57 @@ class SProceduralRockRecipe : public SProceduralObjectRecipe
 [typeID = 0x51C3B402; export; no_checksum]
 class SProceduralTreeRecipe : public SProceduralObjectRecipe
 {
-	// Tree height in scene units (0.1 to 256).
-	[minInclusive = 0; maxInclusive = 256] float _Height = 13.8;
-	// Nominal horizontal crown radius in scene units (0.1 to 256).
-	[minInclusive = 0; maxInclusive = 256] float _CrownRadius = 5.5;
-	// Radius at the foot of the trunk, at least 0.01 scene units and smaller than both the crown radius and one fifth of the height.
-	[minInclusive = 0; maxInclusive = 256] float _TrunkRadius = 0.48;
-	// Fraction of tree height where the first main branch attaches (0.12 to 0.75).
-	[editorControl = "float_slider"; stringParam = "min:0.12, max:0.75, step:0.01, page:0.1"]
-	float _CrownBase = 0.3;
-	// Number of main branches growing from the trunk.
-	[minInclusive = 4; maxInclusive = 24] int _BranchCount = 12;
-	// Main branch habit, from spreading (0) to upright (1).
-	Percent1 _BranchLift = 0.45;
-	// Amount of sideways trunk bend as a fraction of tree height (0 to 0.25).
-	[editorControl = "float_slider"; stringParam = "min:0, max:0.25, step:0.01, page:0.05"]
-	float _TrunkBend = 0.06;
-	// Size multiplier for the textured foliage sprays at branch tips (0.4 to 1.6).
-	[editorControl = "float_slider"; stringParam = "min:0.4, max:1.6, step:0.05, page:0.1"]
-	float _FoliageScale = 1.0;
+	/* Keep the original XML names, chunk numbers and defaults. An omitted endpoint
+	   takes the old field's value, so a record can migrate one property at a time. */
+	[hidden] float _Height = 13.8;
+	[hidden] float _CrownRadius = 5.5;
+	[hidden] float _TrunkRadius = 0.48;
+	[hidden] float _CrownBase = 0.3;
+	[hidden] int _BranchCount = 12;
+	[hidden] Percent1 _BranchLift = 0.45;
+	[hidden] float _TrunkBend = 0.06;
+	[hidden] float _FoliageScale = 1.0;
+
+	// Minimum height of the trunk tip in scene units (0.1 to 256).
+	[preserveDefault; minInclusive = 0; maxInclusive = 256] float _HeightMin = -1.0;
+	// Maximum height of the trunk tip in scene units (0.1 to 256).
+	[preserveDefault; minInclusive = 0; maxInclusive = 256] float _HeightMax = -1.0;
+	// Minimum horizontal crown radius in scene units (0.1 to 256).
+	[preserveDefault; minInclusive = 0; maxInclusive = 256] float _CrownRadiusMin = -1.0;
+	// Maximum horizontal crown radius in scene units (0.1 to 256).
+	[preserveDefault; minInclusive = 0; maxInclusive = 256] float _CrownRadiusMax = -1.0;
+	// Minimum radius above the root flare in scene units (at least 0.01).
+	[preserveDefault; minInclusive = 0; maxInclusive = 256] float _TrunkRadiusMin = -1.0;
+	// Maximum trunk radius in scene units. Keep it below the smallest crown radius and one fifth of the shortest height.
+	[preserveDefault; minInclusive = 0; maxInclusive = 256] float _TrunkRadiusMax = -1.0;
+	// Lowest first-branch position as a fraction of tree height (0.12 to 0.75).
+	[preserveDefault; editorControl = "float_slider"; stringParam = "min:0.12, max:0.75, step:0.01, page:0.1"]
+	float _CrownBaseMin = -1.0;
+	// Highest first-branch position as a fraction of tree height (0.12 to 0.75).
+	[preserveDefault; editorControl = "float_slider"; stringParam = "min:0.12, max:0.75, step:0.01, page:0.1"]
+	float _CrownBaseMax = -1.0;
+	// Fewest main branches growing from the trunk (4 to 24).
+	[preserveDefault; minInclusive = 4; maxInclusive = 24] int _BranchCountMin = -1;
+	// Most main branches growing from the trunk (4 to 24).
+	[preserveDefault; minInclusive = 4; maxInclusive = 24] int _BranchCountMax = -1;
+	// Lowest main branch lift, from spreading (0) to upright (1).
+	[preserveDefault] Percent1 _BranchLiftMin = -1.0;
+	// Highest main branch lift, from spreading (0) to upright (1).
+	[preserveDefault] Percent1 _BranchLiftMax = -1.0;
+	// Minimum sideways trunk bend as a fraction of tree height (0 to 0.25).
+	[preserveDefault; editorControl = "float_slider"; stringParam = "min:0, max:0.25, step:0.01, page:0.05"]
+	float _TrunkBendMin = -1.0;
+	// Maximum sideways trunk bend as a fraction of tree height (0 to 0.25).
+	[preserveDefault; editorControl = "float_slider"; stringParam = "min:0, max:0.25, step:0.01, page:0.05"]
+	float _TrunkBendMax = -1.0;
+	// Smallest foliage spray size multiplier (0.4 to 1.6).
+	[preserveDefault; editorControl = "float_slider"; stringParam = "min:0.4, max:1.6, step:0.05, page:0.1"]
+	float _FoliageScaleMin = -1.0;
+	// Largest foliage spray size multiplier (0.4 to 1.6).
+	[preserveDefault; editorControl = "float_slider"; stringParam = "min:0.4, max:1.6, step:0.05, page:0.1"]
+	float _FoliageScaleMax = -1.0;
+
+	#include "include_ProceduralTreeRecipe.h"
 };
 
 class SObjectBaseRPGStats : public SStaticObjectRPGStats

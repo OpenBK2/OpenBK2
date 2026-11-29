@@ -2097,6 +2097,22 @@ void SProceduralTreeRecipe::ReportMetaInfo() const
 	NMetaInfo::ReportMetaInfo( "BranchLift", (uint8_t*)&fBranchLift - pThis, sizeof(fBranchLift), NTypeDef::TYPE_TYPE_FLOAT );
 	NMetaInfo::ReportMetaInfo( "TrunkBend", (uint8_t*)&fTrunkBend - pThis, sizeof(fTrunkBend), NTypeDef::TYPE_TYPE_FLOAT );
 	NMetaInfo::ReportMetaInfo( "FoliageScale", (uint8_t*)&fFoliageScale - pThis, sizeof(fFoliageScale), NTypeDef::TYPE_TYPE_FLOAT );
+	NMetaInfo::ReportMetaInfo( "HeightMin", (uint8_t*)&fHeightMin - pThis, sizeof(fHeightMin), NTypeDef::TYPE_TYPE_FLOAT );
+	NMetaInfo::ReportMetaInfo( "HeightMax", (uint8_t*)&fHeightMax - pThis, sizeof(fHeightMax), NTypeDef::TYPE_TYPE_FLOAT );
+	NMetaInfo::ReportMetaInfo( "CrownRadiusMin", (uint8_t*)&fCrownRadiusMin - pThis, sizeof(fCrownRadiusMin), NTypeDef::TYPE_TYPE_FLOAT );
+	NMetaInfo::ReportMetaInfo( "CrownRadiusMax", (uint8_t*)&fCrownRadiusMax - pThis, sizeof(fCrownRadiusMax), NTypeDef::TYPE_TYPE_FLOAT );
+	NMetaInfo::ReportMetaInfo( "TrunkRadiusMin", (uint8_t*)&fTrunkRadiusMin - pThis, sizeof(fTrunkRadiusMin), NTypeDef::TYPE_TYPE_FLOAT );
+	NMetaInfo::ReportMetaInfo( "TrunkRadiusMax", (uint8_t*)&fTrunkRadiusMax - pThis, sizeof(fTrunkRadiusMax), NTypeDef::TYPE_TYPE_FLOAT );
+	NMetaInfo::ReportMetaInfo( "CrownBaseMin", (uint8_t*)&fCrownBaseMin - pThis, sizeof(fCrownBaseMin), NTypeDef::TYPE_TYPE_FLOAT );
+	NMetaInfo::ReportMetaInfo( "CrownBaseMax", (uint8_t*)&fCrownBaseMax - pThis, sizeof(fCrownBaseMax), NTypeDef::TYPE_TYPE_FLOAT );
+	NMetaInfo::ReportMetaInfo( "BranchCountMin", (uint8_t*)&nBranchCountMin - pThis, sizeof(nBranchCountMin), NTypeDef::TYPE_TYPE_INT );
+	NMetaInfo::ReportMetaInfo( "BranchCountMax", (uint8_t*)&nBranchCountMax - pThis, sizeof(nBranchCountMax), NTypeDef::TYPE_TYPE_INT );
+	NMetaInfo::ReportMetaInfo( "BranchLiftMin", (uint8_t*)&fBranchLiftMin - pThis, sizeof(fBranchLiftMin), NTypeDef::TYPE_TYPE_FLOAT );
+	NMetaInfo::ReportMetaInfo( "BranchLiftMax", (uint8_t*)&fBranchLiftMax - pThis, sizeof(fBranchLiftMax), NTypeDef::TYPE_TYPE_FLOAT );
+	NMetaInfo::ReportMetaInfo( "TrunkBendMin", (uint8_t*)&fTrunkBendMin - pThis, sizeof(fTrunkBendMin), NTypeDef::TYPE_TYPE_FLOAT );
+	NMetaInfo::ReportMetaInfo( "TrunkBendMax", (uint8_t*)&fTrunkBendMax - pThis, sizeof(fTrunkBendMax), NTypeDef::TYPE_TYPE_FLOAT );
+	NMetaInfo::ReportMetaInfo( "FoliageScaleMin", (uint8_t*)&fFoliageScaleMin - pThis, sizeof(fFoliageScaleMin), NTypeDef::TYPE_TYPE_FLOAT );
+	NMetaInfo::ReportMetaInfo( "FoliageScaleMax", (uint8_t*)&fFoliageScaleMax - pThis, sizeof(fFoliageScaleMax), NTypeDef::TYPE_TYPE_FLOAT );
 	NMetaInfo::FinishMetaInfoReport();
 }
 
@@ -2112,6 +2128,22 @@ int SProceduralTreeRecipe::operator&( IXmlSaver &saver )
 	saver.Add( "BranchLift", &fBranchLift );
 	saver.Add( "TrunkBend", &fTrunkBend );
 	saver.Add( "FoliageScale", &fFoliageScale );
+	saver.Add( "HeightMin", &fHeightMin );
+	saver.Add( "HeightMax", &fHeightMax );
+	saver.Add( "CrownRadiusMin", &fCrownRadiusMin );
+	saver.Add( "CrownRadiusMax", &fCrownRadiusMax );
+	saver.Add( "TrunkRadiusMin", &fTrunkRadiusMin );
+	saver.Add( "TrunkRadiusMax", &fTrunkRadiusMax );
+	saver.Add( "CrownBaseMin", &fCrownBaseMin );
+	saver.Add( "CrownBaseMax", &fCrownBaseMax );
+	saver.Add( "BranchCountMin", &nBranchCountMin );
+	saver.Add( "BranchCountMax", &nBranchCountMax );
+	saver.Add( "BranchLiftMin", &fBranchLiftMin );
+	saver.Add( "BranchLiftMax", &fBranchLiftMax );
+	saver.Add( "TrunkBendMin", &fTrunkBendMin );
+	saver.Add( "TrunkBendMax", &fTrunkBendMax );
+	saver.Add( "FoliageScaleMin", &fFoliageScaleMin );
+	saver.Add( "FoliageScaleMax", &fFoliageScaleMax );
 
 	return 0;
 }
@@ -2127,6 +2159,70 @@ int SProceduralTreeRecipe::operator&( IBinSaver &saver )
 	saver.Add( 7, &fBranchLift );
 	saver.Add( 8, &fTrunkBend );
 	saver.Add( 9, &fFoliageScale );
+	if ( !saver.IsReading() || saver.HasChunk( 10 ) )
+	{
+		saver.Add( 10, &fHeightMin );
+	}
+	if ( !saver.IsReading() || saver.HasChunk( 11 ) )
+	{
+		saver.Add( 11, &fHeightMax );
+	}
+	if ( !saver.IsReading() || saver.HasChunk( 12 ) )
+	{
+		saver.Add( 12, &fCrownRadiusMin );
+	}
+	if ( !saver.IsReading() || saver.HasChunk( 13 ) )
+	{
+		saver.Add( 13, &fCrownRadiusMax );
+	}
+	if ( !saver.IsReading() || saver.HasChunk( 14 ) )
+	{
+		saver.Add( 14, &fTrunkRadiusMin );
+	}
+	if ( !saver.IsReading() || saver.HasChunk( 15 ) )
+	{
+		saver.Add( 15, &fTrunkRadiusMax );
+	}
+	if ( !saver.IsReading() || saver.HasChunk( 16 ) )
+	{
+		saver.Add( 16, &fCrownBaseMin );
+	}
+	if ( !saver.IsReading() || saver.HasChunk( 17 ) )
+	{
+		saver.Add( 17, &fCrownBaseMax );
+	}
+	if ( !saver.IsReading() || saver.HasChunk( 18 ) )
+	{
+		saver.Add( 18, &nBranchCountMin );
+	}
+	if ( !saver.IsReading() || saver.HasChunk( 19 ) )
+	{
+		saver.Add( 19, &nBranchCountMax );
+	}
+	if ( !saver.IsReading() || saver.HasChunk( 20 ) )
+	{
+		saver.Add( 20, &fBranchLiftMin );
+	}
+	if ( !saver.IsReading() || saver.HasChunk( 21 ) )
+	{
+		saver.Add( 21, &fBranchLiftMax );
+	}
+	if ( !saver.IsReading() || saver.HasChunk( 22 ) )
+	{
+		saver.Add( 22, &fTrunkBendMin );
+	}
+	if ( !saver.IsReading() || saver.HasChunk( 23 ) )
+	{
+		saver.Add( 23, &fTrunkBendMax );
+	}
+	if ( !saver.IsReading() || saver.HasChunk( 24 ) )
+	{
+		saver.Add( 24, &fFoliageScaleMin );
+	}
+	if ( !saver.IsReading() || saver.HasChunk( 25 ) )
+	{
+		saver.Add( 25, &fFoliageScaleMax );
+	}
 
 	return 0;
 }
