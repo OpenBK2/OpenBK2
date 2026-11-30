@@ -3,6 +3,7 @@
 #include "../AIClassesID.h"
 #include "../AIUnitInfoForGeneral.h"
 #include "../B2AI.h"
+#include "../Commands.h"
 #include "../DBAIConsts.h"
 #include "../Diplomacy.h"
 #include "../Formation.h"
@@ -11,10 +12,13 @@
 #include "../GeneralConsts.h"
 #include "../GeneralInternal.h"
 #include "../PlayerReinforcement.h"
+#include "../SingleReinforcement.h"
+#include "../Soldier.h"
 #include "../Technics.h"
 #include "../Weather.h"
 #include "Common_RTS_AI/AIMap.h"
 #include "Common_RTS_AI/Checksums.h"
+#include "Common_RTS_AI/CommonPathFinder.h"
 #include "GameX/DBConsts.h"
 #include "GameX/DBMPConsts.h"
 #include "GameX/ScenarioTracker.h"
@@ -22,6 +26,9 @@
 #include "libdb/EditorDb.h"
 #include "libdb/ObjMan.h"
 #include "Main/GameTimer.h"
+#include "Stats_B2_M1/TerraAIObserver.h"
+#include "Stats_B2_M1/UserActions.h"
+#include "Stats_B2_M1/Vis2AI.h"
 #include "System/RandomGen.h"
 #include "System/VFSOperations.h"
 #include "System/WinVFS.h"
@@ -473,6 +480,26 @@ protected:
 		return checksum;
 	}
 };
+
+class SquadReinforcement : public CooperativeGeneral
+{
+protected:
+	void SetUp() override
+	{
+		CooperativeGeneral::SetUp();
+		NSingleton::RegisterSingleton( new CCommonPathFinder(), CCommonPathFinder::tidTypeID );
+	}
+
+	void TearDown() override
+	{
+		if ( logic )
+		{
+			logic->ClearAI();
+		}
+		NSingleton::UnRegisterSingleton( CCommonPathFinder::tidTypeID );
+		CooperativeGeneral::TearDown();
+	}
+};
 } // namespace
 
 TEST_F( CooperativeGeneral, CreatesOneOwnerPerBotAndKeepsClassicAndSinglePlayerPolicies )
@@ -868,6 +895,86 @@ TEST_F( CooperativeGeneral, PlayerAircraftWaitForClearWeatherUnlessEveryPilotCan
 	allWeather->entries.push_back( ordinary->entries[0] );
 	SetWeather( NDb::EWS_FADE_OUT );
 	EXPECT_FALSE( theWeather.CanCallPlayerReinforcement( 0, *allWeather ) );
+}
+
+TEST_F( SquadReinforcement, EliteInfantryUsesItsOwnLevelForCamouflageAtCreation )
+{
+	NGlobal::SetVar( "multiplayer_unit_experience", 1 );
+	auto *levels = MakeRecord<NDb::SAIExpLevel>( "AIExpLevel" );
+	levels->eDBType = NDb::RT_ELITE_INFANTRY;
+	levels->levels.resize( 2 );
+	levels->levels[1].fExperience = 100;
+	mpConsts->expLevels.push_back( levels );
+	IAIScenarioTracker::SKillInfo kill;
+	kill.nPlayer = 0;
+	kill.nKilledUnitPlayer = 3;
+	kill.eReinfType = NDb::RT_ELITE_INFANTRY;
+	kill.fExpPrice = 100;
+	ASSERT_TRUE( tracker->RegisterUnitKill( kill ) );
+	ASSERT_EQ( tracker->GetReinforcementXPLevel( 0, NDb::RT_MAIN_INFANTRY ), 0 );
+	ASSERT_EQ( tracker->GetReinforcementXPLevel( 0, NDb::RT_ELITE_INFANTRY ), 1 );
+
+	// Elite and main infantry can share an officer RPG type and have different unlocked abilities.
+	auto &mapping = aiConsts->reinforcementTypes.emplace_back();
+	mapping.eUnitRPGType = NDb::DB_RPG_TYPE_OFFICER;
+	mapping.eReinfType = NDb::RT_MAIN_INFANTRY;
+	auto *officer = MakeRecord<NDb::SInfantryRPGStats>( "InfantryRPGStats" );
+	officer->etype = NDb::RPG_TYPE_OFFICER;
+	officer->eDBtype = NDb::DB_RPG_TYPE_OFFICER;
+	officer->fMaxHP = 100;
+	officer->fCamouflage = 0;
+	auto *actions = MakeRecord<NDb::SUnitActions>( "UnitActions" );
+	officer->pActions = actions;
+	actions->availCommands.SetData( ACTION_COMMAND_CAMOFLAGE_MODE );
+	auto *first = MakeRecord<NDb::SUnitSpecialAblityDesc>( "UnitSpecialAblityDesc" );
+	first->eName = NDb::ABILITY_NOT_ABILITY;
+	auto *camouflage = MakeRecord<NDb::SUnitSpecialAblityDesc>( "UnitSpecialAblityDesc" );
+	camouflage->eName = NDb::ABILITY_CAMOFLAGE_MODE;
+	actions->specialAbilities = { first, camouflage };
+	auto *squad = MakeRecord<NDb::SSquadRPGStats>( "SquadRPGStats" );
+	squad->eGameType = NDb::SGVOGT_SQUAD;
+	squad->members.push_back( officer );
+	squad->formations.resize( 1 );
+	squad->formations[0].order.resize( 1 );
+	auto *reinforcement = MakeRecord<NDb::SReinforcement>( "Reinforcement" );
+	reinforcement->eType = NDb::RT_ELITE_INFANTRY;
+	reinforcement->entries.resize( 1 );
+	reinforcement->entries[0].pSquad = squad;
+	auto *deploy = MakeRecord<NDb::SDeployTemplate>( "DeployTemplate" );
+	deploy->entries.resize( 1 );
+	map->diplomacies = { 0, 0, 0, 1, 0, 1, 2 };
+	tracker->AddPlayer( 0 );
+	map->nNumPatchesX = 2;
+	map->nNumPatchesY = 2;
+	aiConsts->warFog.nMaxRadius = 16;
+	aiConsts->warFog.fUnitHeight = 2;
+	logic->Init( nullptr, map, aiConsts, tracker );
+	CObj<ITerraAIObserver> terrain =
+			logic->CreateTerraAIObserver( map->nNumPatchesX * AI_TILES_IN_PATCH, map->nNumPatchesY * AI_TILES_IN_PATCH );
+	logic->InitAfterMapLoad( map );
+	logic->Resume();
+	for ( const auto called : { reinforcement->eType, NDb::_RT_NONE } )
+	{
+		SCOPED_TRACE( int( called ) );
+		std::list<std::pair<int, CObjectBase *>> spawned;
+		NReinforcement::PlaceSingleLandReinforcement(
+				0, reinforcement, called, deploy, CVec2( 400, 400 ), 0, -1, &spawned, false );
+		ASSERT_EQ( spawned.size(), 1 );
+		auto *formation = dynamic_cast<CFormation *>( spawned.front().second );
+		ASSERT_NE( formation, nullptr );
+		ASSERT_EQ( formation->Size(), 1 );
+		auto *soldier = ( *formation )[0];
+		EXPECT_EQ( soldier->GetReinforcementType(), called == NDb::_RT_NONE ? NDb::RT_MAIN_INFANTRY : called );
+		ASSERT_FALSE( soldier->IsCamoulflated() );
+		auto *command = MakeObject<CAICommand>( 0x1108D44D );
+		command->ToUnitCmd() = SAIUnitCmd( ACTION_COMMAND_CAMOFLAGE_MODE, float( NDb::PARAM_ABILITY_ON ) );
+		formation->UnitCommand( command, false, false );
+		for ( int i = 0; i < 20; ++i )
+		{
+			logic->Segment();
+		}
+		EXPECT_EQ( soldier->IsCamoulflated(), called == NDb::RT_ELITE_INFANTRY );
+	}
 }
 
 TEST_F( CooperativeGeneral, MasterPilotUsesAircraftOwnersExperienceInsteadOfViewpointOrParty )
