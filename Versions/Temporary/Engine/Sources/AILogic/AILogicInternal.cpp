@@ -418,11 +418,10 @@ CObjectBase *CAILogic::AddObject( const int nUniqueID,
 
 				if ( !pStats->members.empty() && pStats->members[0] != 0 )
 				{
-					//cheat for paratroopers (elite) squads
+					// Each soldier initializes its abilities from the called reinforcement's level.
 					const NDb::EReinforcementType eReinfType =
-							eType == NDb::RT_PARATROOPS
-									? eType
-									: NReinforcement::GetReinforcementTypeByUnitRPGType( pStats->members[0]->etype );
+							eType != NDb::_RT_NONE ? eType
+																		 : NReinforcement::GetReinforcementTypeByUnitRPGType( pStats->members[0]->etype );
 					pResult = theUnitCreation.AddNewFormation( pStats,
 					                                           nFormation,
 					                                           object.fHP,

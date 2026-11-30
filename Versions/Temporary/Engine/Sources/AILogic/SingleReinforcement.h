@@ -2,6 +2,8 @@
 
 #include "Stats_B2_M1/RPGStats.h"
 
+#include "AILogic_export.h"
+
 #include <cstdint>
 
 namespace NDb
@@ -28,15 +30,15 @@ struct SReinforcementTypeHash
 };
 
 // new method
-void PlaceSingleLandReinforcement( const int nPlayer,
-                                   const NDb::SReinforcement *_pReinf,
-                                   const EReinforcementType eType,
-                                   const NDb::SDeployTemplate *pTemplate,
-                                   const CVec2 &vPosition,
-                                   uint16_t wDirection,
-                                   const int nScriptID,
-                                   std::list<std::pair<int, CObjectBase *>> *pObjects,
-                                   const bool bDisableUpdates );
+AILOGIC_EXPORT void PlaceSingleLandReinforcement( const int nPlayer,
+                                                  const NDb::SReinforcement *_pReinf,
+                                                  const EReinforcementType eType,
+                                                  const NDb::SDeployTemplate *pTemplate,
+                                                  const CVec2 &vPosition,
+                                                  uint16_t wDirection,
+                                                  const int nScriptID,
+                                                  std::list<std::pair<int, CObjectBase *>> *pObjects,
+                                                  const bool bDisableUpdates );
 
 void PlaceSingleSeaReinforcement( const int nPlayer,
                                   const NDb::SReinforcement *_pReinf,
