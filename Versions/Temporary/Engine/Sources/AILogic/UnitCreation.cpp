@@ -516,7 +516,8 @@ int CUnitCreation::AddNewUnit( const int nUniqueID,
                                const uint8_t player,
                                bool bInitialization,
                                bool bSendToWorld,
-                               const NDb::EReinforcementType eType ) const
+                               const NDb::EReinforcementType eType,
+                               const CTransferredUnitExperience *pCarriedWeaponExperience ) const
 {
 	CPtr<CAIUnit> pUnit;
 	if ( pStats->IsInfantry() )
@@ -577,7 +578,7 @@ int CUnitCreation::AddNewUnit( const int nUniqueID,
 	pUnit->Init( CVec2( x, y ), z, pStats, pStats->fMaxHP * fHPFactor, dir, player, pCollisionsCollector );
 	units.AddUnitToUnits( pUnit, player, pStats->etype );
 	pUnit->Mem2UniqueIdObjs();
-	pUnit->SetReinforcementType( eType );
+	pUnit->SetReinforcementType( eType, pCarriedWeaponExperience );
 
 	units.AddUnitToMap( pUnit );
 
@@ -608,7 +609,7 @@ int CUnitCreation::AddNewUnit( const int nUniqueID,
 			{
 				continue;
 			}
-			int nXPLevel = pScenarioTracker->GetReinforcementXPLevel( player, eType );
+			int nXPLevel = pUnit->GetXPLevel() - 1;
 			nXPLevel = (std::min<int>)( pLevels->levels.size() - 1, nXPLevel );
 			if ( nXPLevel < 0 )
 			{
@@ -660,7 +661,9 @@ int CUnitCreation::AddNewUnit( const int nUniqueID,
 	                          pStats->etype != RPG_TYPE_AVIA_BOMBER,
 	                      bSendToWorld );
 
-	if ( pUnit->GetHitPoints() != 0.0f && pStats->IsArtillery() && theDipl.GetNeutralPlayer() != player )
+	// A redeployed weapon already has a formation waiting to serve it.
+	if ( !pCarriedWeaponExperience && pUnit->GetHitPoints() != 0.0f && pStats->IsArtillery() &&
+	     theDipl.GetNeutralPlayer() != player )
 	{
 		CArtillery *pArt = static_cast_ptr<CArtillery *>( pUnit );
 		if ( pArt->MustHaveCrewToOperate() )

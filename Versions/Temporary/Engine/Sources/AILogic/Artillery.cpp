@@ -206,7 +206,7 @@ void CArtillery::TakeDamage( const float fDamage,
 void CArtillery::Disappear()
 {
 	CAIUnit::Disappear();
-	if ( HasServeCrew() && GetStats()->etype != RPG_TYPE_ART_MORTAR && GetStats()->etype != RPG_TYPE_ART_HEAVY_MG )
+	if ( HasServeCrew() && !IsCarriedByCrew() )
 	{
 		pCrew->Disappear();
 	}
@@ -956,6 +956,11 @@ const bool CArtillery::SendAlongPath( IPath *pPath )
 bool CArtillery::IsLightGun() const
 {
 	return pStats->etype == RPG_TYPE_ART_GUN || pStats->etype == RPG_TYPE_ART_AAGUN;
+}
+
+bool CArtillery::IsCarriedByCrew() const
+{
+	return pStats->etype == RPG_TYPE_ART_MORTAR || pStats->etype == RPG_TYPE_ART_HEAVY_MG;
 }
 
 float CArtillery::GetMaxFireRange() const

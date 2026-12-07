@@ -2,6 +2,7 @@
 
 #include "CommonUnit.h"
 #include "Stats_B2_M1/RPGStats.h"
+#include "TransferredUnitExperience.h"
 
 #include "AILogic_export.h"
 
@@ -36,6 +37,9 @@ class CFormation : public CCommonUnit
 		CDBPtr<SUnitBaseRPGStats> pStats;
 		float fHP = {};
 		std::vector<int> ammo;
+		// Older saves contain only the crew's category while the weapon is packed.
+		int nReinforcementType = -1;
+		CTransferredUnitExperience transferredExperience;
 
 	public:
 		ZEND int operator&( IBinSaver &f )
@@ -44,6 +48,8 @@ class CFormation : public CCommonUnit
 			f.Add( 3, &pStats );
 			f.Add( 4, &fHP );
 			f.Add( 5, &ammo );
+			f.Add( 6, &nReinforcementType );
+			f.Add( 7, &transferredExperience );
 			return 0;
 		}
 
@@ -60,6 +66,15 @@ class CFormation : public CCommonUnit
 		}
 		class CAIUnit *CreateMortar( class CFormation *pOwner );
 		void Init( const class CAIUnit *pArt );
+		void PrepareTransfer( const CFormation &owner, int nTargetPlayer );
+
+		bool HasTransferredExperience() const
+		{
+			return bHasMortar && transferredExperience.IsTransferred();
+		}
+
+	private:
+		NDb::EReinforcementType GetReinforcementType( const CFormation &owner ) const;
 	};
 
 	struct SGunInfo
@@ -507,6 +522,13 @@ public:
 
 	// для переноса миномета
 	void SetCarryedMortar( class CAIUnit *pMortar );
+
+	void RetainCarriedWeaponExperience()
+	{
+		// Freeze the donor's level before ChangePlayer rebases it on the recipient.
+		mortar.PrepareTransfer( *this, GetPlayer() );
+	}
+
 	bool HasMortar() const; // true when formation carryes a mortar
 	CAIUnit *InstallCarryedMortar();
 

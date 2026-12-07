@@ -76,10 +76,11 @@ CAIUnit *CFormation::CCarryedMortar::CreateMortar( class CFormation *pOwner )
 	                                            vPos.y,
 	                                            vPos.z,
 	                                            pOwner->GetDirection(),
-	                                            theDipl.GetNeutralPlayer(),
+	                                            pOwner->GetPlayer(),
 	                                            false,
 	                                            true,
-	                                            ( *pOwner )[0]->GetReinforcementType() );
+	                                            GetReinforcementType( *pOwner ),
+	                                            &transferredExperience );
 
 	CAIUnit *pMortar = checked_cast<CAIUnit *>( CLinkObject::GetObjectByUniqueId( nID ) );
 	/*
@@ -127,10 +128,29 @@ void CFormation::CCarryedMortar::Init( const class CAIUnit *pArt )
 	bHasMortar = true;
 	fHP = pArt->GetHitPoints();
 	pStats = pArt->GetStats();
+	nReinforcementType = pArt->GetReinforcementType();
+	transferredExperience = pArt->GetTransferredExperience();
 	ammo.clear();
 	for ( int i = 0; i < pArt->GetNCommonGuns(); ++i )
 	{
 		ammo.push_back( pArt->GetGun( i )->GetNAmmo() );
+	}
+}
+
+NDb::EReinforcementType CFormation::CCarryedMortar::GetReinforcementType( const CFormation &owner ) const
+{
+	return nReinforcementType < 0 ? owner[0]->GetReinforcementType() : NDb::EReinforcementType( nReinforcementType );
+}
+
+void CFormation::CCarryedMortar::PrepareTransfer( const CFormation &owner, int nTargetPlayer )
+{
+	if ( bHasMortar )
+	{
+		const NDb::EReinforcementType eType = GetReinforcementType( owner );
+		const int nOwnerLevel = theStatistics.GetXPLevel( owner.GetPlayer(), eType );
+		transferredExperience.UpdateOwnerLevel( nOwnerLevel );
+		transferredExperience.Transfer( transferredExperience.GetLevel( nOwnerLevel ),
+		                                theStatistics.GetXPLevel( nTargetPlayer, eType ) );
 	}
 }
 
@@ -629,6 +649,10 @@ void CFormation::ChangePlayer( const uint8_t _cPlayer )
 {
 	if ( cPlayer != _cPlayer )
 	{
+		if ( mortar.HasTransferredExperience() )
+		{
+			mortar.PrepareTransfer( *this, _cPlayer );
+		}
 		cPlayer = _cPlayer;
 		updater.AddUpdate( 0, ACTION_NOTIFY_UPDATE_DIPLOMACY, this, -1 );
 		CFormation::SetSelectable( cPlayer == theDipl.GetMyNumber(), true );

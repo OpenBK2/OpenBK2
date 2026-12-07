@@ -553,7 +553,13 @@ void CArtilleryMoveToState::Segment()
 			case EAMTS_WAIT_FOR_PATH:
 				if ( curTime - startTime >= TIME_OF_WAITING )
 				{
-					pStaticPath = pArtillery->GetCurCmd()->CreateStaticPath( pArtillery );
+					// The formation carries portable weapons through gaps too narrow for the deployed gun.
+					CCommonUnit *pMover = pArtillery;
+					if ( pArtillery->IsCarriedByCrew() && pArtillery->HasServeCrew() )
+					{
+						pMover = pArtillery->GetCrew();
+					}
+					pStaticPath = pArtillery->GetCurCmd()->CreateStaticPath( pMover );
 					if ( pStaticPath )
 					{
 						pArtillery->UnfixUnlocking();
@@ -592,6 +598,15 @@ void CArtilleryMoveToState::Segment()
 				break;
 			case EAMTS_START_MOVING:
 			{
+				if ( pArtillery->IsCarriedByCrew() && pArtillery->MustHaveCrewToOperate() )
+				{
+					// The serving formation takes the command queue as soon as the weapon is packed.
+					if ( !pArtillery->HasServeCrew() )
+					{
+						pArtillery->SetCommandFinished();
+					}
+					break;
+				}
 				if ( !pStaticPath )
 				{
 					SetReversePathMode( false );

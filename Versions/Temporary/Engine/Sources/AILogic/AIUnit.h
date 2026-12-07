@@ -465,6 +465,11 @@ public:
 		return transferredExperience.IsTransferred();
 	}
 
+	const CTransferredUnitExperience &GetTransferredExperience() const
+	{
+		return transferredExperience;
+	}
+
 	// просто поставить другую дипломатию
 	void SetPlayer( const uint8_t cPlayer )
 	{
@@ -773,7 +778,8 @@ public:
 		return bTargetingTrack;
 	}
 
-	void SetReinforcementType( const NDb::EReinforcementType eType );
+	void SetReinforcementType( const NDb::EReinforcementType eType,
+	                           const CTransferredUnitExperience *pCarriedWeaponExperience = nullptr );
 
 	const NDb::EReinforcementType GetReinforcementType() const
 	{

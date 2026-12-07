@@ -231,6 +231,10 @@ void CAILogic::TransferUnits( const std::vector<int> &unitIDs, int nSourcePlayer
 		{
 			pUnit->PrepareTransfer( nTargetPlayer );
 		}
+		else if ( CFormation *pFormation = dynamic_cast<CFormation *>( pCommonUnit ) )
+		{
+			pFormation->RetainCarriedWeaponExperience();
+		}
 	}
 	for ( int nID : transfers )
 	{

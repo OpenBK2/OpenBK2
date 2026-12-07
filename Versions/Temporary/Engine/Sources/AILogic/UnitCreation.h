@@ -169,7 +169,8 @@ public:
 	                const uint8_t player,
 	                bool bInitialization, // = false,
 	                bool bSendToWorld,    // = true,
-	                NDb::EReinforcementType eType ) const;
+	                NDb::EReinforcementType eType,
+	                const class CTransferredUnitExperience *pCarriedWeaponExperience = nullptr ) const;
 	void GetCentersOfAllFormationUnits( const SSquadRPGStats *pStats,
 	                                    const CVec2 &vFormCenter,
 	                                    const uint16_t wFormDir,

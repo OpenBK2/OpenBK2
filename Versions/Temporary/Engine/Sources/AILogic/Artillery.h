@@ -175,6 +175,7 @@ public:
 	                 CAIUnit *pShotUnit ) override;
 
 	bool IsLightGun() const;
+	bool IsCarriedByCrew() const;
 	const bool CanShootToPlanes() const override;
 
 	const bool IsIdle() const override;

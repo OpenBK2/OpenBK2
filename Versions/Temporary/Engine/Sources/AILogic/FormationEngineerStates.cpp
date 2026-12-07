@@ -1952,7 +1952,7 @@ bool CFormationGunCrewState::ClearState()
 	}
 
 	// для движения миномета - особый случай
-	if ( ( pStats->etype == RPG_TYPE_ART_MORTAR || pStats->etype == RPG_TYPE_ART_HEAVY_MG ) && eGunState == EGSS_MOVE )
+	if ( pArtillery->IsCarriedByCrew() && eGunState == EGSS_MOVE )
 	{
 		pUnit->SetCarryedMortar( pArtillery );
 		pUnit->SetGroupShift( pArtillery->GetGroupShift() );
@@ -2807,6 +2807,9 @@ CFormationInstallMortarState::CFormationInstallMortarState( class CFormation *pU
 	{
 		// миномету послать апдейт на то, что он анинсталлирован
 		pArt = checked_cast<CArtillery *>( pMortar );
+		// Bind the carrying crew before the gun's first tick can mark it abandoned.
+		pArt->SetCrew( pUnit, false );
+		pArt->SetOperable( 0.0f );
 		pArt->InstallAction( ACTION_NOTIFY_INSTALL_MOVE, true );
 	}
 	else
@@ -2823,7 +2826,11 @@ void CFormationInstallMortarState::Segment()
 		{
 			if ( pArt && pArt->IsRefValid() && pArt->IsAlive() )
 			{
-				pArt->SetCrew( pUnit, false );
+				if ( pArt->GetCrew() != pUnit )
+				{
+					// Older saves can resume during installation with the crew still unattached.
+					pArt->SetCrew( pUnit, false );
+				}
 				pArt->SetSelectable( pUnit->IsSelectable(), true );
 				updater.AddUpdate( 0, ACTION_SET_SELECTION_GROUP, pArt, pUnit->GetUniqueId() );
 				updater.AddUpdate( 0, ACTION_NOTIFY_ENABLE_ACTION, pUnit, ACTION_COMMAND_CATCH_ARTILLERY );

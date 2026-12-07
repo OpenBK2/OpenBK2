@@ -1490,9 +1490,9 @@ void CAIUnit::ChangePlayer( const uint8_t cPlayer )
 		theSupremeBeing.AddReinforcement( this );
 	}
 
-	if ( !transferredExperience.IsTransferred() )
+	if ( cOldPlayer != cPlayer && !transferredExperience.IsTransferred() )
 	{
-		// Donated units already have their abilities; reinitializing passive abilities would apply bonuses twice.
+		// Reattaching the same owner's crew must not register the weapon's passive abilities a second time.
 		InitSpecialAbilities();
 	}
 }
@@ -3835,8 +3835,15 @@ const bool CAIUnit::IsRound() const
 	return g_bUseRoundUnits && GetStats()->boundCircle.bIsRound;
 }
 
-void CAIUnit::SetReinforcementType( const NDb::EReinforcementType eType )
+void CAIUnit::SetReinforcementType( const NDb::EReinforcementType eType,
+                                    const CTransferredUnitExperience *pCarriedWeaponExperience )
 {
+	if ( pCarriedWeaponExperience )
+	{
+		// Restore the gun's level before applying its category bonus, including XP gained while packed.
+		transferredExperience = *pCarriedWeaponExperience;
+		transferredExperience.UpdateOwnerLevel( theStatistics.GetXPLevel( GetPlayer(), eType ) );
+	}
 	if ( !GetScenarioTracker() )
 	{
 		return;
