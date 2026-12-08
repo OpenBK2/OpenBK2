@@ -776,3 +776,6 @@ context. Read `git diff` of every touched file before building.
 - Stock armor labels use a fixed height. Set `ResizeOnTextSet` to false in
   layout fixtures. Its default of true collapsed an empty test panel before the
   labels were measured.
+- The armor diagram uses label positions to identify facings. Testing that
+  each label had a separate row let misplaced labels pass. Check each label's
+  original vertical position and the gap between the roof and rear values.

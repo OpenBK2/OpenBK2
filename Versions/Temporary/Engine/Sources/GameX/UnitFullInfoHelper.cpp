@@ -303,8 +303,13 @@ void ShowArmorLabels( const std::array<ITextView *, NDb::RPG_TOP + 1> &views,
 {
 	const auto labels = FormatArmors( armors, pStats );
 	const bool paired = pStats && !pStats->antiChemicalArmors.empty();
-	std::vector<ITextView *> visible;
-	bool needsSpace = false;
+	if ( paired && originalPlacements.empty() )
+	{
+		for ( ITextView *view : views )
+		{
+			originalPlacements.push_back( view ? view->GetPlacement() : CTRect<int>() );
+		}
+	}
 	for ( size_t i = 0; i < views.size(); ++i )
 	{
 		ITextView *view = views[i];
@@ -316,43 +321,27 @@ void ShowArmorLabels( const std::array<ITextView *, NDb::RPG_TOP + 1> &views,
 		{
 			view->SetPlacement( originalPlacements[i], EWPF_ALL );
 		}
-		view->SetText( view->GetDBText() + ( paired ? L"<nowrap>" : L"" ) + labels[i] );
-		if ( paired && view->GetParentWindow() )
+		// The stock diagram uses a 14-point numeric font. Keep both values together at half size.
+		view->SetText( view->GetDBText() + ( paired ? L"<font size=9><nowrap>" : L"" ) + labels[i] );
+		if ( !paired || !view->GetParentWindow() )
 		{
-			visible.push_back( view );
-			const auto box = view->GetWindowRect();
-			const float available = std::min( box.right, view->GetParentWindow()->GetWindowRect().right ) - box.left;
-			needsSpace |= view->GetSize().x > available;
+			continue;
 		}
-	}
-	originalPlacements.clear();
-	if ( !needsSpace )
-	{
-		return;
-	}
 
-	// Stock armor labels are only 30 pixels wide. Give long pairs separate rows in the diagram,
-	// keeping their vertical order and moving them horizontally only as far as the panel edge requires.
-	for ( ITextView *view : views )
-	{
-		originalPlacements.push_back( view ? view->GetPlacement() : CTRect<int>() );
-	}
-	std::stable_sort( visible.begin(),
-	                  visible.end(),
-	                  []( ITextView *a, ITextView *b ) { return a->GetWindowRect().top < b->GetWindowRect().top; } );
-	for ( size_t row = 0; row < visible.size(); ++row )
-	{
-		ITextView *view = visible[row];
+		// Keep the anchor at its armor facing. Only slide left if the pair would cross the panel edge.
 		const auto panel = view->GetParentWindow()->GetWindowRect();
 		const auto box = view->GetWindowRect();
-		const auto placement = view->GetPlacement();
-		const float width = std::min( panel.Width(), std::max( box.Width(), float( view->GetSize().x ) ) );
-		const float left = std::max( panel.left, std::min( box.left, panel.right - width ) );
-		const float rowHeight = panel.Height() / visible.size();
-		const float rowTop = panel.top + row * rowHeight;
-		const float top = std::clamp( box.top, rowTop, rowTop + std::max( 0.0f, rowHeight - box.Height() ) );
-		view->SetPlacement(
-				placement.left + left - box.left, placement.top + top - box.top, width, box.Height(), EWPF_ALL );
+		// GetSize truncates to whole virtual pixels at scaled resolutions.
+		const float width = std::min( float( view->GetSize().x + 1 ), panel.Width() );
+		const float left = std::min( box.left, panel.right - width );
+		if ( width > box.Width() || left < box.left )
+		{
+			view->SetPlacement( originalPlacements[i].left + left - box.left, 0, width, 0, EWPF_POS_X | EWPF_SIZE_X );
+		}
+	}
+	if ( !paired )
+	{
+		originalPlacements.clear();
 	}
 }
 

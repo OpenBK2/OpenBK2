@@ -10,6 +10,8 @@
 #include "UI/test/MakeDescription.h"
 #include "UI/WindowTextView.h"
 
+#include <algorithm>
+
 #include <gtest/gtest.h>
 
 TEST( UnitArmorDisplay, ShowsBothRangesForEachFacingAndClearsThemWhenSwitchingUnits )
@@ -60,13 +62,20 @@ TEST( UnitArmorDisplay, ColorsThePiercingOfTheShellShownBesideTheIcon )
 
 namespace
 {
-class ArmorPanelLayout : public testing::Test
+struct ArmorPanelCase
+{
+	CTPoint<int> resolution;
+	CVec2 positions[NDb::RPG_TOP + 1];
+};
+
+class ArmorPanelLayout : public testing::TestWithParam<ArmorPanelCase>
 {
 protected:
 	void SetUp() override
 	{
 		NSingleton::RegisterSingleton( CreateUIInitialization(), IUIInitialization::tidTypeID );
-		Singleton<IUIInitialization>()->GetVirtualScreenController()->SetResolution( 1024, 768 );
+		const auto resolution = GetParam().resolution;
+		Singleton<IUIInitialization>()->GetVirtualScreenController()->SetResolution( resolution.x, resolution.y );
 		NVFS::SetMainVFS( NVFS::CreateWinVFS( std::string( GAME_DATA_DIR ) + "/" ) );
 		ASSERT_TRUE( NDb::OpenDatabase( NVFS::GetMainVFS(), nullptr, NDb::DATABASE_MODE_GAME ) );
 		const auto *font = NDb::Get<NDb::SFont>( CDBID( "Fonts/Numeric/Font.xdb" ) );
@@ -84,7 +93,12 @@ protected:
 };
 } // namespace
 
-TEST_F( ArmorPanelLayout, LongPairsFitTheStockPanelAndRegularArmorRestoresItsPlacement )
+// The mission and chapter diagrams place their armor labels on different sides of the model.
+const ArmorPanelCase mission{ { 2560, 1440 }, { { 19, 82 }, { 7, 31 }, { 90, 2 }, { 90, 77 }, { 49, 2 } } };
+const ArmorPanelCase chapter{ { 1024, 768 }, { { 18, 83 }, { 87, 78 }, { 87, 3 }, { 6, 32 }, { 47, 5 } } };
+INSTANTIATE_TEST_SUITE_P( StockDiagrams, ArmorPanelLayout, testing::Values( mission, chapter ) );
+
+TEST_P( ArmorPanelLayout, ChemicalArmorFitsOnOneLineAtEachFacing )
 {
 	auto desc = NUITest::MakeDescription<NDb::SWindowTextView>();
 	desc->nClassTypeID = 0x11075B8C;
@@ -102,7 +116,7 @@ TEST_F( ArmorPanelLayout, LongPairsFitTheStockPanelAndRegularArmorRestoresItsPla
 	format->szFormatStringFileRef = "Consts/Game/Tags/numeric_Text.txt";
 	desc->pTextFormat = format;
 	desc->placement.size = CVec2( 30, 15 );
-	const CVec2 positions[] = { { 18, 83 }, { 87, 78 }, { 87, 3 }, { 6, 32 }, { 47, 5 } };
+	const auto &positions = GetParam().positions;
 	std::array<ITextView *, NDb::RPG_TOP + 1> views;
 	for ( size_t i = 0; i < views.size(); ++i )
 	{
@@ -115,27 +129,45 @@ TEST_F( ArmorPanelLayout, LongPairsFitTheStockPanelAndRegularArmorRestoresItsPla
 	CObj<NDb::SMechUnitRPGStats> stats;
 	stats = NUITest::MakeDescription<NDb::SMechUnitRPGStats>();
 	stats->armors.resize( NDb::RPG_BOTTOM + 1 );
-	stats->antiChemicalArmors = stats->armors;
+	stats->antiChemicalArmors.resize( stats->armors.size() );
+	// Displayed averages from ModernDayWar's Leopard 2A6.
+	const int regular[] = { 625, 147, 50, 147, 37, 25 };
+	const int chemical[] = { 875, 210, 65, 210, 37, 25 };
+	for ( size_t i = 0; i < stats->armors.size(); ++i )
+	{
+		stats->armors[i].fMin = stats->armors[i].fMax = regular[i];
+		stats->antiChemicalArmors[i].fMin = stats->antiChemicalArmors[i].fMax = chemical[i];
+	}
 	std::vector<int> armors;
 	NUnitFullInfo::MakeArmors( armors, stats );
 	std::vector<CTRect<int>> original;
+	auto *front = views[NDb::RPG_FRONT];
+	front->SetText( front->GetDBText() + L"625" );
+	const int regularHeight = front->GetSize().y;
+	front->SetText( front->GetDBText() + L"<font size=7>625" );
+	const int singleLineHeight = front->GetSize().y;
+	ASSERT_GT( singleLineHeight, 0 );
+	EXPECT_NEAR( singleLineHeight, regularHeight * 0.5f, 1 );
 	NUnitFullInfo::ShowArmorLabels( views, armors, stats, original );
-	ASSERT_EQ( original.size(), views.size() );
+	EXPECT_NE( front->GetText().find( L"625 <color=orange>(875)</color>" ), std::wstring::npos );
 	for ( size_t i = 0; i < views.size(); ++i )
 	{
 		const auto box = views[i]->GetWindowRect();
+		const auto size = views[i]->GetSize();
+		EXPECT_EQ( box.top, positions[i].y );
+		EXPECT_EQ( box.Height(), 15 );
+		EXPECT_EQ( size.y, singleLineHeight );
 		EXPECT_GE( box.left, 0 );
-		EXPECT_LE( box.right, 108 );
-		EXPECT_GE( box.Width(), views[i]->GetSize().x );
-		for ( size_t j = 0; j < i; ++j )
-		{
-			const auto other = views[j]->GetWindowRect();
-			EXPECT_TRUE( box.bottom <= other.top || box.top >= other.bottom );
-		}
+		EXPECT_NEAR( box.left, (std::min)( positions[i].x, 108.0f - size.x ), 1 );
+		EXPECT_LE( box.left + size.x, 108 );
+		EXPECT_GE( box.Width(), size.x );
 	}
+	// The roof and rear labels share the top of the diagram.
+	EXPECT_LE( views[NDb::RPG_TOP]->GetTextBounds().right, views[NDb::RPG_BACK]->GetTextBounds().left );
 	stats->antiChemicalArmors.clear();
 	NUnitFullInfo::ShowArmorLabels( views, armors, stats, original );
 	EXPECT_TRUE( original.empty() );
+	EXPECT_EQ( front->GetSize().y, regularHeight );
 	for ( size_t i = 0; i < views.size(); ++i )
 	{
 		const auto box = views[i]->GetWindowRect();
