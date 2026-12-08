@@ -742,6 +742,9 @@ context. Read `git diff` of every touched file before building.
   foreground after its children. Attach preview overlays beside that frame and
   use the minimap's window rectangle for its actual origin. GetPlacement gives
   the alignment offset, which is zero on the horizontal axis in the stock skin.
+- Clamping the full name label pushed short nicknames away from their flags.
+  Keep the label width for wrapping and use the rendered glyph and outline
+  bounds to decide how far the label needs to move at a minimap edge.
 - Plane maneuver completion describes the formation's last advance. Test a new
   order on the tick the old maneuver ends. The command queue still holds the
   outgoing state while constructing idle flight, and its waypoint already

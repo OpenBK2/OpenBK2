@@ -24,6 +24,11 @@ void ShowFlagLayer( IWindow *pFlag, const char *pszLayer, bool bShow )
 		pLayer->ShowWindow( bShow );
 	}
 }
+
+float ClampWindowStart( float fStart, float fSize, float fMin, float fMax )
+{
+	return std::clamp( fStart, fMin, (std::max)( fMin, fMax - fSize ) );
+}
 } // namespace
 
 void CInterfaceMPGameRoom::InitPlacementControls()
@@ -125,20 +130,42 @@ bool CInterfaceMPGameRoom::StepLocal( bool bAppActive )
 	return CInterfaceMPScreenBase::StepLocal( bAppActive );
 }
 
-void CInterfaceMPGameRoom::PositionPlacementMarker( int nSlot, const CVec2 &vCenter )
+void CInterfaceMPGameRoom::PositionPlacementMarker( int nSlot, const CVec2 &vCenter, bool bDragging )
 {
 	const auto &marker = placementMarkers[nSlot];
 	const auto panel = pPlacementPanel->GetWindowRect();
-	const auto flag = marker.pFlag->GetPlacement();
-	const float x = vCenter.x - panel.left;
-	const float y = vCenter.y - panel.top;
-	marker.pFlag->SetPlacement( x - flag.Width() * 0.5f, y - flag.Height() * 0.5f, 0, 0, EWPF_POS_X | EWPF_POS_Y );
+	const auto flag = marker.pFlag->GetWindowRect();
+	float x = vCenter.x - flag.Width() * 0.5f;
+	float y = vCenter.y - flag.Height() * 0.5f;
+	auto bounds = panel;
+	if ( bDragging )
+	{
+		// Allow a little overhang at the minimap edges while the host moves a flag.
+		constexpr float fDragMargin = 10.0f;
+		bounds = pMinimap->GetWindowRect();
+		bounds.Inflate( fDragMargin, fDragMargin );
+		x = ClampWindowStart( x, flag.Width(), bounds.left, bounds.right );
+		y = ClampWindowStart( y, flag.Height(), bounds.top, bounds.bottom );
+	}
+	marker.pFlag->SetPlacement( x - panel.left, y - panel.top, 0, 0, EWPF_POS_X | EWPF_POS_Y );
 	if ( marker.pName )
 	{
-		const int nWidth = marker.pName->GetPlacement().Width();
-		// Keep edge labels inside the panel even when the map preview is narrow.
-		const float fLeft = std::clamp( x - nWidth * 0.5f, 0.0f, (std::max)( 0.0f, panel.Width() - nWidth ) );
-		marker.pName->SetPlacement( fLeft, y + flag.Height() * 0.5f, 0, 0, EWPF_POS_X | EWPF_POS_Y );
+		const auto name = marker.pName->GetWindowRect();
+		float fLeft = x + ( flag.Width() - name.Width() ) * 0.5f;
+		const auto ink = marker.pName->GetTextBounds();
+		if ( !ink.IsEmpty() )
+		{
+			// Center the nickname until its visible letters or outline actually reach an edge.
+			const float fInkInset = ink.left - name.left;
+			fLeft = ClampWindowStart( fLeft + fInkInset, ink.Width(), bounds.left, bounds.right ) - fInkInset;
+		}
+		float fTop = y + flag.Height();
+		if ( bDragging && fTop + name.Height() > bounds.bottom )
+		{
+			// Leave room for the name above the flag at the bottom edge.
+			fTop = (std::max)( bounds.top, y - name.Height() );
+		}
+		marker.pName->SetPlacement( fLeft - panel.left, fTop - panel.top, 0, 0, EWPF_POS_X | EWPF_POS_Y );
 	}
 }
 
@@ -324,7 +351,7 @@ bool CInterfaceMPGameRoom::OnPlacementMove( const SGameMessage &msg )
 	{
 		return false;
 	}
-	PositionPlacementMarker( nDraggedSlot, ScreenToVirtual( UnPackCoords( msg.nParam1 ) ) + vDragOffset );
+	PositionPlacementMarker( nDraggedSlot, ScreenToVirtual( UnPackCoords( msg.nParam1 ) ) + vDragOffset, true );
 	return true;
 }
 

@@ -125,7 +125,7 @@ private:
 	void PositionPlacementToggle();
 	void UpdatePlacementMarkers();
 	void UpdatePlacementCountry( int nSlot );
-	void PositionPlacementMarker( int nSlot, const CVec2 &vCenter );
+	void PositionPlacementMarker( int nSlot, const CVec2 &vCenter, bool bDragging = false );
 	void RestorePlacementMarker( int nSlot );
 	void CancelPlacementDrag();
 	int FindPlacementMarker( const CVec2 &vPos, bool bOccupiedOnly ) const;

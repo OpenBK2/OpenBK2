@@ -1,6 +1,8 @@
 #include "../stdafx.h"
 
 #include "3Dmotor/DBScene.h"
+#include "3Dmotor/GLocale.h"
+#include "3Dmotor/Locale.h"
 #include "GameX/DBMPConsts.h"
 #include "GameX/GetConsts.h"
 #include "GameX/InterfaceMPGameRoom.h"
@@ -155,7 +157,9 @@ public:
 		pRoom->gameDesc.nPlayers = 2;
 		pRoom->slots.resize( 2 );
 		pRoom->slots[0].info.bPresent = true;
+		pRoom->slots[0].info.szName = "LongPlayerName";
 		pRoom->slots[1].info.bPresent = true;
+		pRoom->slots[1].info.szName = "Guest";
 		pRoom->slots[1].info.nTeam = 1;
 
 		// Supply the lobby preview. The room itself creates the overlay and host-only button.
@@ -177,6 +181,11 @@ public:
 		return pRoom->placementMarkers[nSlot].pFlag;
 	}
 
+	static ITextView *Name( CInterfaceMPGameRoom *pRoom, int nSlot )
+	{
+		return pRoom->placementMarkers[nSlot].pName;
+	}
+
 	static void AddStartButton( CInterfaceMPGameRoom *pRoom, IWindow *pPanel )
 	{
 		// A slot update reevaluates the real Begin Game button after refreshing the preview.
@@ -195,6 +204,7 @@ protected:
 	CObj<CPlacementSink> sink;
 	CObj<CInterfaceMPGameRoom> room;
 	CObj<IWindow> panel;
+	NGlobal::CValue oldDefaultFont = NGlobal::GetVar( "ml_text_default_font_name", "System" );
 
 	void SetUp() override
 	{
@@ -214,6 +224,11 @@ protected:
 				{ NVFS::CreateWinVFS( std::string( PLACEMENT_UI_GAME_DATA ) + "/" ), NVFS::CreateWinVFS( PLACEMENT_UI_PAK ) } );
 		NVFS::SetMainVFS( vfs );
 		ASSERT_TRUE( NDb::OpenDatabase( vfs, nullptr, NDb::DATABASE_MODE_GAME ) );
+		// The game profile selects the body font for loading-screen names.
+		const auto *pBody = NDb::Get<NDb::SFont>( CDBID( "Fonts/Body/Font.xdb" ) );
+		ASSERT_NE( pBody, nullptr );
+		NGScene::GetTextLocaleInfo()->AddFont( pBody );
+		NGlobal::SetVar( "ml_text_default_font_name", "body" );
 		room = dynamic_cast<CInterfaceMPGameRoom *>( NObjectFactory::MakeObject( 0x3219DAC0 ) );
 		ASSERT_NE( room, nullptr );
 		panel = AddWindowCopy( nullptr, LoadControl<NDb::SWindowSimple>( "TeamBlock" ) );
@@ -228,6 +243,8 @@ protected:
 		room = nullptr;
 		panel = nullptr;
 		sink = nullptr;
+		NGScene::GetTextLocaleInfo()->ClearAllFonts();
+		NGlobal::SetVar( "ml_text_default_font_name", oldDefaultFont );
 		NGlobal::RemoveVar( "mp_consts" );
 		NDb::CloseDatabase();
 		NVFS::SetMainVFS( nullptr );
@@ -278,6 +295,83 @@ TEST_F( ManualPlacementDrag, DiceKeepsEqualScreenMarginsWhenTheAspectRatioChange
 		EXPECT_NEAR( button.left - corner.x, corner.y - button.bottom, 0.01f );
 	}
 }
+
+class ManualPlacementDragResolution : public ManualPlacementDrag, public testing::WithParamInterface<CTPoint<int>>
+{
+};
+
+TEST_P( ManualPlacementDragResolution, DraggingAnotherPlayersFlagStopsAtThePaddedMinimapEdges )
+{
+	const auto resolution = GetParam();
+	Singleton<IUIInitialization>()->GetVirtualScreenController()->SetResolution( resolution.x, resolution.y );
+	CManualPlacementTestAccess::Prepare( room, panel, true );
+	Apply( { 0, 1, 2 } );
+	auto *pSource = CManualPlacementTestAccess::Flag( room, 1 );
+	const auto *pName = CManualPlacementTestAccess::Name( room, 1 );
+	ASSERT_NE( pName, nullptr );
+	ASSERT_TRUE( pName->IsVisible() );
+	const auto initialName = pName->GetTextBounds();
+	ASSERT_FALSE( initialName.IsEmpty() );
+	const auto origin = Center( pSource );
+	auto bounds = panel->GetChild( "Minimap", false )->GetWindowRect();
+	bounds.Inflate( 10, 10 );
+	const CVec2 grabOffset( 3, 2 );
+	Mouse( "win_left_button_down", origin + grabOffset );
+	// The nickname fits here even though its 120-unit text control crosses the right edge.
+	const CVec2 nearEdge( bounds.right - 30, origin.y );
+	ASSERT_LT( initialName.Width(), 59 );
+	Mouse( "win_mouse_move", nearEdge + grabOffset );
+	EXPECT_NEAR( pName->GetTextBounds().GetCenter().x - Center( pSource ).x, initialName.GetCenter().x - origin.x, 1 );
+	Mouse( "win_mouse_move", CVec2( 1, 1 ) );
+	const auto topLeft = pSource->GetWindowRect();
+	EXPECT_FLOAT_EQ( topLeft.left, bounds.left );
+	EXPECT_FLOAT_EQ( topLeft.top, bounds.top );
+	const auto nameAtTop = pName->GetTextBounds();
+	// Glyphs are measured in pixels and converted back to virtual coordinates.
+	constexpr float fTolerance = 0.001f;
+	EXPECT_GE( nameAtTop.left - bounds.left, -fTolerance );
+	EXPECT_LE( nameAtTop.right - bounds.right, fTolerance );
+	EXPECT_GE( nameAtTop.top, topLeft.bottom );
+	EXPECT_LE( nameAtTop.bottom, bounds.bottom );
+	const CVec2 outside( bounds.right + 100, bounds.bottom + 100 );
+	Mouse( "win_mouse_move", outside );
+	const auto bottomRight = pSource->GetWindowRect();
+	EXPECT_FLOAT_EQ( bottomRight.right, bounds.right );
+	EXPECT_FLOAT_EQ( bottomRight.bottom, bounds.bottom );
+	const auto nameAtBottom = pName->GetTextBounds();
+	EXPECT_GE( nameAtBottom.left - bounds.left, -fTolerance );
+	EXPECT_LE( nameAtBottom.right - bounds.right, fTolerance );
+	EXPECT_GE( nameAtBottom.top, bounds.top );
+	EXPECT_LE( nameAtBottom.bottom, bottomRight.top );
+	// Returning inside immediately restores the original grab offset.
+	const CVec2 target = Center( CManualPlacementTestAccess::Flag( room, 0 ) );
+	Mouse( "win_mouse_move", target + grabOffset );
+	EXPECT_NEAR( Center( pSource ).x, target.x, 1 );
+	EXPECT_NEAR( Center( pSource ).y, target.y, 1 );
+	Mouse( "win_left_button_up", outside );
+	EXPECT_EQ( sink->message, nullptr );
+	EXPECT_EQ( Center( pSource ), origin );
+
+	// Only the overhanging part of a long name should push it away from the flag.
+	const auto *pLongName = CManualPlacementTestAccess::Name( room, 0 );
+	ASSERT_GT( pLongName->GetTextBounds().Width(), bottomRight.Width() );
+	Mouse( "win_left_button_down", target );
+	Mouse( "win_mouse_move", outside );
+	EXPECT_NEAR( pLongName->GetTextBounds().right, bounds.right, 1 );
+	Mouse( "win_left_button_up", outside );
+}
+
+INSTANTIATE_TEST_SUITE_P( ScreenSizes,
+                          ManualPlacementDragResolution,
+                          testing::Values( CTPoint<int>( 800, 600 ),
+                                           CTPoint<int>( 1024, 768 ),
+                                           CTPoint<int>( 1280, 1024 ),
+                                           CTPoint<int>( 1366, 768 ),
+                                           CTPoint<int>( 1920, 1080 ),
+                                           CTPoint<int>( 1920, 1200 ),
+                                           CTPoint<int>( 2560, 1440 ),
+                                           CTPoint<int>( 3440, 1440 ),
+                                           CTPoint<int>( 3840, 2160 ) ) );
 
 TEST_F( ManualPlacementDrag, HostSwapsOccupiedAndEmptyStartsAndCanTurnThePreviewOff )
 {

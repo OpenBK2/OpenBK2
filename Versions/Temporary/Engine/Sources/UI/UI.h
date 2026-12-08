@@ -377,6 +377,8 @@ struct ITextView : virtual public IWindow
 	virtual bool SetText( const std::wstring &szText ) = 0;
 	virtual void SetWidth( const int nWidth ) = 0;
 	virtual const CTPoint<int> GetSize() const = 0;
+	// Visible glyphs and outlines in virtual screen coordinates, excluding alignment space.
+	virtual CTRect<float> GetTextBounds() const = 0;
 	virtual void SetIDForMLHandler( int nID ) = 0;
 	virtual int GetIDForMLHandler() const = 0;
 };

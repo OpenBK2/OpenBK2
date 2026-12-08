@@ -62,6 +62,7 @@ public:
 	void SetTextString( const std::wstring &szText ) override {}
 
 	const CTPoint<int> GetSize() const override;
+	CTRect<float> GetTextBounds() const override;
 
 	void
 	SetPlacement( const float x, const float y, const float sizeX, const float sizeY, const uint32_t flags ) override;

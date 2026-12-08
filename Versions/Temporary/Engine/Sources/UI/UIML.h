@@ -270,6 +270,8 @@ struct IML : public CObjectBase
 	// size. This does not reconsider fallback against the smaller caption's box.
 	virtual CTPoint<float>
 	GetDrawOrigin( const CTRect<float> &sBox, bool bCenterSingleLine = false, const CTRect<float> *pClip = nullptr ) = 0;
+	// Visible ink after alignment and clipping to the text box, in screen pixels.
+	virtual CTRect<float> GetVisibleBounds( const CTRect<float> &sBox, bool bCenterSingleLine ) = 0;
 	// Diagnostic includes visible outlines by default; false checks only letters.
 	virtual bool
 	HasVisibleTextOutside( const CTPoint<float> &sPosition, const CTRect<float> &sBox, bool bIncludeOutline = true ) = 0;

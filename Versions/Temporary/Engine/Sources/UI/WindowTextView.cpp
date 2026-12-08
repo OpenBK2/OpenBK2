@@ -52,6 +52,18 @@ const CTPoint<int> CWindowTextView::GetSize() const
 	return ptSize;
 }
 
+CTRect<float> CWindowTextView::GetTextBounds() const
+{
+	if ( !pGfxText )
+	{
+		return {};
+	}
+	auto box = GetWindowRect();
+	VirtualToScreen( &box );
+	const auto ink = pGfxText->GetVisibleBounds( box, !pInstance->bResizeOnTextSet );
+	return { ScreenToVirtual( CVec2( ink.left, ink.top ) ), ScreenToVirtual( CVec2( ink.right, ink.bottom ) ) };
+}
+
 void CWindowTextView::SetPlacement(
 		const float x, const float y, const float sizeX, const float sizeY, const uint32_t flags )
 {

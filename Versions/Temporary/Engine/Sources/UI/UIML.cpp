@@ -1134,6 +1134,7 @@ public:
 	CTPoint<float> FitToBox( const CTRect<float> &sBox, bool bCenterSingleLine, const CTRect<float> *pClip ) override;
 	CTPoint<float>
 	GetDrawOrigin( const CTRect<float> &sBox, bool bCenterSingleLine, const CTRect<float> *pClip ) override;
+	CTRect<float> GetVisibleBounds( const CTRect<float> &sBox, bool bCenterSingleLine ) override;
 	bool
 	HasVisibleTextOutside( const CTPoint<float> &sPosition, const CTRect<float> &sBox, bool bIncludeOutline ) override;
 
@@ -1316,6 +1317,15 @@ CTPoint<float> CML::GetDrawOrigin( const CTRect<float> &sBox, bool bCenterSingle
 	UpdateFontScale();
 	return TextOrigin(
 			sBox, GetSize().y, bCenterSingleLine && pLayout->IsSingleLine(), pLayout->GetInkBounds( false ), pClip );
+}
+
+CTRect<float> CML::GetVisibleBounds( const CTRect<float> &sBox, bool bCenterSingleLine )
+{
+	const auto origin = GetDrawOrigin( sBox, bCenterSingleLine, nullptr );
+	auto ink = pLayout->GetInkBounds();
+	ink.Move( origin );
+	ink.Intersect( sBox );
+	return ink;
 }
 
 void CML::Generate( int nWidth )
