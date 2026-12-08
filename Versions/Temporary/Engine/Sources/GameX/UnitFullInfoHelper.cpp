@@ -321,7 +321,7 @@ void ShowArmorLabels( const std::array<ITextView *, NDb::RPG_TOP + 1> &views,
 		{
 			view->SetPlacement( originalPlacements[i], EWPF_ALL );
 		}
-		// The stock diagram uses a 14-point numeric font. Keep both values together at half size.
+		// Use a smaller font so both armor values fit on one line beside their facing.
 		view->SetText( view->GetDBText() + ( paired ? L"<font size=9><nowrap>" : L"" ) + labels[i] );
 		if ( !paired || !view->GetParentWindow() )
 		{

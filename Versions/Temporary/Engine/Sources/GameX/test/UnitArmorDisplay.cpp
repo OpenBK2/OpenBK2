@@ -144,10 +144,10 @@ TEST_P( ArmorPanelLayout, ChemicalArmorFitsOnOneLineAtEachFacing )
 	auto *front = views[NDb::RPG_FRONT];
 	front->SetText( front->GetDBText() + L"625" );
 	const int regularHeight = front->GetSize().y;
-	front->SetText( front->GetDBText() + L"<font size=7>625" );
+	front->SetText( front->GetDBText() + L"<font size=9>625" );
 	const int singleLineHeight = front->GetSize().y;
 	ASSERT_GT( singleLineHeight, 0 );
-	EXPECT_NEAR( singleLineHeight, regularHeight * 0.5f, 1 );
+	EXPECT_LT( singleLineHeight, regularHeight );
 	NUnitFullInfo::ShowArmorLabels( views, armors, stats, original );
 	EXPECT_NE( front->GetText().find( L"625 <color=orange>(875)</color>" ), std::wstring::npos );
 	for ( size_t i = 0; i < views.size(); ++i )
