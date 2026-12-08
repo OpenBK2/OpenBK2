@@ -68,6 +68,13 @@ protected:
 		ASSERT_TRUE( std::filesystem::create_directory( directory ) );
 		std::filesystem::copy_file( HIT_PROTECTION_TYPES_FILE, directory / "types.xml" );
 		std::ofstream( directory / "legacy.xdb" ) << "<MechUnitRPGStats/>";
+		std::ofstream( directory / "chemical-armor.xdb" )
+				<< "<MechUnitRPGStats><armors><Item/><Item/><Item/><Item/><Item/><Item/></armors>"
+					 "<AntiChemicalArmors><Item><Min>4</Min><Max>8</Max></Item>"
+					 "</AntiChemicalArmors></MechUnitRPGStats>";
+		std::ofstream( directory / "mixed-shells.xdb" )
+				<< "<WeaponRPGStats><shells><Item/><Item><piercingType>Chemical</piercingType></Item>"
+					 "</shells></WeaponRPGStats>";
 		std::ofstream( directory / "legacy-consts.xdb" ) << "<AIGameConsts/>";
 		std::ofstream( directory / "area-consts.xdb" )
 				<< "<AIGameConsts><AreaDamageSystem>ResistanceBased</AreaDamageSystem>"
@@ -77,6 +84,8 @@ protected:
 		NVFS::SetMainFileCreator( NVFS::CreateWinFileCreator( path ) );
 		ASSERT_TRUE( NDb::OpenDatabase( NVFS::GetMainVFS(), NVFS::GetMainFileCreator(), NDb::DATABASE_MODE_EDITOR ) );
 		ASSERT_TRUE( NDb::RegisterResourceFile( "legacy.xdb" ) );
+		ASSERT_TRUE( NDb::RegisterResourceFile( "chemical-armor.xdb" ) );
+		ASSERT_TRUE( NDb::RegisterResourceFile( "mixed-shells.xdb" ) );
 		ASSERT_TRUE( NDb::RegisterResourceFile( "legacy-consts.xdb" ) );
 		ASSERT_TRUE( NDb::RegisterResourceFile( "area-consts.xdb" ) );
 	}
@@ -303,6 +312,46 @@ TEST_F( HitProtection, FractionalThresholdsAndEqualityAreIndependentForEachProte
 	shell.fCoverCrackBase = 2.25f;
 	EXPECT_TRUE( NHitProtection::CracksAABB( shell, *stats ) );
 	EXPECT_FALSE( NHitProtection::CracksCover( shell, *stats ) );
+}
+
+TEST_F( HitProtection, LoadsPiercingTypeAndFallsBackOnUnspecifiedArmorSides )
+{
+	const auto *legacy = NDb::Get<NDb::SMechUnitRPGStats>( CDBID( "legacy.xdb" ) );
+	ASSERT_NE( legacy, nullptr );
+	EXPECT_TRUE( legacy->antiChemicalArmors.empty() );
+	const auto *mixed = NDb::Get<NDb::SWeaponRPGStats>( CDBID( "mixed-shells.xdb" ) );
+	ASSERT_NE( mixed, nullptr );
+	ASSERT_EQ( mixed->shells.size(), 2u );
+	EXPECT_EQ( mixed->shells[0].epiercingType, NDb::Kinetic );
+	EXPECT_EQ( mixed->shells[1].epiercingType, NDb::Chemical );
+
+	const auto *partial = NDb::Get<NDb::SMechUnitRPGStats>( CDBID( "chemical-armor.xdb" ) );
+	ASSERT_NE( partial, nullptr );
+	ASSERT_EQ( partial->armors.size(), 6u );
+	ASSERT_EQ( partial->antiChemicalArmors.size(), 1u );
+	EXPECT_EQ( partial->GetMinPossibleArmor( NDb::RPG_FRONT, NDb::Chemical ), 4 );
+	EXPECT_EQ( partial->GetMaxPossibleArmor( NDb::RPG_FRONT, NDb::Chemical ), 8 );
+	EXPECT_EQ( partial->GetArmor( NDb::RPG_FRONT, NDb::Chemical ), 6 );
+	EXPECT_EQ( partial->GetArmor( NDb::RPG_BACK, NDb::Chemical ), partial->GetArmor( NDb::RPG_BACK ) );
+	EXPECT_EQ( partial->GetHullArmorRange( NDb::Chemical ).first, 4 );
+}
+
+TEST_F( HitProtection, DirectHitsUseTheShellsArmorProfileOnTheStruckSide )
+{
+	// The fixture has zero regular armor and a shell with ten piercing.
+	ASSERT_EQ( weapon->shells[0].epiercingType, NDb::Kinetic );
+	stats->antiChemicalArmors = stats->armors;
+	stats->antiChemicalArmors[NDb::RPG_TOP].nMin = stats->antiChemicalArmors[NDb::RPG_TOP].nMax = 11;
+	EXPECT_TRUE( unit->ProcessCumulativeExpl( explosion, 2, false ) );
+	EXPECT_FLOAT_EQ( unit->GetHitPoints(), 90 );
+	weapon->shells[0].epiercingType = NDb::Chemical;
+	EXPECT_TRUE( unit->ProcessCumulativeExpl( explosion, 2, false ) );
+	EXPECT_FLOAT_EQ( unit->GetHitPoints(), 90 );
+	EXPECT_TRUE( unit->ProcessCumulativeExpl( explosion, 1, false ) );
+	EXPECT_FLOAT_EQ( unit->GetHitPoints(), 80 );
+	stats->antiChemicalArmors.clear();
+	EXPECT_TRUE( unit->ProcessCumulativeExpl( explosion, 2, false ) );
+	EXPECT_FLOAT_EQ( unit->GetHitPoints(), 70 );
 }
 
 TEST_F( HitProtection, SymmetricCrackAndFractionalStrengthRollsRepeatFromSavedSeed )

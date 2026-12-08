@@ -1439,67 +1439,6 @@ void CSoldier::MemCurFormation()
 	pMemorizedFormation = pFormation;
 }
 
-const int CSoldier::GetMinArmor() const
-{
-	/*
-	if ( IsInFormation() && GetFormation()->GetState()->GetName() == EUSN_GUN_CREW_STATE )
-		return Min( CAIUnit::GetMinArmor(), checked_cast<CFormationGunCrewState*>(GetFormation()->GetState())->GetArtillery()->GetMinArmor() );
-	else
-*/
-	return CAIUnit::GetMinArmor();
-}
-
-const int CSoldier::GetMaxArmor() const
-{
-	/*
-	if ( IsInFormation() && GetFormation()->GetState()->GetName() == EUSN_GUN_CREW_STATE )
-		return Max( CAIUnit::GetMaxArmor(), checked_cast<CFormationGunCrewState*>(GetFormation()->GetState())->GetArtillery()->GetMaxArmor() );
-	else
-*/
-	return CAIUnit::GetMaxArmor();
-}
-
-//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-const int CSoldier::GetMinPossibleArmor( const int nSide ) const
-{
-	/*
-	if ( nSide == RPG_FRONT && IsInFormation() && GetFormation()->GetState()->GetName() == EUSN_GUN_CREW_STATE )
-		return checked_cast<CFormationGunCrewState*>(GetFormation()->GetState())->GetArtillery()->GetMinPossibleArmor( nSide );
-	else
-*/
-	return CAIUnit::GetMinPossibleArmor( nSide );
-}
-
-const int CSoldier::GetMaxPossibleArmor( const int nSide ) const
-{
-	/*
-	if ( nSide == RPG_FRONT && IsInFormation() && GetFormation()->GetState()->GetName() == EUSN_GUN_CREW_STATE )
-		return checked_cast<CFormationGunCrewState*>(GetFormation()->GetState())->GetArtillery()->GetMaxPossibleArmor( nSide );
-	else
-*/
-	return CAIUnit::GetMaxPossibleArmor( nSide );
-}
-
-const int CSoldier::GetArmor( const int nSide ) const
-{
-	/*
-	if ( nSide == RPG_FRONT && IsInFormation() && GetFormation()->GetState()->GetName() == EUSN_GUN_CREW_STATE )
-		return checked_cast<CFormationGunCrewState*>(GetFormation()->GetState())->GetArtillery()->GetArmor( nSide );
-	else
-*/
-	return CAIUnit::GetArmor( nSide );
-}
-
-const int CSoldier::GetRandomArmor( const int nSide ) const
-{
-	/*
-	if ( nSide == RPG_FRONT && IsInFormation() && GetFormation()->GetState()->GetName() == EUSN_GUN_CREW_STATE )
-		return checked_cast<CFormationGunCrewState*>(GetFormation()->GetState())->GetArtillery()->GetRandomArmor( nSide );
-	else
-*/
-	return CAIUnit::GetRandomArmor( nSide );
-}
-
 bool CSoldier::IsAngleLimited() const
 {
 	return IsInBuilding() || wMinAngle > 0 || wMaxAngle < 65535;

@@ -4,6 +4,7 @@
 #include "GroupUnit.h"
 #include "LinkObject.h"
 #include "QueueUnit.h"
+#include "Stats_B2_M1/RPGStats.h"
 
 #include <cstdint>
 
@@ -331,12 +332,12 @@ public:
 		return true;
 	}
 
-	virtual const int GetMinArmor() const = 0;
-	virtual const int GetMaxArmor() const = 0;
-	virtual const int GetMinPossibleArmor( const int nSide ) const = 0;
-	virtual const int GetMaxPossibleArmor( const int nSide ) const = 0;
-	virtual const int GetArmor( const int nSide ) const = 0;
-	virtual const int GetRandomArmor( const int nSide ) const = 0;
+	virtual const int GetMinArmor( NDb::EPiercingType eType = NDb::Kinetic ) const = 0;
+	virtual const int GetMaxArmor( NDb::EPiercingType eType = NDb::Kinetic ) const = 0;
+	virtual const int GetMinPossibleArmor( const int nSide, NDb::EPiercingType eType = NDb::Kinetic ) const = 0;
+	virtual const int GetMaxPossibleArmor( const int nSide, NDb::EPiercingType eType = NDb::Kinetic ) const = 0;
+	virtual const int GetArmor( const int nSide, NDb::EPiercingType eType = NDb::Kinetic ) const = 0;
+	virtual const int GetRandomArmor( const int nSide, NDb::EPiercingType eType = NDb::Kinetic ) const = 0;
 
 	virtual float GetMaxFireRange() const = 0;
 

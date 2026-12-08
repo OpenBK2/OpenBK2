@@ -1614,53 +1614,57 @@ const int CBasicGun::GetFireRate() const
 
 bool CBasicGun::CanBreach( const CCommonUnit *pTarget ) const
 {
-	if ( GetShell().IsSAMTrajectory() )
+	const auto &shell = GetShell();
+	if ( shell.IsSAMTrajectory() )
 	{
-		return pTarget->IsAviation() && GetMaxPossiblePiercing() >= pTarget->GetArmor( RPG_BOTTOM );
+		return pTarget->IsAviation() && GetMaxPossiblePiercing() >= pTarget->GetArmor( RPG_BOTTOM, shell.epiercingType );
 	}
 	else if ( pOwner->GetZ() > pTarget->GetZ() ) // сирельба из самолета по крышам
 	{
-		return GetMaxPossiblePiercing() >= pTarget->GetArmor( RPG_TOP );
+		return GetMaxPossiblePiercing() >= pTarget->GetArmor( RPG_TOP, shell.epiercingType );
 	}
-	else if ( pWeapon->shells[nShellType].IsLineTrajectory() )
+	else if ( shell.IsLineTrajectory() )
 	{
-		return GetMaxPossiblePiercing() >= pTarget->GetMinArmor();
+		return GetMaxPossiblePiercing() >= pTarget->GetMinArmor( shell.epiercingType );
 	}
 	else
 	{
-		return GetMaxPossiblePiercing() >= pTarget->GetArmor( RPG_TOP );
+		return GetMaxPossiblePiercing() >= pTarget->GetArmor( RPG_TOP, shell.epiercingType );
 	}
 }
 
 bool CBasicGun::CanBreach( const SHPObjectRPGStats *pStats, const int nSide ) const
 {
-	if ( GetShell().IsSAMTrajectory() )
+	const auto &shell = GetShell();
+	if ( shell.IsSAMTrajectory() )
 	{
 		return false;
 	}
-	else if ( pWeapon->shells[nShellType].IsLineTrajectory() )
+	else if ( shell.IsLineTrajectory() )
 	{
-		return GetMaxPossiblePiercing() >= pStats->GetMinPossibleArmor( nSide );
+		return GetMaxPossiblePiercing() >= pStats->GetMinPossibleArmor( nSide, shell.epiercingType );
 	}
 	else
 	{
-		return GetMaxPossiblePiercing() >= pStats->GetMinPossibleArmor( RPG_TOP );
+		return GetMaxPossiblePiercing() >= pStats->GetMinPossibleArmor( RPG_TOP, shell.epiercingType );
 	}
 }
 
 bool CBasicGun::CanBreach( const CCommonUnit *pTarget, const int nSide ) const
 {
-	if ( GetShell().IsSAMTrajectory() )
+	const auto &shell = GetShell();
+	if ( shell.IsSAMTrajectory() )
 	{
-		return pTarget->IsAviation() && GetMaxPossiblePiercing() >= pTarget->GetMinPossibleArmor( RPG_BOTTOM );
+		return pTarget->IsAviation() &&
+		       GetMaxPossiblePiercing() >= pTarget->GetMinPossibleArmor( RPG_BOTTOM, shell.epiercingType );
 	}
-	else if ( pWeapon->shells[nShellType].IsLineTrajectory() )
+	else if ( shell.IsLineTrajectory() )
 	{
-		return GetMaxPossiblePiercing() >= pTarget->GetMinPossibleArmor( nSide );
+		return GetMaxPossiblePiercing() >= pTarget->GetMinPossibleArmor( nSide, shell.epiercingType );
 	}
 	else
 	{
-		return GetMaxPossiblePiercing() >= pTarget->GetMinPossibleArmor( RPG_TOP );
+		return GetMaxPossiblePiercing() >= pTarget->GetMinPossibleArmor( RPG_TOP, shell.epiercingType );
 	}
 }
 

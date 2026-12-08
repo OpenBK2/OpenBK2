@@ -437,6 +437,28 @@ NDb::EArmorDirection StringToEnum_NDb_EArmorDirection( const std::string &szValu
 	return NDb::RPG_FRONT;
 }
 
+std::string EnumToString( NDb::EPiercingType eValue )
+{
+	switch ( eValue )
+	{
+	case NDb::Kinetic:
+		return "Kinetic";
+	case NDb::Chemical:
+		return "Chemical";
+	default:
+		return "Kinetic";
+	}
+}
+
+NDb::EPiercingType StringToEnum_NDb_EPiercingType( const std::string &szValue )
+{
+	if ( szValue == "Kinetic" )
+		return NDb::Kinetic;
+	if ( szValue == "Chemical" )
+		return NDb::Chemical;
+	return NDb::Kinetic;
+}
+
 std::string EnumToString( NDb::EObjGameType eValue )
 {
 	switch ( eValue )
@@ -1624,6 +1646,7 @@ void SWeaponRPGStats::SShell::ReportMetaInfo( const std::string &szAddName, uint
 	NMetaInfo::ReportMetaInfo( szAddName + "CoverCrackRandom", (uint8_t*)&fCoverCrackRandom - pThis, sizeof(fCoverCrackRandom), NTypeDef::TYPE_TYPE_FLOAT );
 	NMetaInfo::ReportMetaInfo( szAddName + "AreaCrackingBase", (uint8_t*)&fAreaCrackingBase - pThis, sizeof(fAreaCrackingBase), NTypeDef::TYPE_TYPE_FLOAT );
 	NMetaInfo::ReportMetaInfo( szAddName + "AreaCrackingRandom", (uint8_t*)&fAreaCrackingRandom - pThis, sizeof(fAreaCrackingRandom), NTypeDef::TYPE_TYPE_FLOAT );
+	NMetaInfo::ReportMetaInfo( szAddName + "piercingType", (uint8_t*)&epiercingType - pThis, sizeof(epiercingType), NTypeDef::TYPE_TYPE_ENUM );
 }
 
 int SWeaponRPGStats::SShell::operator&( IXmlSaver &saver )
@@ -1664,6 +1687,7 @@ int SWeaponRPGStats::SShell::operator&( IXmlSaver &saver )
 	saver.Add( "CoverCrackRandom", &fCoverCrackRandom );
 	saver.Add( "AreaCrackingBase", &fAreaCrackingBase );
 	saver.Add( "AreaCrackingRandom", &fAreaCrackingRandom );
+	saver.Add( "piercingType", &epiercingType );
 
 	return 0;
 }
@@ -1712,6 +1736,7 @@ int SWeaponRPGStats::SShell::operator&( IBinSaver &saver )
 	{
 		saver.Add( 37, &fAreaCrackingRandom );
 	}
+	saver.Add( 38, &epiercingType );
 
 	return 0;
 }
@@ -1724,7 +1749,7 @@ uint32_t SWeaponRPGStats::SShell::CalcCheckSum() const
 	__dwCheckSum = 1;
 
 	CCheckSum checkSum;
-	checkSum << eDamageType << nPiercing << nDamageRandom << fDamagePower << nPiercingRandom << fArea << fArea2 << fSpeed << fTraceSpeedCoeff << fTraceProbability << fTraceLength << fTraceWidth << etrajectory << fBrokeTrackProbability << szFireSound << fFireRate << fRelaxTime << pMissleParams << fAABBCrackBase << fAABBCrackRandom << fCoverCrackBase << fCoverCrackRandom << fAreaCrackingBase << fAreaCrackingRandom;
+	checkSum << eDamageType << nPiercing << nDamageRandom << fDamagePower << nPiercingRandom << fArea << fArea2 << fSpeed << fTraceSpeedCoeff << fTraceProbability << fTraceLength << fTraceWidth << etrajectory << fBrokeTrackProbability << szFireSound << fFireRate << fRelaxTime << pMissleParams << fAABBCrackBase << fAABBCrackRandom << fCoverCrackBase << fCoverCrackRandom << fAreaCrackingBase << fAreaCrackingRandom << epiercingType;
 	__dwCheckSum = checkSum.GetCheckSum();
 	if ( __dwCheckSum == 0 )
 		__dwCheckSum = 1;
@@ -5625,6 +5650,7 @@ void SMechUnitRPGStats::ReportMetaInfo() const
 	NMetaInfo::ReportMetaInfo( "AntiAviationModifier", (uint8_t*)&pAntiAviationModifier - pThis, sizeof(pAntiAviationModifier), NTypeDef::TYPE_TYPE_REF );
 	NMetaInfo::ReportMetaInfo( "HelicopterStats", (uint8_t*)&pHelicopterStats - pThis, sizeof(pHelicopterStats), NTypeDef::TYPE_TYPE_REF );
 	NMetaInfo::ReportMetaInfo( "ExtendedStats", (uint8_t*)&pExtendedStats - pThis, sizeof(pExtendedStats), NTypeDef::TYPE_TYPE_REF );
+	NMetaInfo::ReportStructArrayMetaInfo( "AntiChemicalArmors", &antiChemicalArmors, pThis );
 	NMetaInfo::FinishMetaInfoReport();
 }
 
@@ -5700,6 +5726,7 @@ int SMechUnitRPGStats::operator&( IXmlSaver &saver )
 	saver.Add( "AntiAviationModifier", &pAntiAviationModifier );
 	saver.Add( "HelicopterStats", &pHelicopterStats );
 	saver.Add( "ExtendedStats", &pExtendedStats );
+	saver.Add( "AntiChemicalArmors", &antiChemicalArmors );
 
 	return 0;
 }
@@ -5775,6 +5802,7 @@ int SMechUnitRPGStats::operator&( IBinSaver &saver )
 	saver.Add( 67, &pAntiAviationModifier );
 	saver.Add( 68, &pHelicopterStats );
 	saver.Add( 69, &pExtendedStats );
+	saver.Add( 70, &antiChemicalArmors );
 
 	return 0;
 }
@@ -5787,7 +5815,7 @@ uint32_t SMechUnitRPGStats::CalcCheckSum() const
 	__dwCheckSum = 1;
 
 	CCheckSum checkSum;
-	checkSum << SUnitBaseRPGStats::CalcCheckSum() << eUnitType << platforms << slots << armors << fTowingForce << nCrew << nPassangers << fTurnRadius << exhaustPoints << damagePoints << peoplePointIndices << szFatalitySmokePoint << szShootDustPoint << vTowPoint << vEntrancePoint << peoplePoints << vAmmoPoint << gunners << vHookPoint << vFrontWheel << vBackWheel << smokeTrails << jx << jy << jz << bLeavesTracks << fTrackWidth << fTrackOffset << fTrackStart << fTrackEnd << fTrackIntensity << nTrackLifetime << fTrackFrequency << fMaxHeight << fDivingAngle << fClimbAngle << fTiltAngle << fTiltRatio << fTiltAcceleration << fTiltSpeed << pGAPAirAttackModifier << fReinforcementPrice << fFuel << allowedPlaneManuvers << shipEffects << boardedMechUnitPosition << bDestructableCorpse << pInnerUnitBonus << pAmphibianStats << pAntiAviationModifier << pHelicopterStats << pExtendedStats;
+	checkSum << SUnitBaseRPGStats::CalcCheckSum() << eUnitType << platforms << slots << armors << fTowingForce << nCrew << nPassangers << fTurnRadius << exhaustPoints << damagePoints << peoplePointIndices << szFatalitySmokePoint << szShootDustPoint << vTowPoint << vEntrancePoint << peoplePoints << vAmmoPoint << gunners << vHookPoint << vFrontWheel << vBackWheel << smokeTrails << jx << jy << jz << bLeavesTracks << fTrackWidth << fTrackOffset << fTrackStart << fTrackEnd << fTrackIntensity << nTrackLifetime << fTrackFrequency << fMaxHeight << fDivingAngle << fClimbAngle << fTiltAngle << fTiltRatio << fTiltAcceleration << fTiltSpeed << pGAPAirAttackModifier << fReinforcementPrice << fFuel << allowedPlaneManuvers << shipEffects << boardedMechUnitPosition << bDestructableCorpse << pInnerUnitBonus << pAmphibianStats << pAntiAviationModifier << pHelicopterStats << pExtendedStats << antiChemicalArmors;
 	__dwCheckSum = checkSum.GetCheckSum();
 	if ( __dwCheckSum == 0 )
 		__dwCheckSum = 1;

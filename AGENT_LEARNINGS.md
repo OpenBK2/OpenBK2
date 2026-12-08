@@ -768,3 +768,11 @@ context. Read `git diff` of every touched file before building.
 - Keep optional Geometry Nodes examples in a sibling collection outside the
   default effect. The exporter includes child collections, so a demonstration
   point grouped with the smoke became a visible sprite in the game.
+
+## Armor and unit display fixtures
+
+- An XML test unit that omits its six required regular armor entries can load
+  with an empty vector. Supply all six when testing directional armor fallback.
+- Stock armor labels use a fixed height. Set `ResizeOnTextSet` to false in
+  layout fixtures. Its default of true collapsed an empty test panel before the
+  labels were measured.

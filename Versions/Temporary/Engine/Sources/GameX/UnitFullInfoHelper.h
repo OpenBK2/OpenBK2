@@ -1,8 +1,12 @@
 #pragma once
 
+#include "Misc/Geom.h"
 #include "Stats_B2_M1/RPGStats.h"
 #include "Stats_B2_M1/WeaponReloadInfo.h"
 
+#include "GameX_export.h"
+
+#include <array>
 #include <string>
 #include <vector>
 
@@ -19,6 +23,7 @@ enum ESeason : int;
 struct SVisObj;
 } // namespace NDb
 class CUserActions;
+struct ITextView;
 
 namespace NUnitFullInfo
 {
@@ -78,6 +83,8 @@ struct SWeapon
 	{
 		return pWeapon == weapon.pWeapon;
 	}
+
+	GAMEX_EXPORT std::wstring GetPenetrationText() const;
 };
 
 struct SWeaponsSort
@@ -102,7 +109,15 @@ struct SHP
 };
 
 void MakeWeapons( std::vector<SWeapon> &weapons, const NDb::SHPObjectRPGStats *pStats );
-void MakeArmors( std::vector<int> &armors, const NDb::SHPObjectRPGStats *pStats );
+GAMEX_EXPORT void MakeArmors( std::vector<int> &armors, const NDb::SHPObjectRPGStats *pStats );
+GAMEX_EXPORT std::array<std::wstring, NDb::RPG_TOP + 1> FormatArmors( const std::vector<int> &armors,
+                                                                      const NDb::SMechUnitRPGStats *pStats );
+std::wstring FormatArmorPair( int nRegular, int nChemical );
+GAMEX_EXPORT void ShowArmorLabels( const std::array<ITextView *, NDb::RPG_TOP + 1> &views,
+                                   const std::vector<int> &armors,
+                                   const NDb::SMechUnitRPGStats *pStats,
+                                   std::vector<CTRect<int>> &originalPlacements );
+std::wstring FormatPiercing( int nPiercing, const NDb::SWeaponRPGStats::SShell *pShell );
 int MakeHP( const NDb::SHPObjectRPGStats *pStats );
 
 const NDb::SAnimB2 *FindAnimation( const NDb::SInfantryRPGStats *pStats );

@@ -8,26 +8,41 @@ std::unordered_map</*enum EManuverID*/ int, bool> manuverMap;
 
 void ToAIUnits( bool bInEditor ) override;
 
-//
-int GetArmor( const int n ) const override
+// Missing chemical entries use the regular range for that direction.
+const SArmor &GetArmorForSide( int nSide, EPiercingType eType ) const
 {
-	return ( armors[n].nMin + armors[n].nMax ) / 2;
+	return eType == Chemical && nSide < antiChemicalArmors.size() ? antiChemicalArmors[nSide] : armors[nSide];
 }
 
-int GetMinPossibleArmor( const int n ) const override
+std::pair<int, int> antiChemicalHullArmor{};
+
+std::pair<int, int> GetHullArmorRange( EPiercingType eType ) const override
 {
-	return armors[n].nMin;
+	return eType == Chemical && !antiChemicalArmors.empty() ? antiChemicalHullArmor
+	                                                        : SUnitBaseRPGStats::GetHullArmorRange( eType );
 }
 
-int GetMaxPossibleArmor( const int n ) const override
+int GetArmor( const int n, EPiercingType eType = Kinetic ) const override
 {
-	return armors[n].nMax;
+	const SArmor &armor = GetArmorForSide( n, eType );
+	return ( armor.nMin + armor.nMax ) / 2;
 }
 
-int GetRandomArmor( const int n ) const override
+int GetMinPossibleArmor( const int n, EPiercingType eType = Kinetic ) const override
 {
+	return GetArmorForSide( n, eType ).nMin;
+}
+
+int GetMaxPossibleArmor( const int n, EPiercingType eType = Kinetic ) const override
+{
+	return GetArmorForSide( n, eType ).nMax;
+}
+
+int GetRandomArmor( const int n, EPiercingType eType = Kinetic ) const override
+{
+	const SArmor &armor = GetArmorForSide( n, eType );
 	RecordRandomCall();
-	return NRandom::RandomCheck( armors[n].nMin, armors[n].nMax );
+	return NRandom::RandomCheck( armor.nMin, armor.nMax );
 }
 
 //

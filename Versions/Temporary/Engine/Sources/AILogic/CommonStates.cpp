@@ -678,10 +678,12 @@ void CMechAttackUnitState::AnalyzeMovingToSidePosition()
 
 bool CMechAttackUnitState::IsBruteMoving()
 {
+	const auto eType = pGun->GetShell().epiercingType;
 	const int nMinPossiblePiercing = pGun->GetMinPossiblePiercing();
 	return !bAllowMove || !pUnit->CanMove() ||
-	       pEnemy->GetArmor( 0 ) <= nMinPossiblePiercing && pEnemy->GetArmor( 1 ) <= nMinPossiblePiercing &&
-	           pEnemy->GetArmor( 2 ) <= nMinPossiblePiercing && pEnemy->GetArmor( 3 ) <= nMinPossiblePiercing;
+	       pEnemy->GetArmor( 0, eType ) <= nMinPossiblePiercing && pEnemy->GetArmor( 1, eType ) <= nMinPossiblePiercing &&
+	           pEnemy->GetArmor( 2, eType ) <= nMinPossiblePiercing &&
+	           pEnemy->GetArmor( 3, eType ) <= nMinPossiblePiercing;
 }
 
 void CMechAttackUnitState::CalculateProbabilitites()
@@ -689,10 +691,12 @@ void CMechAttackUnitState::CalculateProbabilitites()
 	const float x0 = pGun->GetPiercing() - pGun->GetPiercingRandom();
 	const float x1 = pGun->GetPiercing() + pGun->GetPiercingRandom();
 
+	const auto eType = pGun->GetShell().epiercingType;
 	eAttackType = EAT_POOR_PROB;
 	for ( int i = 0; i < 4; ++i )
 	{
-		fProb[i] = CalculateProbability( x0, pEnemy->GetMinPossibleArmor( i ), x1, pEnemy->GetMaxPossibleArmor( i ) );
+		fProb[i] = CalculateProbability(
+				x0, pEnemy->GetMinPossibleArmor( i, eType ), x1, pEnemy->GetMaxPossibleArmor( i, eType ) );
 		NI_ASSERT( fProb[i] >= 0, "Wrong probability" );
 
 		if ( fProb[i] >= SConsts::GOOD_ATTACK_RPOBABILITY )

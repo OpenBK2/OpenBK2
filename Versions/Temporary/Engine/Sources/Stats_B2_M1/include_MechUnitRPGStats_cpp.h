@@ -22,15 +22,28 @@ void SMechUnitRPGStats::ToAIUnits( bool bInEditor )
 
 	// armor
 	FOR_EACH_ARR_VAL( armors, ToAIUnits, armors.size(), bInEditor );
+	FOR_EACH_VAL( antiChemicalArmors, ToAIUnits, bInEditor );
 	// проинициализировать min/max Armor
 	if ( !armors.empty() )
 	{
-		nMinArmor = armors[0].nMin;
-		nMaxArmor = armors[0].nMax;
-		for ( int i = 1; i < 4; ++i )
+		// Target selection uses the weakest and strongest hull sides, excluding top and bottom.
+		const auto hullRange = [this]( EPiercingType eType )
 		{
-			nMinArmor = (std::min)( nMinArmor, armors[i].nMin );
-			nMaxArmor = (std::max)( nMaxArmor, armors[i].nMax );
+			std::pair<int, int> range{ GetMinPossibleArmor( RPG_FRONT, eType ), GetMaxPossibleArmor( RPG_FRONT, eType ) };
+			for ( int i = RPG_LEFT; i <= RPG_RIGHT; ++i )
+			{
+				const SArmor &armor = GetArmorForSide( i, eType );
+				range.first = (std::min)( range.first, armor.nMin );
+				range.second = (std::max)( range.second, armor.nMax );
+			}
+			return range;
+		};
+		const auto regular = hullRange( Kinetic );
+		nMinArmor = regular.first;
+		nMaxArmor = regular.second;
+		if ( !antiChemicalArmors.empty() )
+		{
+			antiChemicalHullArmor = hullRange( Chemical );
 		}
 	}
 	//

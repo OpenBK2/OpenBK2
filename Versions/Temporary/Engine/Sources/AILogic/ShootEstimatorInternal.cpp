@@ -334,7 +334,7 @@ void CTankShootEstimator::ChooseGun( CBasicGun **pBestGun, int *nBestGun, CAIUni
 						fTime += FindTimeToTurnToPoint( pEnemy->GetCenterPlain(), pOwner, pGun );
 
 						// макс. броня врага не пробивается оружием
-						if ( pGun->GetMaxPossiblePiercing() < pEnemy->GetMaxArmor() )
+						if ( pGun->GetMaxPossiblePiercing() < pEnemy->GetMaxArmor( shell.epiercingType ) )
 						{
 							// поворот на 30 градусов ( 65536 / 360 * 30 )
 							fTime += 5461.0f * pOwner->GetTurnSpeed();
@@ -382,10 +382,11 @@ void CTankShootEstimator::ChooseGun( CBasicGun **pBestGun, int *nBestGun, CAIUni
 
 						// probability to pierce
 						const float fPierceProb =
-								1.0f / Clamp( sqr( float( pGun->GetMaxPossiblePiercing() - pEnemy->GetMinArmor() ) /
-						                       float( pGun->GetMaxPossiblePiercing() - pGun->GetMinPossiblePiercing() ) ),
-						                  0.01f,
-						                  1.0f );
+								1.0f /
+								Clamp( sqr( float( pGun->GetMaxPossiblePiercing() - pEnemy->GetMinArmor( shell.epiercingType ) ) /
+						                float( pGun->GetMaxPossiblePiercing() - pGun->GetMinPossiblePiercing() ) ),
+						           0.01f,
+						           1.0f );
 
 						const CDBPtr<NDb::SWeaponRPGStats> pWeapon = pGun->GetWeapon();
 

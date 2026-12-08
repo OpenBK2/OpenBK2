@@ -5,6 +5,7 @@
 #include "Stats_B2_M1/DBVisObj.h"
 #include "Stats_B2_M1/RPGStats.h"
 #include "System/Text.h"
+#include "UI/UI.h"
 #include "UnitFullInfoHelper.h"
 
 #include <algorithm>
@@ -22,7 +23,17 @@ void MakeSquadArmors( std::vector<int> &armors, const NDb::SSquadRPGStats *pStat
 
 const NDb::SModel *GetExactModel( const NDb::SVisObj *pVisObj, NDb::ESeason eSeason );
 
-// SWeaponsSort
+std::wstring FormatPiercing( int nPiercing, const NDb::SWeaponRPGStats::SShell *pShell )
+{
+	const std::wstring value = std::to_wstring( nPiercing );
+	return pShell && pShell->epiercingType == NDb::Chemical ? L"<color=orange>" + value + L"</color>" : value;
+}
+
+std::wstring SWeapon::GetPenetrationText() const
+{
+	// Weapon icons report the piercing of the first shell in the weapon record.
+	return FormatPiercing( nPenetration, pWeapon && !pWeapon->shells.empty() ? &pWeapon->shells.front() : nullptr );
+}
 
 bool SWeaponsSort::operator()( const SWeapon &weapon1, const SWeapon &weapon2 ) const
 {
@@ -222,6 +233,7 @@ void MakeWeapons( std::vector<SWeapon> &weapons, const NDb::SHPObjectRPGStats *p
 
 void MakeArmors( std::vector<int> &armors, const NDb::SHPObjectRPGStats *pStats )
 {
+	armors.clear();
 	if ( const NDb::SMechUnitRPGStats *pMechStats = dynamic_cast<const NDb::SMechUnitRPGStats *>( pStats ) )
 	{
 		MakeMechArmors( armors, pMechStats );
@@ -243,7 +255,7 @@ void MakeMechArmors( std::vector<int> &armors, const NDb::SMechUnitRPGStats *pSt
 		int nArmorBack = ( pStats->armors[ARMOR_BACK].fMin + pStats->armors[ARMOR_BACK].fMax ) / 2;
 		int nArmorTop = ( pStats->armors[ARMOR_TOP].fMin + pStats->armors[ARMOR_TOP].fMax ) / 2;
 
-		if ( nArmorFront + nArmorSize + nArmorBack + nArmorTop > 0 )
+		if ( nArmorFront + nArmorSize + nArmorBack + nArmorTop > 0 || !pStats->antiChemicalArmors.empty() )
 		{
 			armors.resize( ARMOR_COUNT );
 
@@ -252,6 +264,95 @@ void MakeMechArmors( std::vector<int> &armors, const NDb::SMechUnitRPGStats *pSt
 			armors[ES_ARMOR_BACK] = nArmorBack;
 			armors[ES_ARMOR_TOP] = nArmorTop;
 		}
+	}
+}
+
+std::wstring FormatArmorPair( int nRegular, int nChemical )
+{
+	return std::to_wstring( nRegular ) + L" <color=orange>(" + std::to_wstring( nChemical ) + L")</color>";
+}
+
+std::array<std::wstring, NDb::RPG_TOP + 1> FormatArmors( const std::vector<int> &armors,
+                                                         const NDb::SMechUnitRPGStats *pStats )
+{
+	std::array<std::wstring, NDb::RPG_TOP + 1> labels;
+	if ( pStats && !pStats->antiChemicalArmors.empty() )
+	{
+		// Pair the two ranges for the same facing, including independently armored left and right sides.
+		for ( int i = NDb::RPG_FRONT; i <= NDb::RPG_TOP; ++i )
+		{
+			const auto &regular = pStats->armors[i];
+			const auto &chemical = pStats->GetArmorForSide( i, NDb::Chemical );
+			labels[i] = FormatArmorPair( ( regular.fMin + regular.fMax ) / 2, ( chemical.fMin + chemical.fMax ) / 2 );
+		}
+	}
+	else
+	{
+		labels[NDb::RPG_FRONT] = std::to_wstring( armors[ES_ARMOR_FRONT] );
+		labels[NDb::RPG_LEFT] = labels[NDb::RPG_RIGHT] = std::to_wstring( armors[ES_ARMOR_SIDE] );
+		labels[NDb::RPG_BACK] = std::to_wstring( armors[ES_ARMOR_BACK] );
+		labels[NDb::RPG_TOP] = std::to_wstring( armors[ES_ARMOR_TOP] );
+	}
+	return labels;
+}
+
+void ShowArmorLabels( const std::array<ITextView *, NDb::RPG_TOP + 1> &views,
+                      const std::vector<int> &armors,
+                      const NDb::SMechUnitRPGStats *pStats,
+                      std::vector<CTRect<int>> &originalPlacements )
+{
+	const auto labels = FormatArmors( armors, pStats );
+	const bool paired = pStats && !pStats->antiChemicalArmors.empty();
+	std::vector<ITextView *> visible;
+	bool needsSpace = false;
+	for ( size_t i = 0; i < views.size(); ++i )
+	{
+		ITextView *view = views[i];
+		if ( !view )
+		{
+			continue;
+		}
+		if ( !originalPlacements.empty() )
+		{
+			view->SetPlacement( originalPlacements[i], EWPF_ALL );
+		}
+		view->SetText( view->GetDBText() + ( paired ? L"<nowrap>" : L"" ) + labels[i] );
+		if ( paired && view->GetParentWindow() )
+		{
+			visible.push_back( view );
+			const auto box = view->GetWindowRect();
+			const float available = std::min( box.right, view->GetParentWindow()->GetWindowRect().right ) - box.left;
+			needsSpace |= view->GetSize().x > available;
+		}
+	}
+	originalPlacements.clear();
+	if ( !needsSpace )
+	{
+		return;
+	}
+
+	// Stock armor labels are only 30 pixels wide. Give long pairs separate rows in the diagram,
+	// keeping their vertical order and moving them horizontally only as far as the panel edge requires.
+	for ( ITextView *view : views )
+	{
+		originalPlacements.push_back( view ? view->GetPlacement() : CTRect<int>() );
+	}
+	std::stable_sort( visible.begin(),
+	                  visible.end(),
+	                  []( ITextView *a, ITextView *b ) { return a->GetWindowRect().top < b->GetWindowRect().top; } );
+	for ( size_t row = 0; row < visible.size(); ++row )
+	{
+		ITextView *view = visible[row];
+		const auto panel = view->GetParentWindow()->GetWindowRect();
+		const auto box = view->GetWindowRect();
+		const auto placement = view->GetPlacement();
+		const float width = std::min( panel.Width(), std::max( box.Width(), float( view->GetSize().x ) ) );
+		const float left = std::max( panel.left, std::min( box.left, panel.right - width ) );
+		const float rowHeight = panel.Height() / visible.size();
+		const float rowTop = panel.top + row * rowHeight;
+		const float top = std::clamp( box.top, rowTop, rowTop + std::max( 0.0f, rowHeight - box.Height() ) );
+		view->SetPlacement(
+				placement.left + left - box.left, placement.top + top - box.top, width, box.Height(), EWPF_ALL );
 	}
 }
 

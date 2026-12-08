@@ -198,6 +198,12 @@ enum EArmorDirection
 	RPG_BOTTOM,
 };
 
+enum EPiercingType
+{
+	Kinetic,
+	Chemical,
+};
+
 enum EObjGameType
 {
 	SGVOGT_UNKNOWN,
@@ -603,6 +609,8 @@ class SWeaponRPGStats : public SCommonRPGStats
 		// Symmetric random variation of area crack power.
 		[preserveDefault]
 		float _AreaCrackingRandom = 0.5;
+		// Selects the armor used for penetration tests.
+		EPiercingType _piercingType = Kinetic;
 
 		#include "include_WeaponRPGStats_Shell.h"
 	};
@@ -1769,6 +1777,8 @@ class SMechUnitRPGStats : public SUnitBaseRPGStats
 	SHelicopterStats *_HelicopterStats;
 	// Optional towing and visual gun elevation settings; absent records keep the original behavior
 	SExtendedStats *_ExtendedStats;
+	// Optional chemical armor ranges in front, left, back, right, top, bottom order. Missing sides use regular armor.
+	SArmor _AntiChemicalArmors[0..6];
 
 	#include "include_MechUnitRPGStats.h"
 };

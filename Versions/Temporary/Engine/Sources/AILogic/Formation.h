@@ -439,32 +439,32 @@ public:
 	// установить центр формации в центр тяжести юнитов
 	void BalanceCenter();
 
-	const int GetMinArmor() const override
+	const int GetMinArmor( NDb::EPiercingType = NDb::Kinetic ) const override
 	{
 		return 0;
 	}
 
-	const int GetMaxArmor() const override
+	const int GetMaxArmor( NDb::EPiercingType = NDb::Kinetic ) const override
 	{
 		return 0;
 	}
 
-	const int GetMinPossibleArmor( const int nSide ) const override
+	const int GetMinPossibleArmor( const int nSide, NDb::EPiercingType = NDb::Kinetic ) const override
 	{
 		return 0;
 	}
 
-	const int GetMaxPossibleArmor( const int nSide ) const override
+	const int GetMaxPossibleArmor( const int nSide, NDb::EPiercingType = NDb::Kinetic ) const override
 	{
 		return 0;
 	}
 
-	const int GetArmor( const int nSide ) const override
+	const int GetArmor( const int nSide, NDb::EPiercingType = NDb::Kinetic ) const override
 	{
 		return 0;
 	}
 
-	const int GetRandomArmor( const int nSide ) const override
+	const int GetRandomArmor( const int nSide, NDb::EPiercingType = NDb::Kinetic ) const override
 	{
 		return 0;
 	}

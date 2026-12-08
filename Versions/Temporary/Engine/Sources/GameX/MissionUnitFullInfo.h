@@ -175,6 +175,7 @@ class CMissionUnitFullInfo : public CObjectBase
 
 	std::wstring wszTooltipMemberInTransport;
 	std::wstring wszTooltipMemberInBuilding;
+	std::vector<CTRect<int>> originalArmorPlacements;
 
 	ZEND int operator&( IBinSaver &f ) override
 	{
@@ -224,6 +225,7 @@ class CMissionUnitFullInfo : public CObjectBase
 		f.Add( 59, &nPlayer );
 		f.Add( 60, &wszTooltipMemberInTransport );
 		f.Add( 61, &wszTooltipMemberInBuilding );
+		f.Add( 62, &originalArmorPlacements );
 		return 0;
 	}
 

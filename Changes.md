@@ -1,6 +1,8 @@
 
 # Changes to the game
 
+- Mechanical units can set `AntiChemicalArmors` in front, left, back, right, top, bottom order. Shells with `piercingType` set to `Chemical` use those ranges for penetration and fall back to regular armor on any omitted side. Shells default to `Kinetic`. Unit details show chemical armor in orange parentheses and chemical piercing values in orange beside the weapon icon.
+
 - Weapon reload shading now refreshes when reload bonuses change or expire during a cooldown, including mounted building weapons. It continues to use the gun's modified reload duration and existing random delay factor.
 
 - Weapon reload shading stays hidden during an active barrage (`AmmoPerBurst > 1`), then returns for the cooldown after its final shot. Interrupted barrages also refresh the remaining cooldown.

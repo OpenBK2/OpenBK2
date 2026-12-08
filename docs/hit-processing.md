@@ -268,8 +268,11 @@ and binary constants records that omit the option keep the default `true`.
 
 Armor sources are type-specific:
 
-- Mechanical units roll integers from `armors[side].nMin` to `.nMax`. Those runtime
-  bounds are made by truncating the schema's floating `Min` and `Max` values.
+- Mechanical units use `armors[side]` for shells with the default `piercingType` of
+  `Kinetic`. A `Chemical` shell uses `AntiChemicalArmors[side]` when that entry exists.
+  An empty or partial array uses regular armor on the omitted sides. Both profiles use
+  front, left, back, right, top, bottom order. The armor roll truncates the selected
+  range's floating `Min` and `Max` to integers.
 - Ordinary infantry return `0` for random armor, without an armor RNG draw.
 - The base HP-object stats use `defences[side].ArmorMin/ArmorMax`, notably for
   static objects. Do not read these as the mechanical unit's active armor array.
@@ -370,7 +373,7 @@ TryDirectUnitHit(target, explosion, armorMode):
 	if not fullRect.Contains(explosion.xy):
 		return false
 
-	armor = target.RollArmor(SelectArmorSide(armorMode, attackDirection, fullRect))
+	armor = target.RollArmor(SelectArmorSide(armorMode, attackDirection, fullRect), shell.piercingType)
 	combatRect = CompressForDirectHitUnlessExemptOrCracked(fullRect, target, shooter, shell, armorMode)
 	piercing = explosion.RollPiercing()  // Rolled even if combatRect will miss.
 

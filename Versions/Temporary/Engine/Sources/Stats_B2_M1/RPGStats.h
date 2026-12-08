@@ -202,6 +202,12 @@ namespace NDb
 		RPG_BOTTOM = 5,
 	};
 
+	enum EPiercingType : int
+	{
+		Kinetic = 0,
+		Chemical = 1,
+	};
+
 	enum EObjGameType : int
 	{
 		SGVOGT_UNKNOWN = 0,
@@ -810,6 +816,7 @@ namespace NDb
 			float fCoverCrackRandom;
 			float fAreaCrackingBase;
 			float fAreaCrackingRandom;
+			EPiercingType epiercingType;
 
 			#include "include_WeaponRPGStats_Shell.h"
 
@@ -837,7 +844,8 @@ namespace NDb
 				fCoverCrackBase( 0.0000f ),
 				fCoverCrackRandom( 0.0000f ),
 				fAreaCrackingBase( 0.5000f ),
-				fAreaCrackingRandom( 0.5000f )
+				fAreaCrackingRandom( 0.5000f ),
+				epiercingType( Kinetic )
 			{ }
 			//
 			void ReportMetaInfo( const std::string &szAddName, uint8_t *pThis ) const;
@@ -2746,6 +2754,7 @@ namespace NDb
 		CDBPtr< SUnitStatsModifier > pAntiAviationModifier;
 		CDBPtr< SHelicopterStats > pHelicopterStats;
 		CDBPtr< SExtendedStats > pExtendedStats;
+		std::vector< SArmor > antiChemicalArmors;
 
 		#include "include_MechUnitRPGStats.h"
 
@@ -3367,6 +3376,20 @@ struct SKnownEnum<NDb::EArmorDirection>
 	enum { isKnown = 1 };
 	static std::string ToString( NDb::EArmorDirection eValue ) { return NDb::EnumToString( eValue ); }
 	static NDb::EArmorDirection ToEnum( const std::string &szValue ) { return NDb::StringToEnum_NDb_EArmorDirection( szValue ); }
+};
+
+namespace NDb
+{
+	std::string EnumToString( NDb::EPiercingType eValue );
+	EPiercingType StringToEnum_NDb_EPiercingType( const std::string &szValue );
+}
+
+template <>
+struct SKnownEnum<NDb::EPiercingType>
+{
+	enum { isKnown = 1 };
+	static std::string ToString( NDb::EPiercingType eValue ) { return NDb::EnumToString( eValue ); }
+	static NDb::EPiercingType ToEnum( const std::string &szValue ) { return NDb::StringToEnum_NDb_EPiercingType( szValue ); }
 };
 
 namespace NDb

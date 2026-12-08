@@ -929,10 +929,12 @@ void CSoldierAttackState::AnalyzeMovingToSidePosition()
 
 bool CSoldierAttackState::IsBruteMoving()
 {
+	const auto eType = pGun->GetShell().epiercingType;
 	const int nMinPossiblePiercing = pGun->GetMinPossiblePiercing();
-	return !pUnit->CanMove() ||
-	       pEnemy->GetArmor( 0 ) <= nMinPossiblePiercing && pEnemy->GetArmor( 1 ) <= nMinPossiblePiercing &&
-	           pEnemy->GetArmor( 2 ) <= nMinPossiblePiercing && pEnemy->GetArmor( 3 ) <= nMinPossiblePiercing;
+	return !pUnit->CanMove() || pEnemy->GetArmor( 0, eType ) <= nMinPossiblePiercing &&
+	                                pEnemy->GetArmor( 1, eType ) <= nMinPossiblePiercing &&
+	                                pEnemy->GetArmor( 2, eType ) <= nMinPossiblePiercing &&
+	                                pEnemy->GetArmor( 3, eType ) <= nMinPossiblePiercing;
 }
 
 void CSoldierAttackState::Segment()

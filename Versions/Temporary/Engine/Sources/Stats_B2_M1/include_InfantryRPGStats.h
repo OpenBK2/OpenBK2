@@ -1,22 +1,22 @@
 void ToAIUnits( bool bInEditor ) override;
 
 //
-int GetArmor( const int n ) const override
+int GetArmor( const int n, EPiercingType = Kinetic ) const override
 {
 	return 0;
 }
 
-int GetMinPossibleArmor( const int n ) const override
+int GetMinPossibleArmor( const int n, EPiercingType = Kinetic ) const override
 {
 	return 0;
 }
 
-int GetMaxPossibleArmor( const int n ) const override
+int GetMaxPossibleArmor( const int n, EPiercingType = Kinetic ) const override
 {
 	return 0;
 }
 
-int GetRandomArmor( const int n ) const override
+int GetRandomArmor( const int n, EPiercingType = Kinetic ) const override
 {
 	return 0;
 }

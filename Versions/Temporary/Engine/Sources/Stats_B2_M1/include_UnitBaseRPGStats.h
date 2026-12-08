@@ -113,10 +113,15 @@ int IsTrain() const
 	return NDb::IsTrain( etype );
 }
 
-int GetArmor( const int n ) const override = 0;
-int GetMinPossibleArmor( const int n ) const override = 0;
-int GetMaxPossibleArmor( const int n ) const override = 0;
-int GetRandomArmor( const int n ) const override = 0;
+virtual std::pair<int, int> GetHullArmorRange( EPiercingType ) const
+{
+	return { nMinArmor, nMaxArmor };
+}
+
+int GetArmor( const int n, EPiercingType = Kinetic ) const override = 0;
+int GetMinPossibleArmor( const int n, EPiercingType = Kinetic ) const override = 0;
+int GetMaxPossibleArmor( const int n, EPiercingType = Kinetic ) const override = 0;
+int GetRandomArmor( const int n, EPiercingType = Kinetic ) const override = 0;
 virtual const SBaseGunRPGStats &GetGun( const int nUniqueID, const int nPlatform, const int nGun ) const = 0;
 virtual const int GetGunsSize( const int nUniqueID, const int nPlatform ) const = 0;
 //

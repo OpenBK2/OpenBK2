@@ -1,8 +1,11 @@
 # Check reload geometry, clock behavior, grouping and saved HUD backgrounds without a GPU.
 add_unit_test(WeaponReload GameX B2_M1_World UISpecificB2 UI libdb System Misc Main AILogic Stats_B2_M1 zlib gr2)
+add_unit_test(UnitArmorDisplay GameX UI 3Dmotor libdb System Misc Main AILogic Stats_B2_M1 zlib gr2)
+target_compile_definitions(UnitArmorDisplay_test PRIVATE GAME_DATA_DIR="${CMAKE_SOURCE_DIR}/Versions/Current/Data")
 if(WIN32)
-    set_tests_properties(WeaponReload_test PROPERTIES
+    set_tests_properties(WeaponReload_test UnitArmorDisplay_test PROPERTIES
         ENVIRONMENT_MODIFICATION "PATH=path_list_append:${FFMPEG_BIN}")
+    set_property(TARGET UnitArmorDisplay_test APPEND PROPERTY LINK_DEPENDS $<TARGET_FILE:GameX>)
     set_property(TARGET WeaponReload_test APPEND PROPERTY LINK_DEPENDS
         $<TARGET_FILE:GameX> $<TARGET_FILE:B2_M1_World>)
 endif()

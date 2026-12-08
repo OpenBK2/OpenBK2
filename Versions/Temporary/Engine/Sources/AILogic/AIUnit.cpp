@@ -190,16 +190,19 @@ const SAINotifyHitInfo::EHitType CAIUnit::ProcessExactHit( const SRect &combatRe
 	}
 }
 
-const int CAIUnit::GetRandArmorByDir( const int nArmorDir, const uint16_t wAttackDir, const SRect &unitRect )
+const int CAIUnit::GetRandArmorByDir( const int nArmorDir,
+                                      const uint16_t wAttackDir,
+                                      const SRect &unitRect,
+                                      NDb::EPiercingType eType )
 {
 	switch ( nArmorDir )
 	{
 		case 0:
-			return GetRandomArmor( unitRect.GetSide( wAttackDir ) );
+			return GetRandomArmor( unitRect.GetSide( wAttackDir ), eType );
 		case 1:
-			return GetRandomArmor( RPG_BOTTOM );
+			return GetRandomArmor( RPG_BOTTOM, eType );
 		case 2:
-			return GetRandomArmor( RPG_TOP );
+			return GetRandomArmor( RPG_TOP, eType );
 		default:
 			NI_VERIFY( false, "Wrong armor dir", return 0 );
 	}
@@ -228,7 +231,7 @@ bool CAIUnit::ProcessCumulativeExpl( CExplosion *pExpl, const int nArmorDir, con
 		       std::fabs( GetVisZ() - vExplCoord3D.z ) <= AI_TILES_IN_VIS_TILE * AI_TILE_SIZE ) &&
 		     unitRect.IsPointInside( vExplCoord ) )
 		{
-			const int nRandArmor = GetRandArmorByDir( nArmorDir, pExpl->GetAttackDir(), unitRect );
+			const int nRandArmor = GetRandArmorByDir( nArmorDir, pExpl->GetAttackDir(), unitRect, shell.epiercingType );
 			// если бьёт снизу, or with ignore AABBCoef ability on, то не сжимать
 			CAIUnit *pWhoFired = pExpl->GetWhoFire();
 			// A successful crack keeps the full footprint, but still requires penetration and cover checks.
@@ -324,9 +327,10 @@ bool CAIUnit::ProcessAreaDamage( const class CExplosion *pExpl,
 			if ( bCircleHit )
 			{
 				// The trace's armor-pass flag records the selected system's gate; Legacy consumes its original rolls.
-				bArmorPassed = bResistanceBased ? NHitProtection::CracksAreaResistance( pExpl->GetShellStats(), *GetStats() )
-				                                : GetRandArmorByDir( nArmorDir, pExpl->GetAttackDir(), unitRect ) <=
-				                                      SConsts::ARMOR_FOR_AREA_DAMAGE;
+				bArmorPassed = bResistanceBased
+				                   ? NHitProtection::CracksAreaResistance( pExpl->GetShellStats(), *GetStats() )
+				                   : GetRandArmorByDir( nArmorDir, pExpl->GetAttackDir(), unitRect, NDb::Kinetic ) <=
+				                         SConsts::ARMOR_FOR_AREA_DAMAGE;
 				if ( bArmorPassed )
 				{
 					float fDamageCoeff = SConsts::AREA_DAMAGE_COEFF;
@@ -1606,6 +1610,7 @@ const float CAIUnit::GetKillSpeed( const SHPObjectRPGStats *pStats, const CVec2 
 
 	static const float weights[4] = { 1.2f, 0.6f, 0.3f, 0.6f };
 
+	const auto eType = pGun->GetShell().epiercingType;
 	const int nPiercing = pGun->GetPiercing();
 	const int nPiercingRandom = pGun->GetPiercingRandom();
 	const int nMinPiercing = nPiercing - nPiercingRandom;
@@ -1617,8 +1622,8 @@ const float CAIUnit::GetKillSpeed( const SHPObjectRPGStats *pStats, const CVec2 
 		{
 			if ( pGun->CanBreach( pStats, i ) )
 			{
-				const int nMinArmor = pStats->GetMinPossibleArmor( i );
-				const int nMaxArmor = pStats->GetMaxPossibleArmor( i );
+				const int nMinArmor = pStats->GetMinPossibleArmor( i, eType );
+				const int nMaxArmor = pStats->GetMaxPossibleArmor( i, eType );
 				fPiercingProbability += CalculateProbability( nMinPiercing, nMinArmor, nMaxPiercing, nMaxArmor ) * weights[i];
 			}
 		}
@@ -1628,8 +1633,8 @@ const float CAIUnit::GetKillSpeed( const SHPObjectRPGStats *pStats, const CVec2 
 	{
 		if ( pGun->CanBreach( pStats, RPG_TOP ) )
 		{
-			const int nMinArmor = pStats->GetMinPossibleArmor( RPG_TOP );
-			const int nMaxArmor = pStats->GetMaxPossibleArmor( RPG_TOP );
+			const int nMinArmor = pStats->GetMinPossibleArmor( RPG_TOP, eType );
+			const int nMaxArmor = pStats->GetMaxPossibleArmor( RPG_TOP, eType );
 			fPiercingProbability = CalculateProbability( nMinPiercing, nMinArmor, nMaxPiercing, nMaxArmor );
 		}
 	}
@@ -1669,6 +1674,7 @@ const float CAIUnit::GetKillSpeed( CAIUnit *pEnemy, CBasicGun *pGun ) const
 
 	static const float weights[4] = { 1.2f, 0.6f, 0.3f, 0.6f };
 
+	const auto eType = pGun->GetShell().epiercingType;
 	const int nPiercing = pGun->GetPiercing();
 	const int nPiercingRandom = pGun->GetPiercingRandom();
 	const int nMinPiercing = nPiercing - nPiercingRandom;
@@ -1683,8 +1689,8 @@ const float CAIUnit::GetKillSpeed( CAIUnit *pEnemy, CBasicGun *pGun ) const
 
 		if ( pGun->CanBreach( pEnemy, RPG_BOTTOM ) )
 		{
-			const int nMinArmor = pEnemy->GetMinPossibleArmor( RPG_BOTTOM );
-			const int nMaxArmor = pEnemy->GetMaxPossibleArmor( RPG_BOTTOM );
+			const int nMinArmor = pEnemy->GetMinPossibleArmor( RPG_BOTTOM, eType );
+			const int nMaxArmor = pEnemy->GetMaxPossibleArmor( RPG_BOTTOM, eType );
 			fPiercingProbability = CalculateProbability( nMinPiercing, nMinArmor, nMaxPiercing, nMaxArmor );
 		}
 	}
@@ -1694,8 +1700,8 @@ const float CAIUnit::GetKillSpeed( CAIUnit *pEnemy, CBasicGun *pGun ) const
 		{
 			if ( pGun->CanBreach( pEnemy, i ) )
 			{
-				const int nMinArmor = pEnemy->GetMinPossibleArmor( i );
-				const int nMaxArmor = pEnemy->GetMaxPossibleArmor( i );
+				const int nMinArmor = pEnemy->GetMinPossibleArmor( i, eType );
+				const int nMaxArmor = pEnemy->GetMaxPossibleArmor( i, eType );
 
 				fPiercingProbability += CalculateProbability( nMinPiercing, nMinArmor, nMaxPiercing, nMaxArmor ) * weights[i];
 			}
@@ -2927,34 +2933,34 @@ bool CAIUnit::DoesExistRejectGunsReason( const EUnitAckType &ackType ) const
 	return GetGuns()->DoesExistRejectReason( ackType );
 }
 
-const int CAIUnit::GetMinArmor() const
+const int CAIUnit::GetMinArmor( NDb::EPiercingType eType ) const
 {
-	return GetStats()->nMinArmor;
+	return GetStats()->GetHullArmorRange( eType ).first;
 }
 
-const int CAIUnit::GetMaxArmor() const
+const int CAIUnit::GetMaxArmor( NDb::EPiercingType eType ) const
 {
-	return GetStats()->nMaxArmor;
+	return GetStats()->GetHullArmorRange( eType ).second;
 }
 
-const int CAIUnit::GetMinPossibleArmor( const int nSide ) const
+const int CAIUnit::GetMinPossibleArmor( const int nSide, NDb::EPiercingType eType ) const
 {
-	return GetStats()->GetMinPossibleArmor( nSide );
+	return GetStats()->GetMinPossibleArmor( nSide, eType );
 }
 
-const int CAIUnit::GetMaxPossibleArmor( const int nSide ) const
+const int CAIUnit::GetMaxPossibleArmor( const int nSide, NDb::EPiercingType eType ) const
 {
-	return GetStats()->GetMaxPossibleArmor( nSide );
+	return GetStats()->GetMaxPossibleArmor( nSide, eType );
 }
 
-const int CAIUnit::GetArmor( const int nSide ) const
+const int CAIUnit::GetArmor( const int nSide, NDb::EPiercingType eType ) const
 {
-	return GetStats()->GetArmor( nSide );
+	return GetStats()->GetArmor( nSide, eType );
 }
 
-const int CAIUnit::GetRandomArmor( const int nSide ) const
+const int CAIUnit::GetRandomArmor( const int nSide, NDb::EPiercingType eType ) const
 {
-	return GetStats()->GetRandomArmor( nSide );
+	return GetStats()->GetRandomArmor( nSide, eType );
 }
 
 const float CAIUnit::GetCover() const

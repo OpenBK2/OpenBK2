@@ -6,6 +6,8 @@
 
 #include "Stats_B2_M1_export.h"
 
+#include <utility>
+
 #include <zconf.h>
 
 namespace NDb

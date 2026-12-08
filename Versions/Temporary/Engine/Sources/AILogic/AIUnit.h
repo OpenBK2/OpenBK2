@@ -150,7 +150,8 @@ protected:
 	           const uint8_t player,
 	           ICollisionsCollector *pCollisionsCollector );
 
-	const int GetRandArmorByDir( const int nArmorDir, const uint16_t wAttackDir, const SRect &unitRect );
+	const int
+	GetRandArmorByDir( const int nArmorDir, const uint16_t wAttackDir, const SRect &unitRect, NDb::EPiercingType eType );
 
 	bool IsTimeToAnalyzeTargetScan() const;
 
@@ -564,12 +565,12 @@ public:
 	// коллизится ли с движущимися объектами
 	const ECollidingType GetCollidingType( CBasePathUnit *pUnit ) const override;
 
-	const int GetMinArmor() const override;
-	const int GetMaxArmor() const override;
-	const int GetMinPossibleArmor( const int nSide ) const override;
-	const int GetMaxPossibleArmor( const int nSide ) const override;
-	const int GetArmor( const int nSide ) const override;
-	const int GetRandomArmor( const int nSide ) const override;
+	const int GetMinArmor( NDb::EPiercingType eType = NDb::Kinetic ) const override;
+	const int GetMaxArmor( NDb::EPiercingType eType = NDb::Kinetic ) const override;
+	const int GetMinPossibleArmor( const int nSide, NDb::EPiercingType eType = NDb::Kinetic ) const override;
+	const int GetMaxPossibleArmor( const int nSide, NDb::EPiercingType eType = NDb::Kinetic ) const override;
+	const int GetArmor( const int nSide, NDb::EPiercingType eType = NDb::Kinetic ) const override;
+	const int GetRandomArmor( const int nSide, NDb::EPiercingType eType = NDb::Kinetic ) const override;
 
 	//CRAP{ until SuspendedPoint unrealized in new Pathfinding
 	virtual bool HasSuspendedPoint() const

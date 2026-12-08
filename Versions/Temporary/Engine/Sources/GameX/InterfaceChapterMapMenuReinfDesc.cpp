@@ -12,6 +12,7 @@
 #include "UI/CommandParam.h"
 #include "UI/DBUserInterface.h"
 #include "UISpecificB2/DBUISpecificB2.h"
+#include "UnitFullInfoHelper.h"
 
 #include <fmt/format.h>
 #include <zconf.h>
@@ -383,9 +384,9 @@ void CInterfaceChapterMapMenu::ReinfDescMakeUnitInfo()
 
 	std::wstring wszUnitName = L"";
 	int nHP = 0;
-	int nArmor = 0;
+	std::wstring armorText = L"0";
 	int nDamage = 0;
-	int nPiercing = 0;
+	const NDb::SWeaponRPGStats::SShell *pDisplayedShell = nullptr;
 
 	if ( reinfDescSingleItem.pMechUnit )
 	{
@@ -395,7 +396,10 @@ void CInterfaceChapterMapMenu::ReinfDescMakeUnitInfo()
 			wszUnitName = GET_TEXT_PRE( pUnit->, LocalizedName );
 		}
 		nHP = pUnit->fMaxHP;
-		nArmor = pUnit->nMaxArmor;
+		armorText =
+				pUnit->antiChemicalArmors.empty()
+						? std::to_wstring( pUnit->nMaxArmor )
+						: NUnitFullInfo::FormatArmorPair( pUnit->nMaxArmor, pUnit->GetHullArmorRange( NDb::Chemical ).second );
 
 		for ( int i = 0; i < pUnit->GetPlatformsSize( -1 ); ++i )
 		{
@@ -414,7 +418,7 @@ void CInterfaceChapterMapMenu::ReinfDescMakeUnitInfo()
 					     pWeapon->shells[k].fDamagePower > nDamage )
 					{
 						nDamage = pWeapon->shells[k].fDamagePower;
-						nPiercing = pWeapon->shells[k].nPiercing;
+						pDisplayedShell = &pWeapon->shells[k];
 					}
 				}
 			}
@@ -451,7 +455,7 @@ void CInterfaceChapterMapMenu::ReinfDescMakeUnitInfo()
 				     pWeapon->shells[k].fDamagePower > nDamage )
 				{
 					nDamage = pWeapon->shells[k].fDamagePower;
-					nPiercing = pWeapon->shells[k].nPiercing;
+					pDisplayedShell = &pWeapon->shells[k];
 				}
 			}
 		}
@@ -469,9 +473,11 @@ void CInterfaceChapterMapMenu::ReinfDescMakeUnitInfo()
 
 	pUnitName->SetText( pUnitName->GetDBText() + wszUnitName );
 	pUnitHP->SetText( pUnitHP->GetDBText() + NStr::ToUnicode( std::to_string( nHP ) ) );
-	pUnitArmor->SetText( pUnitArmor->GetDBText() + NStr::ToUnicode( std::to_string( nArmor ) ) );
+	pUnitArmor->SetText( pUnitArmor->GetDBText() + armorText );
 	pUnitDamage->SetText( pUnitDamage->GetDBText() + NStr::ToUnicode( std::to_string( nDamage ) ) );
-	pUnitPiercing->SetText( pUnitPiercing->GetDBText() + NStr::ToUnicode( std::to_string( nPiercing ) ) );
+	pUnitPiercing->SetText(
+			pUnitPiercing->GetDBText() +
+			NUnitFullInfo::FormatPiercing( pDisplayedShell ? pDisplayedShell->nPiercing : 0, pDisplayedShell ) );
 }
 
 void CInterfaceChapterMapMenu::OnReinfDescEncyclopedia()

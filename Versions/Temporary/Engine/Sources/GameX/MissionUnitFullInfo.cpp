@@ -786,35 +786,11 @@ void CMissionUnitFullInfo::ShowArmor()
 		pArmorsWnd->ShowWindow( true );
 	}
 
-	std::wstring wszArmorFront = NStr::ToUnicode( std::to_string( armors[NUnitFullInfo::ES_ARMOR_FRONT] ) );
-	std::wstring wszArmorSide = NStr::ToUnicode( std::to_string( armors[NUnitFullInfo::ES_ARMOR_SIDE] ) );
-	std::wstring wszArmorBack = NStr::ToUnicode( std::to_string( armors[NUnitFullInfo::ES_ARMOR_BACK] ) );
-	std::wstring wszArmorTop = NStr::ToUnicode( std::to_string( armors[NUnitFullInfo::ES_ARMOR_TOP] ) );
-
-	if ( pArmorFrontView )
-	{
-		pArmorFrontView->SetText( pArmorFrontView->GetDBText() + wszArmorFront );
-	}
-
-	if ( pArmorSide1View )
-	{
-		pArmorSide1View->SetText( pArmorSide1View->GetDBText() + wszArmorSide );
-	}
-
-	if ( pArmorSide2View )
-	{
-		pArmorSide2View->SetText( pArmorSide2View->GetDBText() + wszArmorSide );
-	}
-
-	if ( pArmorBackView )
-	{
-		pArmorBackView->SetText( pArmorBackView->GetDBText() + wszArmorBack );
-	}
-
-	if ( pArmorTopView )
-	{
-		pArmorTopView->SetText( pArmorTopView->GetDBText() + wszArmorTop );
-	}
+	const auto *mech = dynamic_cast_ptr<const NDb::SMechUnitRPGStats *>( pSelStats );
+	NUnitFullInfo::ShowArmorLabels( { pArmorFrontView, pArmorSide1View, pArmorBackView, pArmorSide2View, pArmorTopView },
+	                                armors,
+	                                mech,
+	                                originalArmorPlacements );
 }
 
 void CMissionUnitFullInfo::ShowWeapons()
@@ -850,7 +826,7 @@ void CMissionUnitFullInfo::ShowWeapons()
 		}
 
 		std::wstring wszDamage = NStr::ToUnicode( std::to_string( weapons[i].nDamage ) );
-		std::wstring wszPenetration = NStr::ToUnicode( std::to_string( weapons[i].nPenetration ) );
+		std::wstring wszPenetration = weapons[i].GetPenetrationText();
 		std::wstring wszAmmo = NStr::ToUnicode( fmt::format( "{}/{}", weapons[i].nAmmo, weapons[i].nMaxAmmo ) );
 		std::wstring wszCount = NStr::ToUnicode( std::to_string( weapons[i].nCount ) );
 

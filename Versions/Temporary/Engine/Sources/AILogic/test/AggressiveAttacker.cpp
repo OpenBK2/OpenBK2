@@ -1583,6 +1583,28 @@ TEST_F( MechMixedPriorityZeroWeapons, SelectsCannonWhenMachineGunCannotPierceInE
 	}
 }
 
+TEST_F( MechMixedPriorityZeroWeapons, GunUsesItsShellProfileWhenDecidingWhetherItCanPierce )
+{
+	auto *target =
+			const_cast<NDb::SMechUnitRPGStats *>( dynamic_cast<const NDb::SMechUnitRPGStats *>( enemy->GetStats() ) );
+	ASSERT_NE( target, nullptr );
+	target->antiChemicalArmors = target->armors;
+	for ( auto &armor : target->antiChemicalArmors )
+	{
+		armor.fMin = armor.fMax = 200;
+	}
+	target->PostLoad( true );
+	EXPECT_TRUE( gun->CanBreach( enemy ) );
+	EXPECT_TRUE( gun->CanBreach( enemy, NDb::RPG_FRONT ) );
+	weapon->shells.front().epiercingType = NDb::Chemical;
+	EXPECT_FALSE( gun->CanBreach( enemy ) );
+	EXPECT_FALSE( gun->CanBreach( enemy, NDb::RPG_FRONT ) );
+	EXPECT_FALSE( gun->CanBreach( target, NDb::RPG_FRONT ) );
+	target->antiChemicalArmors.clear();
+	EXPECT_TRUE( gun->CanBreach( enemy ) );
+	EXPECT_TRUE( gun->CanBreach( target, NDb::RPG_FRONT ) );
+}
+
 TEST_F( MechMixedPriorityZeroWeapons, KeepsDifferentWeaponsIndependentButMatchingBarrelsTogether )
 {
 	CAIUnit *infantry = MakeInfantry( 100 );

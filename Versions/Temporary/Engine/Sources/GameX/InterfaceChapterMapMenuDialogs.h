@@ -66,6 +66,7 @@ struct SChapterReinfBase : public CObjectBase
 		CPtr<IWindow3DControl> p3DCtrl;
 		int nBaseIndex;
 		CPtr<IProgressBar> pHPBar;
+		std::vector<CTRect<int>> originalArmorPlacements;
 
 		ZEND int operator&( IBinSaver &f ) override
 		{
@@ -87,6 +88,7 @@ struct SChapterReinfBase : public CObjectBase
 			f.Add( 17, &p3DCtrl );
 			f.Add( 18, &nBaseIndex );
 			f.Add( 19, &pHPBar );
+			f.Add( 20, &originalArmorPlacements );
 			return 0;
 		}
 

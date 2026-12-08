@@ -203,58 +203,23 @@ void SChapterReinfBase::SUnit::SetUnit( const SUnitData &_data )
 		pHPBar->SetPosition( 1.0f );
 	}
 
-	bool bShowArmor = ( data.armors.size() >= NUnitFullInfo::ES_ARMOR_COUNT );
-	if ( bShowArmor )
-	{
-		std::wstring wszArmorFront = NStr::ToUnicode( std::to_string( data.armors[NUnitFullInfo::ES_ARMOR_FRONT] ) );
-		std::wstring wszArmorSide = NStr::ToUnicode( std::to_string( data.armors[NUnitFullInfo::ES_ARMOR_SIDE] ) );
-		std::wstring wszArmorTop = NStr::ToUnicode( std::to_string( data.armors[NUnitFullInfo::ES_ARMOR_TOP] ) );
-		std::wstring wszArmorBack = NStr::ToUnicode( std::to_string( data.armors[NUnitFullInfo::ES_ARMOR_BACK] ) );
-		if ( pArmorFrontView )
-		{
-			pArmorFrontView->SetText( pArmorFrontView->GetDBText() + wszArmorFront );
-		}
-		if ( pArmorLeftView )
-		{
-			pArmorLeftView->SetText( pArmorLeftView->GetDBText() + wszArmorSide );
-		}
-		if ( pArmorRightView )
-		{
-			pArmorRightView->SetText( pArmorRightView->GetDBText() + wszArmorSide );
-		}
-		if ( pArmorTopView )
-		{
-			pArmorTopView->SetText( pArmorTopView->GetDBText() + wszArmorTop );
-		}
-		if ( pArmorBackView )
-		{
-			pArmorBackView->SetText( pArmorBackView->GetDBText() + wszArmorBack );
-		}
-	}
-	if ( pArmorFrontView )
-	{
-		pArmorFrontView->ShowWindow( bShowArmor );
-	}
-	if ( pArmorLeftView )
-	{
-		pArmorLeftView->ShowWindow( bShowArmor );
-	}
-	if ( pArmorRightView )
-	{
-		pArmorRightView->ShowWindow( bShowArmor );
-	}
-	if ( pArmorTopView )
-	{
-		pArmorTopView->ShowWindow( bShowArmor );
-	}
-	if ( pArmorBackView )
-	{
-		pArmorBackView->ShowWindow( bShowArmor );
-	}
-
 	if ( p3DCtrl )
 	{
 		p3DCtrl->ShowWindow( true );
+	}
+	const std::array<ITextView *, NDb::RPG_TOP + 1> armorViews{
+		pArmorFrontView, pArmorLeftView, pArmorBackView, pArmorRightView, pArmorTopView };
+	const bool bShowArmor = data.armors.size() >= NUnitFullInfo::ES_ARMOR_COUNT;
+	for ( ITextView *view : armorViews )
+	{
+		if ( view )
+		{
+			view->ShowWindow( bShowArmor );
+		}
+	}
+	if ( bShowArmor )
+	{
+		NUnitFullInfo::ShowArmorLabels( armorViews, data.armors, data.pMechUnit, originalArmorPlacements );
 	}
 
 	Show3DView();
@@ -441,7 +406,7 @@ void SChapterReinfBase::ShowUnitInfo( SUnit *pUnit )
 		{
 			weapon.pDamageView->SetText( weapon.pDamageView->GetDBText() + wszDamage );
 		}
-		std::wstring wszPenetration = NStr::ToUnicode( std::to_string( weaponInfo.nPenetration ) );
+		std::wstring wszPenetration = weaponInfo.GetPenetrationText();
 		if ( weapon.pPenetrationView )
 		{
 			weapon.pPenetrationView->SetText( weapon.pPenetrationView->GetDBText() + wszPenetration );

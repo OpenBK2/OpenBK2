@@ -383,13 +383,6 @@ public:
 
 	void MemorizeFormation();
 
-	const int GetMinArmor() const override;
-	const int GetMaxArmor() const override;
-	const int GetMinPossibleArmor( const int nSide ) const override;
-	const int GetMaxPossibleArmor( const int nSide ) const override;
-	const int GetArmor( const int nSide ) const override;
-	const int GetRandomArmor( const int nSide ) const override;
-
 	const bool CanGoBackward() const override
 	{
 		return false;
