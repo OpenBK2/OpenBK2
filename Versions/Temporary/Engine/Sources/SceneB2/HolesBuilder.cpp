@@ -3,6 +3,7 @@
 #include "GenTerrain.h"
 #include "Misc/Win32Helper.h"
 #include "System/Commands.h"
+#include "TrenchCut.h"
 
 bool g_bDontUpdateRoads = false;
 static bool s_bMakeHolesForEntrenchment = true;
@@ -10,7 +11,7 @@ static bool s_bMakeHolesForEntrenchment = true;
 void CTerraGen::MakeHoleOnTile( const std::vector<CVec3dEx> &samples,
                                 const int nTileX,
                                 const int nTileY,
-                                const bool bLeftHeighten,
+                                const bool bEntrenchment,
                                 SHoleBuffers *pBuffers )
 {
 	// emptied here and as each triangle starts, so nothing carries over from another tile
@@ -30,6 +31,11 @@ void CTerraGen::MakeHoleOnTile( const std::vector<CVec3dEx> &samples,
 		curTrg.Set( terrainInfo.tiles[nTileY][nTileX].vertices[it->i1],
 		            terrainInfo.tiles[nTileY][nTileX].vertices[it->i2],
 		            terrainInfo.tiles[nTileY][nTileX].vertices[it->i3] );
+		if ( bEntrenchment )
+		{
+			CutTrenchTriangle( curTrg.points, samples, &tileVertices, &tileTriangles );
+			continue;
+		}
 
 		// add triangles vertices, which are placed outside sample curve
 		if ( IsOutside( samples, curTrg.points[0] ) )
@@ -141,7 +147,7 @@ void CTerraGen::MakeHole( const std::vector<CVec3fEx> &samples,
                           const int nTileY1,
                           const int nTileX2,
                           const int nTileY2,
-                          const bool bLeftHeighten /*= true*/ )
+                          const bool bEntrenchment )
 {
 	if ( samples.empty() )
 	{
@@ -189,7 +195,7 @@ void CTerraGen::MakeHole( const std::vector<CVec3fEx> &samples,
 		{
 			for ( int i = nx1; i <= nx2; ++i )
 			{
-				MakeHoleOnTile( newSamples, i, g, bLeftHeighten, &buffers );
+				MakeHoleOnTile( newSamples, i, g, bEntrenchment, &buffers );
 			}
 		}
 	}
@@ -248,7 +254,7 @@ void CTerraGen::AddEntrenchment( const std::vector<CVec2> &_ctrlPoints,
 	                       Clamp( int( vMin.y * DEF_INV_TILE_SIZE ), 0, terrainInfo.tiles.GetSizeY() - 1 ) );
 	const CVec2i vMaxTile( Clamp( int( vMax.x * DEF_INV_TILE_SIZE ), 0, terrainInfo.tiles.GetSizeX() - 1 ),
 	                       Clamp( int( vMax.y * DEF_INV_TILE_SIZE ), 0, terrainInfo.tiles.GetSizeY() - 1 ) );
-	MakeHole( samples, vMinTile.x, vMinTile.y, vMaxTile.x, vMaxTile.y );
+	MakeHole( samples, vMinTile.x, vMinTile.y, vMaxTile.x, vMaxTile.y, true );
 
 	UpdateArea( vMinTile.x, vMinTile.y, vMaxTile.x + 1, vMaxTile.y + 1, TERRAIN_UPDATE_GFX );
 	g_bDontUpdateRoads = true;

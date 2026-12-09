@@ -203,7 +203,7 @@ class CTerraGen : public CObjectBase
 	               const int nTileY1,
 	               const int nTileX2,
 	               const int nTileY2,
-	               const bool bLeftHeighten = true );
+	               const bool bEntrenchment = false );
 
 	// Scratch space for MakeHoleOnTile, owned by MakeHole and reused from one tile to the
 	// next. A map load makes some 200 thousand calls, each needing a handful of elements
@@ -219,7 +219,7 @@ class CTerraGen : public CObjectBase
 	void MakeHoleOnTile( const std::vector<CVec3dEx> &samples,
 	                     const int nTileX,
 	                     const int nTileY,
-	                     const bool bLeftHeighten,
+	                     const bool bEntrenchment,
 	                     SHoleBuffers *pBuffers );
 	//
 	void UpdateRiverHeights( STerrainInfo::SRiver *pRiver, SRiverGFXInfo *pGfxInfo, const NDb::SVSOInstance *pInstance );

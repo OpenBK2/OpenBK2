@@ -72,6 +72,7 @@ set(SOURCES
     TrackBuilder.cpp
     TreeFallingMutator.cpp
     TreeWindMutator.cpp
+    TrenchCut.cpp
     UnitIconRendering.cpp
     VisObjDesc.cpp
     VisObjFade.cpp

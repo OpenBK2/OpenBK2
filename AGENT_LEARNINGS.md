@@ -779,3 +779,10 @@ context. Read `git diff` of every touched file before building.
 - The armor diagram uses label positions to identify facings. Testing that
   each label had a separate row let misplaced labels pass. Check each label's
   original vertical position and the gap between the roof and rear values.
+
+## Trench terrain geometry
+
+- Map-placed trenches can reach the renderer once per added part. Each update
+  can cut the earlier sections again with a slightly different width or end
+  normal. Reproduce terrain gaps with the ordered cuts. Applying only the final
+  outline to a fresh tile missed both gaps on SummerTest.
