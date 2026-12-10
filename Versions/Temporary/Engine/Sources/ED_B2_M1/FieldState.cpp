@@ -71,6 +71,7 @@ void CFieldState::UpdateEditParameters( unsigned nFlags )
 
 void CFieldState::Enter()
 {
+	pStoreInputState->bClampToMap = false;
 	if ( SEditParameters *pEditParameters = GetEditParameters() )
 	{
 		SetEditParameters( *pEditParameters, CHID_MAPINFO_TERRAIN_FIELD_WINDOW );

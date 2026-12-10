@@ -981,6 +981,7 @@ void CVSOAddState::OnKeyDown( unsigned nChar, unsigned nRepCnt, unsigned nFlags 
 
 void CVSOState::Enter()
 {
+	pStoreInputState->bClampToMap = false;
 	currentSelection.Invalidate();
 	backupKeyPoints.Clear();
 	ClearPickVSOIDList();

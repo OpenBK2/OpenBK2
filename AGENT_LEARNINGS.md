@@ -786,3 +786,10 @@ context. Read `git diff` of every touched file before building.
   can cut the earlier sections again with a slightly different width or end
   normal. Reproduce terrain gaps with the ordered cuts. Applying only the final
   outline to a fresh tile missed both gaps on SummerTest.
+
+## Editor terrain picking
+
+- The editor height query writes the intersection with the extended border
+  surface even when it returns false for an off-map hit. Preserve that XY for
+  shape control points and clamp object picks per axis. When testing an angled
+  ray, account for Vis2AI rounding each endpoint before the intersection.

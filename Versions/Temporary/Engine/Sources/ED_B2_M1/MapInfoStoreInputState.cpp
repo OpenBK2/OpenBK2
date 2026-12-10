@@ -23,7 +23,8 @@ void CMapInfoStoreInputState::OnInputStateEvent( const SInputStateEventInfo &rIn
 		CTPoint<int> aiTilePos = CTPoint<int>( 0, 0 );
 		CTPoint<int> gridPos = CTPoint<int>( 0, 0 );
 		//
-		Get2DPosOnMapHeights( &vTerrainPos, CVec2( rInputStateEventInfo.point.x, rInputStateEventInfo.point.y ) );
+		Get2DPosOnMapHeights(
+				&vTerrainPos, CVec2( rInputStateEventInfo.point.x, rInputStateEventInfo.point.y ), bClampToMap );
 		visTilePos.x = (int)( vTerrainPos.x / ( AI_TILE_SIZE * 2.0f ) );
 		visTilePos.y = (int)( vTerrainPos.y / ( AI_TILE_SIZE * 2.0f ) );
 		aiTilePos.x = (int)( vTerrainPos.x / ( AI_TILE_SIZE * 1.0f ) );
@@ -31,19 +32,17 @@ void CMapInfoStoreInputState::OnInputStateEvent( const SInputStateEventInfo &rIn
 		gridPos.x = (int)( vTerrainPos.x / ( AI_TILE_SIZE * 2.0f ) + 0.5f );
 		gridPos.y = (int)( vTerrainPos.y / ( AI_TILE_SIZE * 2.0f ) + 0.5f );
 		//
-		if ( bFixInvalidPos )
+		if ( bClampToMap )
 		{
 			if ( visSize.x > 0 )
 			{
 				visTilePos.x = Clamp( visTilePos.x, 0, visSize.x - 1 );
-				vTerrainPos.x = Clamp( vTerrainPos.x, 0.0f, visSize.x * AI_TILES_IN_VIS_TILE * AI_TILE_SIZE * 1.0f );
 				aiTilePos.x = Clamp( aiTilePos.x, 0, ( visSize.x * AI_TILES_IN_VIS_TILE ) - 1 );
 				gridPos.x = Clamp( gridPos.x, 0, visSize.x );
 			}
 			if ( visSize.y > 0 )
 			{
 				visTilePos.y = Clamp( visTilePos.y, 0, visSize.y - 1 );
-				vTerrainPos.y = Clamp( vTerrainPos.y, 0.0f, visSize.y * AI_TILES_IN_VIS_TILE * AI_TILE_SIZE * 1.0f );
 				aiTilePos.y = Clamp( aiTilePos.y, 0, ( visSize.y * AI_TILES_IN_VIS_TILE ) - 1 );
 				gridPos.y = Clamp( gridPos.y, 0, visSize.y );
 			}

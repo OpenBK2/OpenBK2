@@ -69,21 +69,21 @@ protected:
 	void OnInputStateEvent( const SInputStateEventInfo &rInputStateEventInfo ) override;
 
 public:
-	bool bFixInvalidPos;
+	bool bClampToMap;
 	SEventInfo eventInfoList[ISE_COUNT];
 	SEventInfo lastEventInfo;
 	//
 	CTPoint<int> visSize;
 
 	CMapInfoStoreInputState()
-		: bFixInvalidPos( false )
+		: bClampToMap( true )
 		, visSize( 0, 0 )
 	{
 	}
 
-	inline void SetSizes( const CTPoint<int> &rVisSize, bool _bFixInvalidPos )
+	inline void SetSizes( const CTPoint<int> &rVisSize, bool _bClampToMap )
 	{
 		visSize = rVisSize;
-		bFixInvalidPos = _bFixInvalidPos;
+		bClampToMap = _bClampToMap;
 	}
 };

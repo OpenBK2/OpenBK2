@@ -4,6 +4,7 @@
 #include "MapEditorLib/Tools_Geometry.h"
 #include "Misc/2Darray.h"
 #include "SceneB2/Camera.h"
+#include "SceneB2/TerraGen.h"
 #include "Stats_B2_M1/IconsSet.h"
 #include "Stats_B2_M1/Vis2AI.h"
 #include "Tools_SceneGeometry.h"
@@ -20,23 +21,33 @@ float GetDistanceTo3DLine( const CVec3 &rvPoint, CVec2 &rvScreenPos )
 	return GetDistanceTo3DLine( rvPoint, vOrigin, vDirection );
 }
 
-void Get2DPosOnMapHeights( CVec3 *pvPos, const CVec2 &rvScreenPos )
+void Get2DPosOnMapHeights( CVec3 *pvPos, const CVec2 &rvScreenPos, bool bClampToMap )
 {
-	//NI_ASSERT( ( EditorScene() != 0 ) && ( EditorScene()->GetTerrain() != 0 ), "Get2DPosOnMapHeights(), Terrain not loaded" );
-	if ( pvPos )
+	if ( !pvPos )
 	{
-		CVec3 vNear, vFar;
-		Camera()->GetProjectiveRayPoints( &vNear, &vFar, rvScreenPos );
-		Vis2AI( &vNear );
-		Vis2AI( &vFar );
-		if ( !EditorScene()->GetIntersectionWithTerrainForEditor( pvPos, vNear, vFar ) )
-		{
-			( *pvPos ) = VNULL3;
-		}
-		else
-		{
-			pvPos->z = 0.0f;
-		}
+		return;
+	}
+	*pvPos = VNULL3;
+	IEditorScene *pScene = EditorScene();
+	if ( !pScene || !pScene->DoesTerraManagerExist() )
+	{
+		return;
+	}
+
+	CVec3 vNear, vFar;
+	Camera()->GetProjectiveRayPoints( &vNear, &vFar, rvScreenPos );
+	Vis2AI( &vNear );
+	Vis2AI( &vFar );
+	// The editor ray follows the border height beyond the map. Its XY is still valid for
+	// a terrain control point when the intersection is reported as outside.
+	pScene->GetIntersectionWithTerrainForEditor( pvPos, vNear, vFar );
+	pvPos->z = 0.0f;
+	if ( bClampToMap )
+	{
+		const ITerraManager *pTerrain = pScene->GetTerraManager();
+		const float fTileSize = AI_TILES_IN_VIS_TILE * AI_TILE_SIZE;
+		pvPos->x = Clamp( pvPos->x, 0.0f, pTerrain->GetTilesCountX() * fTileSize );
+		pvPos->y = Clamp( pvPos->y, 0.0f, pTerrain->GetTilesCountY() * fTileSize );
 	}
 }
 
