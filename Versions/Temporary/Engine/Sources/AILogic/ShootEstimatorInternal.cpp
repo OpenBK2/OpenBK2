@@ -105,19 +105,14 @@ const float FindTimeToTurnToPoint( const CVec2 &vPoint, class CCommonUnit *pOwne
 	if ( pTurret != 0 )
 	{
 		int nTimeVerticalAim = 0;
-		CTurret *pGunTurret = pGun->GetTurret();
-		// zero saftey check
-		if ( std::abs( pGunTurret->GetVerRotationSpeed() ) <= 1e-9f )
+		// A fixed turret elevation needs no aiming time, even when its angle differs from the limit.
+		if ( pGun->IsBallisticTrajectory() && pTurret->DoesRotateVert() )
 		{
-			nTimeVerticalAim = DirsDifference( pGun->GetVerTurnConstraint(), pGunTurret->GetVerCurAngle() );
-		}
-		else if ( pGun->IsBallisticTrajectory() )
-		{
-			nTimeVerticalAim = DirsDifference( pGun->GetVerTurnConstraint(), pGunTurret->GetVerCurAngle() ) /
-			                   pGunTurret->GetVerRotationSpeed();
+			nTimeVerticalAim =
+					DirsDifference( pGun->GetVerTurnConstraint(), pTurret->GetVerCurAngle() ) / pTurret->GetVerRotationSpeed();
 		}
 
-		const uint16_t wGunDir = pGunTurret->GetHorCurAngle() + pGun->GetGun().wDirection + wUnitDir;
+		const uint16_t wGunDir = pTurret->GetHorCurAngle() + pGun->GetGun().wDirection + wUnitDir;
 		const uint16_t wTurnAngle = DirsDifference( wGunDir, wDirToEnemy );
 
 		if ( wTurnAngle < wDeltaAngle )
@@ -126,7 +121,7 @@ const float FindTimeToTurnToPoint( const CVec2 &vPoint, class CCommonUnit *pOwne
 		}
 		else
 		{
-			float fTurnSpeed = pGunTurret->GetHorRotationSpeed();
+			float fTurnSpeed = pTurret->GetHorRotationSpeed();
 			if ( bMovingOwner )
 			{
 				fTurnSpeed = (std::min)( fTurnSpeed, pOwner->GetTurnSpeed() );

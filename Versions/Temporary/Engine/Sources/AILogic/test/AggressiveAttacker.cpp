@@ -213,11 +213,16 @@ protected:
 	                bool visible = true,
 	                uint8_t player = 1,
 	                CAICommand *command = nullptr,
-	                bool entrenched = false )
+	                bool entrenched = false,
+	                const NDb::SMechUnitRPGStats *customStats = nullptr )
 	{
 		// Load real units without starting movement, graphics or mission scripts.
 		const bool aircraft = dynamic_cast<CAviation *>( unit ) != nullptr;
 		CDBPtr<NDb::SMechUnitRPGStats> unitStats = aircraft ? aircraftStats : stats;
+		if ( customStats )
+		{
+			unitStats = customStats;
+		}
 		CVec3 position( 80, 80 + distance, aircraft ? 40 : 0 );
 		SVector tile( int( position.x / SConsts::TILE_SIZE ), int( position.y / SConsts::TILE_SIZE ) );
 		SAIAngle direction( 0 );
@@ -1654,6 +1659,75 @@ TEST_F( MechMixedPriorityZeroWeapons, MatchingBarrelsKeepShellAlternativesSepara
 	strongShell->StartEnemyBurst( enemy, true );
 	EXPECT_TRUE( owner->GetGun( 3 )->IsFiring() );
 	EXPECT_FALSE( owner->GetGun( 2 )->IsFiring() );
+}
+
+// Testerino's IS-2 has a fixed-elevation turret and a faster hull MG. Keep both ranges
+// inside the default direct-fire limit so these tests run without the mod's configuration.
+class FixedElevationTank : public MechMixedPriorityZeroWeapons
+{
+protected:
+	void SetUp() override
+	{
+		MechMixedPriorityZeroWeapons::SetUp();
+		auto *stats = const_cast<NDb::SUnitBaseRPGStats *>( owner->GetStats() );
+		stats->etype = NDb::RPG_TYPE_ARM_HEAVY;
+		stats->fSpeed = 12.97f * 32 / 3600;
+		weapon->fRangeMax = 45 * 32;
+		weapon->nAimingTime = 2000;
+		weapon->shells[0].nRelaxTime = 0;
+		machineGunWeapon->eWeaponType = NDb::SWeaponRPGStats::WEAPON_HEAVY_CANNON;
+		machineGunWeapon->fRangeMax = 20 * 32;
+		ASSERT_NE( gun->GetTurret(), nullptr );
+		ASSERT_FALSE( gun->GetTurret()->DoesRotateVert() );
+		ASSERT_FALSE( gun->IsBallisticTrajectory() );
+	}
+
+	void ExpectCannonAttack()
+	{
+		// Use a player order so the idle guard radius cannot rule out the longer approach.
+		IUnitState *attack = StartAutomaticAttack( false, false, false );
+		ASSERT_NE( attack, nullptr );
+		owner->CBasePathUnit::Init( owner->GetCenter(), 0, GetAIMap(), nullptr, nullptr );
+		ASSERT_FALSE( machineGun->CanShootToUnitWOMove( enemy ) );
+		ASSERT_TRUE( gun->CanShootToUnitWOMove( enemy ) );
+		ExpectGun( machineGun, 2 ); // The approach is viable with the cannon excluded.
+		attack->Segment();
+		ASSERT_EQ( ReadSelectedGun( attack ), gun.GetPtr() );
+		attack->Segment();
+		EXPECT_TRUE( gun->IsCommonGunFiring() );
+		EXPECT_TRUE( owner->IsIdle() );
+	}
+};
+
+TEST_F( FixedElevationTank, ChoosesFasterAttackAgainstInfantry )
+{
+	// One tile of travel plus a burst is faster than aiming the cannon. Fourteen tiles are slower.
+	enemy = MakeInfantry( 21 * 32 );
+	ASSERT_FALSE( machineGun->CanShootToUnitWOMove( enemy ) );
+	ASSERT_TRUE( gun->CanShootToUnitWOMove( enemy ) );
+	ExpectGun( machineGun );
+	PlaceUnit( enemy, 34 * 32 );
+	ExpectCannonAttack();
+}
+
+TEST_F( FixedElevationTank, FiresFromCurrentPositionAtUnarmoredTruck )
+{
+	enemy = MakeObject<CAIUnit>( AI_TRANSPORT_UNIT );
+	auto *truck = MakeRecord<NDb::SMechUnitRPGStats>( "MechUnitRPGStats" );
+	truck->eDBtype = NDb::DB_RPG_TYPE_TRN_SUPPORT;
+	truck->armors.resize( 6 );
+	for ( auto &armor : truck->armors )
+	{
+		armor.fMin = 0;
+		armor.fMax = 0;
+	}
+	truck->fSmallAABBCoeff = 1;
+	truck->vAABBHalfSize = CVec2( 4, 8 );
+	truck->fMaxHP = 100;
+	truck->PostLoad( true );
+	PlaceUnit( enemy, 39 * 32, true, 1, nullptr, false, truck );
+	ASSERT_EQ( enemy->GetMaxArmor(), 0 );
+	ExpectCannonAttack();
 }
 
 class EntrenchedTankAttack : public MechMixedPriorityZeroWeapons

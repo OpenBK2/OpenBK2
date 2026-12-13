@@ -800,3 +800,14 @@ context. Read `git diff` of every touched file before building.
   surface even when it returns false for an off-map hit. Preserve that XY for
   shape control points and clamp object picks per axis. When testing an angled
   ray, account for Vis2AI rounding each endpoint before the intersection.
+
+## Tank weapon timing
+
+- Testerino's IS-2 has zero vertical turret speed. Its rest angle is 49152 and
+  its elevation limit is zero. Using the angle difference as milliseconds added
+  16.384 seconds to the cannon estimate. Check `DoesRotateVert()` before
+  computing elevation time and keep the normal travel and firing comparison.
+- My first long-range fixture let the idle guard radius exclude the hull MG.
+  Run the player attack state and check the MG still wins with the cannon
+  forbidden. A new truck's armor entries default to 100 and 120, so zero both
+  bounds on all six sides and run `PostLoad` for an unarmored target.
