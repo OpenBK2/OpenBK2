@@ -830,3 +830,6 @@ context. Read `git diff` of every touched file before building.
 - Restoring even a partial `CAILogic` save calls `SConsts::Load` and recomputes
   derived settings such as the binoculars cone angle. Initialize these in the
   shared test setup so tests also work when run individually or shuffled.
+- I duplicated a tunable hold time in two tests. When the default changed,
+  both failed. Compare legacy loads with a fresh record and check the timing
+  boundary one millisecond before the configured duration and at expiry.

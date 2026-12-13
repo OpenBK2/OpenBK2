@@ -501,6 +501,6 @@ class SAIGameConsts
 	bool _AutoEnableExactShot = false;
 	// Milliseconds to hold the facing after the last turret reaches its Rotate Turret target.
 	[preserveDefault]
-	int _RotateTurretHoldTime = 800;
+	int _RotateTurretHoldTime = 500;
 };
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

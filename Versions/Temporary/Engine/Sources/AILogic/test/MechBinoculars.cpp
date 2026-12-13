@@ -414,7 +414,9 @@ TEST_F( RotateTurret, EveryMovablePlatformAimsIndependentlyAndWaitsForTheSlowest
 	curTime += 1536;
 	state->Segment();
 	EXPECT_FALSE( unit->IsCurCmdFinished() );
-	curTime += 799;
+	// Check the last millisecond of the configured hold, then advance to its exact end.
+	ASSERT_GT( constants->nRotateTurretHoldTime, 0 );
+	curTime += constants->nRotateTurretHoldTime - 1;
 	turret->Segment();
 	EXPECT_EQ( turret->GetHorFinalAngle(), 16384 );
 	state->Segment();
