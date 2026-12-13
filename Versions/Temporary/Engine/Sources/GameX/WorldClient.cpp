@@ -521,6 +521,7 @@ void CWorldClient::InitPrivate()
 	RegisterUserAction( NDb::USER_ACTION_MOVE_HUMAN, SActionDesc::AUTO, &CWorldClient::ActionMove );
 	RegisterUserAction( NDb::USER_ACTION_SWARM, SActionDesc::AUTO | SActionDesc::FORCED, &CWorldClient::ActionSwarm );
 	RegisterUserAction( NDb::USER_ACTION_ROTATE, SActionDesc::FORCED, &CWorldClient::ActionRotate );
+	RegisterUserAction( NDb::USER_ACTION_ROTATE_TURRET, SActionDesc::FORCED, &CWorldClient::ActionRotateTurret );
 	RegisterUserAction( NDb::USER_ACTION_ATTACK, SActionDesc::AUTO | SActionDesc::FORCED, &CWorldClient::ActionAttack );
 	RegisterUserAction( NDb::USER_ACTION_FOLLOW, SActionDesc::AUTO | SActionDesc::FORCED, &CWorldClient::ActionFollow );
 	RegisterUserAction( NDb::USER_ACTION_STAND_GROUND, SActionDesc::INSTANT, &CWorldClient::ActionStandGround );

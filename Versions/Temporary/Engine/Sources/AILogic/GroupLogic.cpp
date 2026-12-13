@@ -703,10 +703,12 @@ void CGroupLogic::GroupCommand( const SAIUnitCmd &command, const uint16_t wGroup
 		else
 		{
 			CPtr<CAICommand> pCommand = new CAICommand( command );
+			const bool bFilterUnits =
+					command.nCmdType == ACTION_COMMAND_REVERSE_TO || command.nCmdType == ACTION_COMMAND_ROTATE_TURRET_TO;
 			for ( std::vector<CCommonUnit *>::iterator iter = groups.begin(); iter != groups.end(); ++iter )
 			{
 				CCommonUnit *pUnit = *iter;
-				if ( command.nCmdType == ACTION_COMMAND_REVERSE_TO && !pUnit->CanCommandBeExecuted( pCommand ) )
+				if ( bFilterUnits && !pUnit->CanCommandBeExecuted( pCommand ) )
 				{
 					continue;
 				}
@@ -739,7 +741,7 @@ void CGroupLogic::GroupCommand( const SAIUnitCmd &command, const uint16_t wGroup
 				}
 				for ( std::vector<CCommonUnit *>::iterator iter = groups.begin(); iter != groups.end(); ++iter )
 				{
-					if ( command.nCmdType == ACTION_COMMAND_REVERSE_TO && !( *iter )->CanCommandBeExecuted( pCommand ) )
+					if ( bFilterUnits && !( *iter )->CanCommandBeExecuted( pCommand ) )
 					{
 						continue;
 					}
@@ -753,7 +755,7 @@ void CGroupLogic::GroupCommand( const SAIUnitCmd &command, const uint16_t wGroup
 			{
 				CCommonUnit *pUnit = *iter;
 
-				if ( command.nCmdType == ACTION_COMMAND_REVERSE_TO && !pUnit->CanCommandBeExecuted( pCommand ) )
+				if ( bFilterUnits && !pUnit->CanCommandBeExecuted( pCommand ) )
 				{
 					continue;
 				}
@@ -957,6 +959,7 @@ const CVec2 GetGoPointByCommand( const SAIUnitCmd &cmd )
 			nType = 0;
 			break;
 		case ACTION_COMMAND_ROTATE_TO:
+		case ACTION_COMMAND_ROTATE_TURRET_TO:
 			nType = -1;
 			break;
 		case ACTION_COMMAND_ROTATE_TO_DIR:

@@ -93,9 +93,9 @@ bool CSelector::IsAllUnitsCommand( EActionCommand eCommand )
 	      eCommand == ACTION_COMMAND_ART_BOMBARDMENT || eCommand == ACTION_COMMAND_FIRE_ROCKETS ||
 	      eCommand == ACTION_COMMAND_USE_FLAMETHROWER || eCommand == ACTION_COMMAND_RANGE_AREA ||
 	      eCommand == ACTION_COMMAND_ATTACK_UNIT || eCommand == ACTION_COMMAND_ATTACK_OBJECT ||
-	      eCommand == ACTION_COMMAND_ROTATE_TO || eCommand == ACTION_COMMAND_MOVE_TO_GRID ||
-	      eCommand == ACTION_COMMAND_STAND_GROUND || eCommand == ACTION_COMMAND_STOP ||
-	      eCommand == ACTION_COMMAND_ENTRENCH_SELF ||
+	      eCommand == ACTION_COMMAND_ROTATE_TO || eCommand == ACTION_COMMAND_ROTATE_TURRET_TO ||
+	      eCommand == ACTION_COMMAND_MOVE_TO_GRID || eCommand == ACTION_COMMAND_STAND_GROUND ||
+	      eCommand == ACTION_COMMAND_STOP || eCommand == ACTION_COMMAND_ENTRENCH_SELF ||
 	      // eCommand == ACTION_COMMAND_AMBUSH ||
 
 	      eCommand == ACTION_COMMAND_UNLOAD || eCommand == ACTION_COMMAND_LEAVE ||
@@ -916,12 +916,12 @@ bool CSelector::DoGroupCommand( CCommandsSender *pCommandsSender,
 		{
 			CMOSelectable *pSO = *it;
 
-			if ( pCommand->nCmdType == ACTION_COMMAND_REVERSE_TO )
+			if ( pCommand->nCmdType == ACTION_COMMAND_REVERSE_TO || pCommand->nCmdType == ACTION_COMMAND_ROTATE_TURRET_TO )
 			{
-				// A mixed selection may contain units without vehicle reverse support.
+				// Leave unrelated orders alone on units without the requested mechanical action.
 				CUserActions enabledActions;
 				pSO->GetEnabledActions( &enabledActions, ACTIONS_BY );
-				if ( !enabledActions.HasAction( NDb::USER_ACTION_REVERSE ) )
+				if ( !enabledActions.HasAction( GetActionByCommand( pCommand->nCmdType ) ) )
 				{
 					continue;
 				}

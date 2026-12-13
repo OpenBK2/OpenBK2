@@ -145,6 +145,20 @@ void Bind( EMappingType eType,
 	sCommand.mappingsList.push_back( sMapping );
 }
 
+void BindDefaultKey( const std::string &szCmd, const std::string &szSection, const std::string &szKey )
+{
+	// A profile can override the default independently in each keyboard layout.
+	for ( const SMapping &mapping : GetCommands()[szCmd].mappingsList )
+	{
+		if ( mapping.szSection.empty() || mapping.szSection == szSection )
+		{
+			return;
+		}
+	}
+	Bind( MTYPE_EVENT, szCmd, szSection, { szKey } );
+	UpdateBinds();
+}
+
 void Unbind( const std::string &szCmd )
 {
 	TCommandsMap &sCommandsMap = GetCommands();

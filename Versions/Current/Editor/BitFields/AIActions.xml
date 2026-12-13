@@ -56,6 +56,12 @@
 			<!--ACTION_COMMAND_ROTATE_TO-->
 		</Item>
 		<Item>
+			<Name>Rotate turret</Name>
+			<Value>119</Value>
+			<NeedTargetUnit>0</NeedTargetUnit>
+			<!--ACTION_COMMAND_ROTATE_TURRET_TO-->
+		</Item>
+		<Item>
 			<Name>Stop all actions</Name>
 			<Value>9</Value>
 			<NeedTargetUnit>0</NeedTargetUnit>

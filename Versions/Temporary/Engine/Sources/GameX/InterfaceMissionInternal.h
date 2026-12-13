@@ -9,6 +9,7 @@
 #include <cstdint>
 
 class CWorldClient;
+class CUserActions;
 class CMapObj;
 struct SObjectStatus;
 class CMissionReinf;
@@ -426,12 +427,14 @@ private:
 	void UpdateActionPanel();
 
 	void UpdateActionButtons();
+	void PlaceTurretButton( const CUserActions &actions );
 	void InitTransferPanel();
 	void UpdateTransferPanel();
 	bool OnTransferToggle();
 	bool OnTransferClose();
 	bool OnTransferPlayer( const std::string &szSender );
 
+	void BindTurretShortcut();
 	void RegisterActionObservers();
 	bool MsgActionCmd( const SGameMessage &msg, int nAction );
 

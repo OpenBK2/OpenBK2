@@ -4,6 +4,8 @@
 #include "Building.h"
 #include "LinkObject.h"
 
+#include "AILogic_export.h"
+
 #include <cstdint>
 
 /////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -73,6 +75,18 @@ private:
 protected:
 	virtual void CheckAlive() = 0;
 
+	// A continuous interval in the game's wrapping 16-bit direction units.
+	struct SHorizontalArc
+	{
+		uint16_t wStart;
+		uint16_t wSpan;
+	};
+
+	virtual SHorizontalArc GetHorizontalArc() const
+	{
+		return { 0, 0 };
+	}
+
 	virtual bool CanReturnToDefault() const
 	{
 		return true;
@@ -97,6 +111,14 @@ public:
 	{
 		return hor.wRotationSpeed;
 	}
+
+	bool CanTurnHorizontally() const
+	{
+		return GetRotateTurretState() && GetHorRotationSpeed() > 0 && GetHorizontalArc().wSpan > 0;
+	}
+
+	uint16_t GetRelativeBearing( uint16_t wDirection );
+	bool TurnWithinLimits( uint16_t wAngle );
 
 	const float GetVerRotationSpeed() const
 	{
@@ -289,6 +311,7 @@ private:
 
 protected:
 	bool CanReturnToDefault() const override;
+	SHorizontalArc GetHorizontalArc() const override;
 
 	const bool IsBackGunsDirection() const override
 	{
@@ -298,13 +321,13 @@ protected:
 public:
 	CUnitTurret() {}
 
-	CUnitTurret( class CAIUnit *pOwner,
-	             const int nPlatform,
-	             const uint16_t wHorRotationSpeed,
-	             const uint16_t wVerRotationSpeed,
-	             const uint16_t wHorConstraint,
-	             const uint16_t wVerConstraint,
-	             const bool bBuckGunsDirection );
+	AILOGIC_EXPORT CUnitTurret( class CAIUnit *pOwner,
+	                            const int nPlatform,
+	                            const uint16_t wHorRotationSpeed,
+	                            const uint16_t wVerRotationSpeed,
+	                            const uint16_t wHorConstraint,
+	                            const uint16_t wVerConstraint,
+	                            const bool bBuckGunsDirection );
 
 	// возвращает - был произведён поворот, или turret уже в нужном положении
 	bool TurnHor( const uint16_t wHorAngle, const bool bInstantly = false ) override;

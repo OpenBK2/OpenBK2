@@ -811,3 +811,16 @@ context. Read `git diff` of every touched file before building.
   Run the player attack state and check the MG still wins with the cannon
   forbidden. A new truck's armor entries default to 100 and 120, so zero both
   bounds on all six sides and run `PostLoad` for an unarmored target.
+
+## Mechanical point commands
+
+- I initially assumed the wrong axis for a point command test. Build offsets
+  with `GetVectorByDirection` so they match the simulation's direction units.
+- Loading just a replacement turret array in an artillery fixture reset its
+  deployment fields. Include the installation state and crew operability when
+  restoring the fixture.
+- Mission button observers are prepended. Register a fallback shortcut before
+  contextual commands so a visible and enabled contextual button gets first use.
+- `SUnitActions.availCommands` uses the 128-bit command mask. Its editor labels
+  come from `Editor/BitFields/AIActions.xml`. Use the command ID for the bit
+  and let `ReMapCommands` translate it to the separate user action ID.

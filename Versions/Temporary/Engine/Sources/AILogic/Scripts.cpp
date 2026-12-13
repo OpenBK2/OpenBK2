@@ -733,12 +733,9 @@ bool CScripts::ParseCommand( SAIUnitCmd *pCmd, Script &script, bool bIDsAreScrip
 
 			break;
 		case ACTION_COMMAND_ROTATE_TO:
-			CHECK_ERROR( script.GetObject( 4 ).IsNumber(),
-			             "Give ACTION_COMMAND_ROTATE_TO command : the 4 parameter is not an X coordinate",
-			             script );
-			CHECK_ERROR( script.GetObject( 5 ).IsNumber(),
-			             "Give ACTION_COMMAND_ROTATE_TO command : the 5 parameter is not an Y coordinate",
-			             script );
+		case ACTION_COMMAND_ROTATE_TURRET_TO:
+			CHECK_ERROR( script.GetObject( 4 ).IsNumber(), "Rotate requires an X coordinate as parameter 4", script );
+			CHECK_ERROR( script.GetObject( 5 ).IsNumber(), "Rotate requires a Y coordinate as parameter 5", script );
 
 			command.vPos.x = script.GetObject( 4 );
 			command.vPos.y = script.GetObject( 5 );
@@ -1873,6 +1870,7 @@ bool ScriptCommandHasDispersion( EActionCommand type )
 		case ACTION_COMMAND_UNLOAD:
 		case ACTION_COMMAND_LEAVE:
 		case ACTION_COMMAND_ROTATE_TO:
+		case ACTION_COMMAND_ROTATE_TURRET_TO:
 		case ACTION_COMMAND_ROTATE_TO_DIR:
 		case ACTION_COMMAND_UNLOAD_NOW:
 		case ACTION_COMMAND_LEAVE_NOW:

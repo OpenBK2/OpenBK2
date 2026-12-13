@@ -655,6 +655,13 @@ void CMOUnitMechanical::GetDisabledActions( CUserActions *pActions, EActionsType
 
 	if ( eActions == ACTIONS_BY || eActions == ACTIONS_ALL )
 	{
+		// The shared UnitActions record controls visibility. A fixed or locked mount only disables the button.
+		const auto *pStats = GetStatsLocal();
+		if ( !pStats || !pStats->HasRotatingTurret( GetID() ) || pTransport ||
+		     GetPassangersCount() > GetMechPassangersCount() )
+		{
+			pActions->SetAction( NDb::USER_ACTION_ROTATE_TURRET );
+		}
 		// Reverse has the same mobility restrictions as move, plus towing prevents backing up.
 		if ( bArtilleryHooked || pActions->HasAction( NDb::USER_ACTION_MOVE ) )
 		{

@@ -12,6 +12,7 @@
 #include "AILogic_export.h"
 
 #include <cstdint>
+#include <cstdlib>
 
 REGISTER_SAVELOAD_CLASS( AILOGIC, 0x1108D4B3, CUnitTurret );
 REGISTER_SAVELOAD_CLASS( AILOGIC, 0x1108D4B4, CMountedTurret );
@@ -130,6 +131,39 @@ uint16_t CTurret::ConstraintAngle( const uint16_t wDesAngle, const uint16_t wTur
 	}
 }
 
+uint16_t CTurret::GetRelativeBearing( uint16_t wDirection )
+{
+	return wDirection - GetOwnerFrontDir() + ( IsBackGunsDirection() ? 32768 : 0 );
+}
+
+bool CTurret::TurnWithinLimits( uint16_t wAngle )
+{
+	const SHorizontalArc arc = GetHorizontalArc();
+	const uint16_t wEnd = arc.wStart + arc.wSpan;
+	uint16_t wTarget = wAngle;
+	if ( uint16_t( wAngle - arc.wStart ) > arc.wSpan )
+	{
+		// Compare circular distances, including points beyond the back of an asymmetric arc.
+		wTarget = DirsDifference( wAngle, wEnd ) < DirsDifference( wAngle, arc.wStart ) ? wEnd : arc.wStart;
+	}
+
+	const uint16_t wCurrent = GetHorCurAngle();
+	const uint16_t wFrom = wCurrent - arc.wStart;
+	const uint16_t wTo = wTarget - arc.wStart;
+	// TurnHor takes the short arc. Use an intermediate point inside a wide mount's arc
+	// when the short path would cross its stops.
+	const bool bViaCenter = arc.wSpan != 65535 && wFrom <= arc.wSpan && std::abs( wFrom - wTo ) >= 32768;
+	const uint16_t wNext = bViaCenter ? arc.wStart + arc.wSpan / 2 : wTarget;
+	if ( GetHorFinalAngle() != wNext )
+	{
+		// Changing legs on a long turn must not discard an idle return that is already due.
+		const bool bPendingReturn = bCanReturn;
+		TurnHor( wNext );
+		bCanReturn = bPendingReturn;
+	}
+	return wCurrent == wTarget;
+}
+
 int GetSignOfTurn( const uint16_t wStartAngle, const uint16_t wFinishAngle )
 {
 	const uint16_t wRotateAngle = DirsDifference( wStartAngle, wFinishAngle );
@@ -163,9 +197,8 @@ void CTurret::Segment()
 		else
 		{
 			const CVec2 toTracedUnit( pTracedUnit->GetCenterPlain() - GetOwnerCenter() );
-			const uint16_t wDesHorAngle = ConstraintAngle( GetDirectionByVector( toTracedUnit ) - GetOwnerFrontDir() +
-			                                                   ( IsBackGunsDirection() ? 32768 : 0 ),
-			                                               GetHorTurnConstraint() );
+			const uint16_t wDesHorAngle =
+					ConstraintAngle( GetRelativeBearing( GetDirectionByVector( toTracedUnit ) ), GetHorTurnConstraint() );
 			if ( hor.bFinished || GetSignOfTurn( GetHorCurAngle(), wDesHorAngle ) != hor.sign )
 			{
 				TurnHor( wDesHorAngle );
@@ -300,6 +333,27 @@ CUnitTurret::CUnitTurret( CAIUnit *_pOwner,
 {
 }
 
+CTurret::SHorizontalArc CUnitTurret::GetHorizontalArc() const
+{
+	// The usual single limit describes symmetric travel. Keep temporary sector overrides,
+	// but use both data endpoints for mounts with unequal left and right travel.
+	const uint16_t wLimit = GetHorTurnConstraint();
+	if ( wLimit == wOldHorConstraint && pOwner )
+	{
+		const auto *pStats = checked_cast<const NDb::SMechUnitRPGStats *>( pOwner->GetStats() );
+		const auto &limits = pStats->GetPlatform( pOwner->GetUniqueId(), nPlatform ).constraint;
+		if ( limits.fMin != -limits.fMax && limits.fMax - limits.fMin < FP_2PI )
+		{
+			return { limits.wMin, uint16_t( limits.wMax - limits.wMin ) };
+		}
+	}
+	if ( wLimit >= 32768 )
+	{
+		return { 0, 65535 };
+	}
+	return { uint16_t( -wLimit ), uint16_t( 2 * wLimit ) };
+}
+
 uint16_t CUnitTurret::GetHorTurnConstraint() const
 {
 	if ( !bCanRotateTurret )
@@ -367,6 +421,12 @@ float CUnitTurret::GetOwnerZ()
 
 bool CUnitTurret::CanReturnToDefault() const
 {
+	// A slow turn can outlast the normal idle timer. Release the pending return when the order ends.
+	if ( pOwner && !pOwner->IsCurCmdFinished() && pOwner->GetState() &&
+	     pOwner->GetState()->GetName() == EUSN_ROTATE_TURRET && CanTurnHorizontally() )
+	{
+		return false;
+	}
 	const auto *pBinoculars = pOwner ? dynamic_cast<const CMechUseSpyglassState *>( pOwner->GetState() ) : nullptr;
 	// Idle guns can request a return after the ability's update. Check ownership when executing it,
 	// using the saved ability state so cancellation and save/load need no separate turret flag.

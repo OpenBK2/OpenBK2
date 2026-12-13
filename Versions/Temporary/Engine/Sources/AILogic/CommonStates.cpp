@@ -41,6 +41,7 @@ REGISTER_SAVELOAD_CLASS( AILOGIC, 0x1508D494, CMechUnitRestState );
 REGISTER_SAVELOAD_CLASS( AILOGIC, 0x31130B80, CMoveByFormationState );
 REGISTER_SAVELOAD_CLASS( AILOGIC, 0x1915DB80, CCommonPatrolState );
 REGISTER_SAVELOAD_CLASS( AILOGIC, 0x6B290001, CMechUseSpyglassState );
+REGISTER_SAVELOAD_CLASS( AILOGIC, 0x6B290002, CMechRotateTurretState );
 extern NTimer::STime curTime;
 extern CDiplomacy theDipl;
 extern CHitsStore theHitsStore;
@@ -54,6 +55,106 @@ bool g_bAgressiveMovement = true;
 START_REGISTER( CommonStatesVars )
 REGISTER_VAR_EX( "aggressive_units", NGlobal::VarBoolHandler, &g_bAgressiveMovement, true, STORAGE_NONE );
 FINISH_REGISTER
+
+CMechRotateTurretState::CMechRotateTurretState( CAIUnit *pOwner, const CVec2 &point )
+	: CStatusUpdatesHelper( EUS_ROTATE, pOwner )
+	, pUnit( pOwner )
+	, vPoint( point )
+{
+	// Fixed-wing aircraft must keep flying. Helicopters can hover like they do for Rotate.
+	if ( !pUnit->GetStats()->IsAviation() || pUnit->GetStats()->eDBtype == NDb::DB_RPG_TYPE_AVIA_HELICOPTER )
+	{
+		pUnit->Stop();
+	}
+}
+
+int CMechRotateTurretState::operator&( IBinSaver &saver )
+{
+	saver.Add( 1, static_cast<CStatusUpdatesHelper *>( this ) );
+	saver.Add( 2, &pUnit );
+	saver.Add( 3, &vPoint );
+	saver.Add( 4, &angles );
+	return 0;
+}
+
+void CMechRotateTurretState::Segment()
+{
+	if ( !pUnit->IsOperable() )
+	{
+		TryInterruptState( nullptr );
+		return;
+	}
+	// A queued move may have packed the artillery. Deployment controls the turrets until it finishes.
+	if ( !pUnit->IsInstalled() )
+	{
+		auto *pArtillery = dynamic_cast<CArtillery *>( pUnit.GetPtr() );
+		if ( pArtillery && pArtillery->IsUninstalled() )
+		{
+			pArtillery->InstallBack( false );
+		}
+		if ( !pArtillery || !pArtillery->IsInInstallAction() )
+		{
+			pUnit->SetCommandFinished();
+		}
+		return;
+	}
+
+	if ( angles.empty() )
+	{
+		InitStatus();
+		for ( int i = 0; i < pUnit->GetNGuns(); ++i )
+		{
+			CBasicGun *pGun = pUnit->GetGun( i );
+			const CTurret *pTurret = pGun ? pGun->GetTurret() : nullptr;
+			if ( pTurret && pTurret->CanTurnHorizontally() )
+			{
+				// Stop tracking the previous target and start the normal idle return timer.
+				pGun->StopFire();
+			}
+		}
+		// Record each bearing once. Platform zero is the hull and each turret has its own pivot.
+		angles.reserve( pUnit->GetNTurrets() );
+		for ( int i = 0; i < pUnit->GetNTurrets(); ++i )
+		{
+			CTurret *pTurret = pUnit->GetTurret( i );
+			const CVec2 vOffset = vPoint - pUnit->GetGunCenter( 0, i + 1 );
+			if ( pTurret->CanTurnHorizontally() )
+			{
+				pTurret->StopTracing();
+			}
+			angles.push_back( fabs2( vOffset ) > 0.0f ? pTurret->GetRelativeBearing( GetDirectionByVector( vOffset ) )
+			                                          : pTurret->GetHorCurAngle() );
+		}
+	}
+
+	bool bFinished = true;
+	for ( int i = 0; i < angles.size(); ++i )
+	{
+		CTurret *pTurret = pUnit->GetTurret( i );
+		if ( pTurret->CanTurnHorizontally() && !pTurret->TurnWithinLimits( angles[i] ) )
+		{
+			bFinished = false;
+		}
+	}
+	if ( bFinished )
+	{
+		pUnit->SetCommandFinished();
+	}
+}
+
+ETryStateInterruptResult CMechRotateTurretState::TryInterruptState( CAICommand *pCommand )
+{
+	for ( int i = 0; i < angles.size(); ++i )
+	{
+		CTurret *pTurret = pUnit->GetTurret( i );
+		if ( pTurret->CanTurnHorizontally() && !pTurret->IsHorFinished() )
+		{
+			pTurret->StopHorTurning();
+		}
+	}
+	pUnit->SetCommandFinished();
+	return TSIR_YES_IMMIDIATELY;
+}
 
 int CMechUseSpyglassState::operator&( IBinSaver &saver )
 {

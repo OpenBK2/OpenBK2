@@ -650,6 +650,8 @@ void CInterfaceMission::RestoreBindSection()
 	if ( !szButtonsBindSection.empty() )
 	{
 		sections.push_back( szButtonsBindSection );
+		// The player can switch keyboard layouts in the options screen during a mission.
+		BindTurretShortcut();
 	}
 	NInput::SetSection( sections );
 }
@@ -3710,8 +3712,8 @@ void CInterfaceMission::MakeCommandTooltip( NDb::EUserAction eUserAction )
 
 bool CInterfaceMission::IsAbility( NDb::EUserAction eAction ) const
 {
-	// Reverse was added after the ability range, but it is a fixed movement command like Move.
-	if ( eAction == NDb::USER_ACTION_REVERSE )
+	// Fixed commands added after the original ability range still use their configured slots.
+	if ( eAction == NDb::USER_ACTION_REVERSE || eAction == NDb::USER_ACTION_ROTATE_TURRET )
 	{
 		return false;
 	}
@@ -3871,19 +3873,107 @@ void CInterfaceMission::UpdateActionButtons()
 		AddAbilityButton( ability.eAction, ability.pWnd, ability.bFixedPlace, ability.pDesc );
 	}
 
+	PlaceTurretButton( actions );
+
 	// update unit full info buttons
 	bool bCanLeave = enabledActions.HasAction( NDb::USER_ACTION_LEAVE );
 	pUnitFullInfo->UpdateMembers( bCanLeave );
 }
 
+void CInterfaceMission::PlaceTurretButton( const CUserActions &actions )
+{
+	const auto turret = newActionButtons.find( NDb::USER_ACTION_ROTATE_TURRET );
+	if ( turret == newActionButtons.end() )
+	{
+		return;
+	}
+	const int nSlot = turret->second.nSlot;
+	if ( nSlot < 0 || nSlot >= newActionButtonSlots.size() )
+	{
+		return;
+	}
+
+	// The stock panel shares slot 7 with loading and repair. Keep those commands clickable
+	// beside Rotate Turret, restoring their configured positions when the selection changes.
+	std::vector<bool> occupied( newActionButtonSlots.size(), false );
+	std::vector<IWindow *> displaced;
+	for ( const auto &entry : actionButtons )
+	{
+		const auto it = newActionButtons.find( entry.first );
+		if ( it == newActionButtons.end() || it == turret || it->second.ePanel != turret->second.ePanel ||
+		     it->second.bAbility || !actions.HasAction( entry.first ) )
+		{
+			continue;
+		}
+		const int nOtherSlot = it->second.nSlot;
+		if ( nOtherSlot == nSlot )
+		{
+			displaced.push_back( entry.second );
+		}
+		if ( nOtherSlot >= 0 && nOtherSlot < occupied.size() )
+		{
+			occupied[nOtherSlot] = true;
+		}
+	}
+	if ( displaced.empty() )
+	{
+		return;
+	}
+	for ( int i = 0; i < nCurrentSlot; ++i )
+	{
+		const CVec2 vPos( vAbilitySlots[i].x, vAbilitySlots[i].y );
+		const auto slot = std::find( newActionButtonSlots.begin(), newActionButtonSlots.end(), vPos );
+		if ( slot != newActionButtonSlots.end() )
+		{
+			occupied[slot - newActionButtonSlots.begin()] = true;
+		}
+	}
+	for ( IWindow *pButton : displaced )
+	{
+		int nPlace = nSlot;
+		if ( actions.HasAction( turret->first ) )
+		{
+			const auto available = std::find( occupied.begin(), occupied.end(), false );
+			if ( available == occupied.end() )
+			{
+				turret->second.pBtn->ShowWindow( false );
+			}
+			else
+			{
+				nPlace = int( available - occupied.begin() );
+				occupied[nPlace] = true;
+			}
+		}
+		const CVec2 &vPos = newActionButtonSlots[nPlace];
+		pButton->SetPlacement( vPos.x, vPos.y, 0, 0, EWPF_POS_X | EWPF_POS_Y );
+	}
+}
+
+void CInterfaceMission::BindTurretShortcut()
+{
+	const auto turret = newActionButtons.find( NDb::USER_ACTION_ROTATE_TURRET );
+	if ( turret != newActionButtons.end() && !turret->second.szHotkeyCmd.empty() && !szButtonsBindSection.empty() )
+	{
+		NInput::BindDefaultKey( turret->second.szHotkeyCmd, szButtonsBindSection, "D" );
+	}
+}
+
 void CInterfaceMission::RegisterActionObservers()
 {
+	// Observers are prepended. Register this fallback first so enabled contextual actions keep D.
+	const auto turret = newActionButtons.find( NDb::USER_ACTION_ROTATE_TURRET );
+	if ( turret != newActionButtons.end() && !turret->second.szHotkeyCmd.empty() )
+	{
+		BindTurretShortcut();
+		AddObserver( turret->second.szHotkeyCmd, &CInterfaceMission::MsgActionCmd, int( turret->first ) );
+	}
+
 	for ( CNewActionButtons::iterator it = newActionButtons.begin(); it != newActionButtons.end(); ++it )
 	{
 		SNewActionButton &action = it->second;
 		NDb::EUserAction eAction = it->first;
 
-		if ( !action.szHotkeyCmd.empty() )
+		if ( it != turret && !action.szHotkeyCmd.empty() )
 		{
 			AddObserver( action.szHotkeyCmd, &CInterfaceMission::MsgActionCmd, (int)( eAction ) );
 		}

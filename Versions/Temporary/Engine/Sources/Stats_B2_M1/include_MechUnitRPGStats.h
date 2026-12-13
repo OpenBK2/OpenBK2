@@ -145,6 +145,21 @@ const int GetPlatformsSize( const int nUniqueID ) const
 	return platforms.size();
 }
 
+bool HasRotatingTurret( const int nUniqueID ) const
+{
+	// Platform zero is the hull. Constructor units can have a different platform list per instance.
+	const int nPlatforms = GetPlatformsSize( nUniqueID );
+	for ( int i = 1; i < nPlatforms; ++i )
+	{
+		const SPlatform &platform = GetPlatform( nUniqueID, i );
+		if ( platform.wHorizontalRotationSpeed > 0 && platform.constraint.wMin != platform.constraint.wMax )
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
 bool IsAmphibious() const
 {
 	return ( nAIPassabilityClass & EAC_WATER ) != 0 && ( nAIPassabilityClass & EAC_TERRAIN ) != 0;

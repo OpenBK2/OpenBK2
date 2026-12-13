@@ -484,7 +484,8 @@ bool CLocomotiveStatesFactory::CanCommandBeExecuted( CAICommand *pCommand )
 	return ( cmdType == ACTION_COMMAND_ATTACK_UNIT || cmdType == ACTION_COMMAND_ATTACK_OBJECT ||
 	         cmdType == ACTION_COMMAND_MOVE_TO || cmdType == ACTION_COMMAND_STOP ||
 	         cmdType == ACTION_COMMAND_STOP_THIS_ACTION || cmdType == ACTION_COMMAND_SWARM_TO ||
-	         cmdType == ACTION_COMMAND_PATROL || cmdType == ACTION_COMMAND_UNLOAD || cmdType == ACTION_COMMAND_WAIT );
+	         cmdType == ACTION_COMMAND_ROTATE_TURRET_TO || cmdType == ACTION_COMMAND_PATROL ||
+	         cmdType == ACTION_COMMAND_UNLOAD || cmdType == ACTION_COMMAND_WAIT );
 }
 
 IUnitState *CLocomotiveStatesFactory::ProduceState( class CQueueUnit *pObj, class CAICommand *pCommand )
@@ -497,6 +498,9 @@ IUnitState *CLocomotiveStatesFactory::ProduceState( class CQueueUnit *pObj, clas
 
 	switch ( cmd.nCmdType )
 	{
+		case ACTION_COMMAND_ROTATE_TURRET_TO:
+			pResult = new CMechRotateTurretState( pUnit, cmd.vPos );
+			break;
 		case ACTION_COMMAND_STOP:
 		case ACTION_COMMAND_STOP_THIS_ACTION:
 			pUnit->Stop();

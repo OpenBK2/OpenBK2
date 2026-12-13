@@ -166,6 +166,11 @@ bool CWorldClient::ActionRotate( const CVec2 &vPos, const CMapObj *pMO, bool bFo
 	return PerformGroupAction( ACTION_COMMAND_ROTATE_TO, vPos, GetPlaceInQueue() );
 }
 
+bool CWorldClient::ActionRotateTurret( const CVec2 &vPos, const CMapObj *pMO, bool bForced )
+{
+	return PerformGroupAction( ACTION_COMMAND_ROTATE_TURRET_TO, vPos, GetPlaceInQueue() );
+}
+
 bool CWorldClient::ActionMoveToGrid( const CVec2 &vPos, const CMapObj *pMO, bool bForced )
 {
 	return PerformGroupAction( ACTION_COMMAND_MOVE_TO_GRID, vPos, GetPlaceInQueue() );

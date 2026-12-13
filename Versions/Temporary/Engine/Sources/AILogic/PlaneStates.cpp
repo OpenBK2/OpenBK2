@@ -3,6 +3,7 @@
 #include "Aviation.h"
 #include "Building.h"
 #include "Commands.h"
+#include "CommonStates.h"
 #include "DBAIConsts.h"
 #include "Formation.h"
 #include "General.h"
@@ -96,7 +97,7 @@ bool CPlaneStatesFactory::CanCommandBeExecuted( class CAICommand *pCommand )
 	         cmdType == ACTION_COMMAND_UNLOAD || cmdType == ACTION_COMMAND_SWARM_TO ||
 	         cmdType == ACTION_MOVE_DROP_BOMBS_TO_TARGET || cmdType == ACTION_MOVE_DROP_BOMBS_TO_POINT ||
 	         cmdType == ACTION_COMMAND_ART_BOMBARDMENT || cmdType == ACTION_COMMAND_FIRE_ROCKETS ||
-	         cmdType == ACTION_COMMAND_PATROL );
+	         cmdType == ACTION_COMMAND_ROTATE_TURRET_TO || cmdType == ACTION_COMMAND_PATROL );
 }
 
 IUnitState *CPlaneStatesFactory::ProduceState( class CQueueUnit *pObj, CAICommand *pCommand )
@@ -109,6 +110,9 @@ IUnitState *CPlaneStatesFactory::ProduceState( class CQueueUnit *pObj, CAIComman
 
 	switch ( cmd.nCmdType )
 	{
+		case ACTION_COMMAND_ROTATE_TURRET_TO:
+			pResult = new CMechRotateTurretState( pUnit, cmd.vPos );
+			break;
 		case ACTION_COMMAND_PATROL:
 			if ( pUnit->GetState()->GetName() == EUSN_PLANE_PATROL )
 			{

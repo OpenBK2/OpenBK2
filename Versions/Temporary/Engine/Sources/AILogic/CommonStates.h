@@ -8,12 +8,45 @@
 #include "UnitStates.h"
 
 #include <cstdint>
+#include <vector>
 
 class CAIUnit;
 class CSoldier;
 class CStaticObject;
 class CTurret;
 struct SWarFogUnitInfo;
+
+class CMechRotateTurretState : public IUnitState, public CStatusUpdatesHelper
+{
+	OBJECT_NOCOPY_METHODS( CMechRotateTurretState );
+
+	CPtr<CAIUnit> pUnit;
+	CVec2 vPoint = VNULL2;
+	std::vector<uint16_t> angles;
+
+public:
+	CMechRotateTurretState() {}
+
+	CMechRotateTurretState( CAIUnit *pOwner, const CVec2 &point );
+	int operator&( IBinSaver &saver ) override;
+	void Segment() override;
+	ETryStateInterruptResult TryInterruptState( CAICommand *pCommand ) override;
+
+	EUnitStateNames GetName() override
+	{
+		return EUSN_ROTATE_TURRET;
+	}
+
+	bool IsAttackingState() const override
+	{
+		return false;
+	}
+
+	const CVec2 GetPurposePoint() const override
+	{
+		return vPoint;
+	}
+};
 
 // Mechanical binoculars add a cone along the selected platform's current simulation facing.
 class CMechUseSpyglassState : public IUnitState, public CStatusUpdatesHelper

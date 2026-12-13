@@ -410,6 +410,7 @@ public:
 	bool ActionReverse( const CVec2 &vPos, const CMapObj *pMO, bool bForced );
 	bool ActionAttack( const CVec2 &vPos, const CMapObj *pMO, bool bForced );
 	bool ActionRotate( const CVec2 &vPos, const CMapObj *pMO, bool bForced );
+	bool ActionRotateTurret( const CVec2 &vPos, const CMapObj *pMO, bool bForced );
 	bool ActionMoveToGrid( const CVec2 &vPos, const CMapObj *pMO, bool bForced );
 	bool ActionSwarm( const CVec2 &vPos, const CMapObj *pMO, bool bForced );
 	bool ActionAmbush( const CVec2 &vPos, const CMapObj *pMO, bool bForced );

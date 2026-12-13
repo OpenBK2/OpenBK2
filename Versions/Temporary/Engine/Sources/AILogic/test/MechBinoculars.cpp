@@ -5,6 +5,7 @@
 #include "../Commands.h"
 #include "../Diplomacy.h"
 #include "../GlobalWarFog.h"
+#include "../SegmentedObjects.h"
 #include "../StatesFactory.h"
 #include "../Technics.h"
 #include "../Turret.h"
@@ -16,6 +17,7 @@
 #include "libdb/Db.h"
 #include "libdb/EditorDb.h"
 #include "libdb/ObjMan.h"
+#include "Stats_B2_M1/ActionsRemap.h"
 #include "System/VFSOperations.h"
 #include "System/WinVFS.h"
 
@@ -280,6 +282,214 @@ protected:
 };
 
 std::filesystem::path MechBinoculars::directory;
+
+// Exercise the same mechanical factories with real timed turret turns and no combat targets.
+class RotateTurret : public MechBinoculars
+{
+	NTimer::STime savedTime = curTime;
+
+protected:
+	NDb::SUnitActions *actions = nullptr;
+
+	void SetUp() override
+	{
+		MechBinoculars::SetUp();
+		actions = MakeRecord<NDb::SUnitActions>( "UnitActions" );
+		ASSERT_NE( actions, nullptr );
+		actions->availCommands.SetData( ACTION_COMMAND_ROTATE_TURRET_TO );
+		stats->pActions = actions;
+	}
+
+	void TearDown() override
+	{
+		curTime = savedTime;
+		MechBinoculars::TearDown();
+	}
+
+	void SetPlatforms( const std::vector<uint16_t> &limits, int rearPlatform = -1 )
+	{
+		std::vector<CObj<CTurret>> turrets;
+		stats->platforms.resize( limits.size() + 1 );
+		for ( int i = 0; i < limits.size(); ++i )
+		{
+			const int platform = i + 1;
+			auto &mount = stats->platforms[platform];
+			mount.wHorizontalRotationSpeed = 8;
+			mount.constraint.wMax = limits[i];
+			turrets.emplace_back( new CUnitTurret( unit, platform, 8, 0, limits[i], 0, platform == rearPlatform ) );
+			external.emplace_back( int( external.size() + 1 ), turrets.back().GetPtr() );
+		}
+		SFields mechanical{ [&]( IBinSaver &saver ) { saver.Add( 4, &turrets ); } };
+		LoadFields( unit,
+		            [&]( IBinSaver &saver )
+		            {
+									if ( dynamic_cast<CArtillery *>( unit.GetPtr() ) )
+									{
+										bool installed = true;
+										float operable = 1;
+										EActionNotify action = ACTION_NOTIFY_NONE;
+										saver.Add( 5, &turrets );
+										saver.Add( 6, &action );
+										saver.Add( 7, &action );
+										saver.Add( 9, &installed );
+										saver.Add( 17, &operable );
+									}
+									else
+									{
+										saver.Add( 1, &mechanical );
+									}
+								} );
+		ASSERT_EQ( unit->GetNTurrets(), limits.size() );
+		turret = unit->GetTurret( 0 );
+	}
+
+	void RotateTo( const CVec2 &offset )
+	{
+		CPtr<CAICommand> command = MakeObject<CAICommand>( 0x1108D44D );
+		command->ToUnitCmd().nCmdType = GetCommandByAction( NDb::USER_ACTION_ROTATE_TURRET );
+		command->ToUnitCmd().vPos = unit->GetCenterPlain() + offset;
+		ASSERT_EQ( command->ToUnitCmd().nCmdType, ACTION_COMMAND_ROTATE_TURRET_TO );
+		ASSERT_TRUE( unit->CanCommandBeExecutedByStats( command ) );
+		ASSERT_TRUE( unit->CanCommandBeExecuted( command ) );
+		ASSERT_TRUE( unit->GetStatesFactory()->CanCommandBeExecuted( command ) );
+		state = unit->GetStatesFactory()->ProduceState( unit, command );
+		ASSERT_NE( state, nullptr );
+		unit->SetCurState( state );
+		state->Segment();
+	}
+};
+
+TEST_F( RotateTurret, EveryMovablePlatformAimsIndependentlyAndWaitsForTheSlowest )
+{
+	SetPlatforms( { 32768, 4096, 0, 32768, 32768, 32768 }, 5 );
+	unit->GetTurret( 3 )->SetRotateTurretState( false );
+	stats->platforms[6].vAIRotatePointPos = CVec3( 0, -500, 0 );
+	RotateTo( GetVectorByDirection( 16384 ) * 500.0f );
+	EXPECT_EQ( turret->GetHorFinalAngle(), 16384 );
+	EXPECT_EQ( unit->GetTurret( 1 )->GetHorFinalAngle(), 4096 );
+	EXPECT_EQ( unit->GetTurret( 2 )->GetHorFinalAngle(), 0 );
+	EXPECT_EQ( unit->GetTurret( 3 )->GetHorFinalAngle(), 0 );
+	EXPECT_EQ( unit->GetTurret( 4 )->GetHorFinalAngle(), 49152 );
+	EXPECT_NEAR( unit->GetTurret( 5 )->GetHorFinalAngle(), 8192, 2 );
+	curTime += 512;
+	turret->SetCanReturn();
+	turret->Segment();
+	state->Segment();
+	EXPECT_FALSE( unit->IsCurCmdFinished() );
+	EXPECT_EQ( turret->GetHorFinalAngle(), 16384 );
+	curTime += 1536;
+	state->Segment();
+	EXPECT_TRUE( unit->IsCurCmdFinished() );
+	EXPECT_EQ( unit->GetFrontDirection(), 0 );
+	EXPECT_EQ( unit->GetCenterPlain(), CVec2( position.x, position.y ) );
+	turret->Segment();
+	EXPECT_EQ( turret->GetHorFinalAngle(), 0 );
+}
+
+TEST_F( RotateTurret, AsymmetricMountsUseBothEndpointsAndRespectOneSidedTravel )
+{
+	// The two secondary platforms on the T-28e have mirrored, unequal limits.
+	auto makeLimits = []( float minimum, float maximum )
+	{
+		NDb::SMechUnitRPGStats::SConstraint limits;
+		limits.fMin = minimum;
+		limits.fMax = maximum;
+		limits.ToAIUnits( false );
+		return limits;
+	};
+	const auto left = makeLimits( -2.35619f, 0.523599f );
+	const auto right = makeLimits( -0.523599f, 2.35619f );
+	const auto oneSided = makeLimits( -1.0472f, 0.0f );
+	SetPlatforms( { left.wMax, right.wMax, oneSided.wMax } );
+	stats->platforms[1].constraint = left;
+	stats->platforms[2].constraint = right;
+	stats->platforms[3].constraint = oneSided;
+	RotateTo( GetVectorByDirection( 49152 ) * 500.0f );
+	EXPECT_EQ( unit->GetTurret( 0 )->GetHorFinalAngle(), 49152 );
+	EXPECT_EQ( unit->GetTurret( 1 )->GetHorFinalAngle(), right.wMin );
+	EXPECT_EQ( unit->GetTurret( 2 )->GetHorFinalAngle(), oneSided.wMin );
+}
+
+TEST_F( RotateTurret, WideMountAvoidsRearStopAcrossSaveLoad )
+{
+	SetPlatforms( { 24576 } );
+	turret->CTurret::TurnHor( 24576, true );
+	RotateTo( GetVectorByDirection( uint16_t( -30000 ) ) * 500.0f );
+	EXPECT_EQ( turret->GetHorFinalAngle(), 0 );
+	CMemoryStream stream;
+	{
+		CPtr<IBinSaver> saver = CreateBinSaver( &stream, SAVER_MODE_WRITE, external );
+		saver->Add( 1, &state );
+	}
+	stream.Seek( 0 );
+	CObj<IUnitState> loaded;
+	{
+		CPtr<IBinSaver> loader = CreateBinSaver( &stream, SAVER_MODE_READ, external );
+		loader->Add( 1, &loaded );
+	}
+	ASSERT_NE( loaded, nullptr );
+	unit->SetCurState( loaded );
+	curTime += 3072;
+	turret->Segment();
+	loaded->Segment();
+	EXPECT_EQ( turret->GetHorFinalAngle(), uint16_t( -24576 ) );
+	EXPECT_FALSE( unit->IsCurCmdFinished() );
+	curTime += 512;
+	EXPECT_EQ( loaded->TryInterruptState( nullptr ), TSIR_YES_IMMIDIATELY );
+	EXPECT_EQ( turret->GetHorFinalAngle(), uint16_t( -4096 ) );
+	EXPECT_TRUE( unit->IsCurCmdFinished() );
+}
+
+TEST_F( RotateTurret, StaticHullAndDeployedArtilleryNeverTurnOrPack )
+{
+	for ( const auto type : { NDb::RPG_TYPE_TRN_SUPPORT, NDb::RPG_TYPE_ART_GUN, NDb::RPG_TYPE_ART_ROCKET } )
+	{
+		SCOPED_TRACE( int( type ) );
+		MakeUnit( type == NDb::RPG_TYPE_TRN_SUPPORT ? AI_TRANSPORT_UNIT : AI_ARTILLERY, type );
+		stats->fRotateSpeed = 0;
+		SetPlatforms( { 4096 } );
+		RotateTo( GetVectorByDirection( 49152 ) * 500.0f );
+		EXPECT_EQ( turret->GetHorFinalAngle(), uint16_t( -4096 ) );
+		EXPECT_EQ( unit->GetFrontDirection(), 0 );
+		EXPECT_TRUE( unit->IsInstalled() );
+	}
+}
+
+TEST_F( RotateTurret, UnitActionListControlsPermissionIndependentlyOfMounts )
+{
+	CPtr<CAICommand> command = MakeObject<CAICommand>( 0x1108D44D );
+	command->ToUnitCmd().nCmdType = ACTION_COMMAND_ROTATE_TURRET_TO;
+	// A fixed unit can share a checked action list but cannot execute the order.
+	SetPlatforms( { 0 } );
+	actions->PostLoad( false );
+	EXPECT_TRUE( actions->availUserActions.HasAction( NDb::USER_ACTION_ROTATE_TURRET ) );
+	EXPECT_TRUE( unit->CanCommandBeExecutedByStats( command ) );
+	EXPECT_FALSE( unit->CanCommandBeExecuted( command ) );
+	SetPlatforms( { 32768 } );
+	EXPECT_TRUE( unit->CanCommandBeExecuted( command ) );
+	actions->availCommands.RemoveData( ACTION_COMMAND_ROTATE_TURRET_TO );
+	actions->availCommands.SetData( ACTION_COMMAND_ROTATE_TO );
+	actions->PostLoad( false );
+	EXPECT_FALSE( actions->availUserActions.HasAction( NDb::USER_ACTION_ROTATE_TURRET ) );
+	EXPECT_TRUE( actions->availUserActions.HasAction( NDb::USER_ACTION_ROTATE ) );
+	EXPECT_FALSE( unit->CanCommandBeExecutedByStats( command ) );
+	EXPECT_FALSE( unit->CanCommandBeExecuted( command ) );
+	EXPECT_TRUE( unit->CanCommandBeExecutedByStats( ACTION_COMMAND_ROTATE_TO ) );
+}
+
+TEST_F( RotateTurret, RejectsLockedMountsAndIgnoresCoincidentPoint )
+{
+	SetPlatforms( { 32768 } );
+	turret->CTurret::TurnHor( 4096, true );
+	turret->SetRotateTurretState( false );
+	CPtr<CAICommand> command = MakeObject<CAICommand>( 0x1108D44D );
+	command->ToUnitCmd().nCmdType = ACTION_COMMAND_ROTATE_TURRET_TO;
+	EXPECT_FALSE( unit->CanCommandBeExecuted( command ) );
+	turret->SetRotateTurretState( true );
+	RotateTo( VNULL2 );
+	EXPECT_EQ( turret->GetHorFinalAngle(), 4096 );
+	EXPECT_TRUE( unit->IsCurCmdFinished() );
+}
 
 TEST_F( MechBinoculars, DefaultEmptyAndDataRoundTrip )
 {

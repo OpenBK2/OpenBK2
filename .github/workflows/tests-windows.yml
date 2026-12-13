@@ -64,6 +64,7 @@ jobs:
             Versions/Current/Data/UI/Game/Menu/MPStatistics/StatsList/StatsItem
             Versions/Current/Data/Scene/TexAndMats/All/UI/Mission/Minimap/MP
             OBK2_Examples/ManualPlacement
+            OBK2_Examples/RotateTurretAction
             OBK2_Examples/UnitTransferImpl
             OBK2_Examples/MessageParts
 

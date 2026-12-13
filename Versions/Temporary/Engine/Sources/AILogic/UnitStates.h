@@ -62,6 +62,7 @@ enum EUnitStateNames
 	EUSN_PATROL = 57,
 	EUSN_PLANE_PATROL = 58,
 	EUSN_PLANE_SUICIDE = 59, // самолет совершает самоубийство (для V-2)
+	EUSN_ROTATE_TURRET = 60,
 };
 
 /*

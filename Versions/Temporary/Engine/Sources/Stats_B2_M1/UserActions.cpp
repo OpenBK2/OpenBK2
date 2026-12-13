@@ -214,6 +214,8 @@ std::string EnumToString( NDb::EUserAction eValue )
 		return "USER_ACTION_FIRE_ROCKETS";
 	case NDb::USER_ACTION_USE_FLAMETHROWER:
 		return "USER_ACTION_USE_FLAMETHROWER";
+	case NDb::USER_ACTION_ROTATE_TURRET:
+		return "USER_ACTION_ROTATE_TURRET";
 	default:
 		return "USER_ACTION_UNKNOWN";
 	}
@@ -419,6 +421,8 @@ NDb::EUserAction StringToEnum_NDb_EUserAction( const std::string &szValue )
 		return NDb::USER_ACTION_FIRE_ROCKETS;
 	if ( szValue == "USER_ACTION_USE_FLAMETHROWER" )
 		return NDb::USER_ACTION_USE_FLAMETHROWER;
+	if ( szValue == "USER_ACTION_ROTATE_TURRET" )
+		return NDb::USER_ACTION_ROTATE_TURRET;
 	return NDb::USER_ACTION_UNKNOWN;
 }
 

@@ -64,7 +64,8 @@ bool CTrainCarStatesFactory::CanCommandBeExecuted( CAICommand *pCommand )
 	         cmdType == ACTION_COMMAND_STOP || cmdType == ACTION_COMMAND_STOP_THIS_ACTION ||
 	         cmdType == ACTION_COMMAND_SWARM_TO || cmdType == ACTION_COMMAND_PATROL || cmdType == ACTION_COMMAND_UNLOAD ||
 	         cmdType == ACTION_COMMAND_WAIT || cmdType == ACTION_COMMAND_ART_BOMBARDMENT ||
-	         cmdType == ACTION_COMMAND_FIRE_ROCKETS || cmdType == ACTION_COMMAND_USE_FLAMETHROWER );
+	         cmdType == ACTION_COMMAND_ROTATE_TURRET_TO || cmdType == ACTION_COMMAND_FIRE_ROCKETS ||
+	         cmdType == ACTION_COMMAND_USE_FLAMETHROWER );
 }
 
 IUnitState *CTrainCarStatesFactory::ProduceState( class CQueueUnit *pObj, class CAICommand *pCommand )
@@ -77,6 +78,9 @@ IUnitState *CTrainCarStatesFactory::ProduceState( class CQueueUnit *pObj, class 
 
 	switch ( cmd.nCmdType )
 	{
+		case ACTION_COMMAND_ROTATE_TURRET_TO:
+			pResult = new CMechRotateTurretState( pUnit, cmd.vPos );
+			break;
 		case ACTION_COMMAND_TRAIN_STOP:
 			pUnit->Stop();
 			pResult = CTrainRestState::Instance( pUnit );

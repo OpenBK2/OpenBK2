@@ -57,7 +57,7 @@ bool CArtRocketStatesFactory::CanCommandBeExecuted( CAICommand *pCommand )
 	         cmdType == ACTION_COMMAND_SWARM_TO || cmdType == ACTION_COMMAND_WAIT || cmdType == ACTION_COMMAND_UNLOAD ||
 	         cmdType == ACTION_COMMAND_MECH_ENTER || cmdType == ACTION_MOVE_MECH_ENTER_NOW ||
 	         cmdType == ACTION_COMMAND_HOLD_SECTOR || cmdType == ACTION_MOVE_ONBOARD_ATTACK_UNIT ||
-	         cmdType == ACTION_COMMAND_USE_SPYGLASS );
+	         cmdType == ACTION_COMMAND_ROTATE_TURRET_TO || cmdType == ACTION_COMMAND_USE_SPYGLASS );
 }
 
 IUnitState *CArtRocketStatesFactory::ProduceState( class CQueueUnit *pObj, CAICommand *pCommand )
@@ -70,6 +70,9 @@ IUnitState *CArtRocketStatesFactory::ProduceState( class CQueueUnit *pObj, CAICo
 
 	switch ( cmd.nCmdType )
 	{
+		case ACTION_COMMAND_ROTATE_TURRET_TO:
+			pResult = new CMechRotateTurretState( pArtillery, cmd.vPos );
+			break;
 		case ACTION_COMMAND_USE_SPYGLASS:
 			pResult = new CMechUseSpyglassState( pArtillery, cmd.vPos );
 			break;

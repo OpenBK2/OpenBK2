@@ -43868,6 +43868,10 @@
 					<Name>USER_ACTION_USE_FLAMETHROWER</Name>
 					<Value>98</Value>
 				</Item>
+				<Item>
+					<Name>USER_ACTION_ROTATE_TURRET</Name>
+					<Value>99</Value>
+				</Item>
 			</Entries>
 			<Attributes>
 				<__ClassTypeID>270064327</__ClassTypeID>

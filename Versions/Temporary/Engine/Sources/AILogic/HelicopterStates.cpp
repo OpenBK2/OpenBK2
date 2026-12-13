@@ -62,7 +62,8 @@ bool CHelicopterStatesFactory::CanCommandBeExecuted( CAICommand *pCommand )
 	       cmdType == ACTION_COMMAND_PATROL || cmdType == ACTION_COMMAND_UNLOAD ||
 	       cmdType == ACTION_COMMAND_ATTACK_UNIT || cmdType == ACTION_COMMAND_SWARM_ATTACK_UNIT ||
 	       cmdType == ACTION_MOVE_PLANE_LEAVE || cmdType == ACTION_MOVE_FLY_DEAD || cmdType == ACTION_COMMAND_DISAPPEAR ||
-	       cmdType == ACTION_COMMAND_STOP_THIS_ACTION || cmdType == ACTION_COMMAND_DIE;
+	       cmdType == ACTION_COMMAND_ROTATE_TURRET_TO || cmdType == ACTION_COMMAND_STOP_THIS_ACTION ||
+	       cmdType == ACTION_COMMAND_DIE;
 }
 
 IUnitState *CHelicopterStatesFactory::ProduceState( CQueueUnit *pObj, CAICommand *pCommand )
@@ -73,6 +74,8 @@ IUnitState *CHelicopterStatesFactory::ProduceState( CQueueUnit *pObj, CAICommand
 
 	switch ( cmd.nCmdType )
 	{
+		case ACTION_COMMAND_ROTATE_TURRET_TO:
+			return new CMechRotateTurretState( pHelicopter, cmd.vPos );
 		case ACTION_COMMAND_MOVE_TO:
 			return new CHelicopterMoveState( pHelicopter, pCommand->GetMoveTarget( pHelicopter ), false );
 		case ACTION_COMMAND_SWARM_TO:

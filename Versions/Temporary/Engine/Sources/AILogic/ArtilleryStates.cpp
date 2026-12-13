@@ -85,7 +85,7 @@ bool CArtilleryStatesFactory::CanCommandBeExecuted( CAICommand *pCommand )
 	         cmdType == ACTION_COMMAND_UNLOAD || cmdType == ACTION_MOVE_ONBOARD_ATTACK_UNIT ||
 	         cmdType == ACTION_COMMAND_COUNTER_FIRE || cmdType == ACTION_COMMAND_EXACT_SHOT ||
 	         cmdType == ACTION_COMMAND_HOLD_SECTOR || cmdType == ACTION_COMMAND_SUPPORT_FIRE ||
-	         cmdType == ACTION_COMMAND_USE_SPYGLASS );
+	         cmdType == ACTION_COMMAND_ROTATE_TURRET_TO || cmdType == ACTION_COMMAND_USE_SPYGLASS );
 }
 
 IUnitState *CArtilleryStatesFactory::ProduceState( class CQueueUnit *pObj, CAICommand *pCommand )
@@ -99,6 +99,9 @@ IUnitState *CArtilleryStatesFactory::ProduceState( class CQueueUnit *pObj, CAICo
 
 	switch ( cmd.nCmdType )
 	{
+		case ACTION_COMMAND_ROTATE_TURRET_TO:
+			pResult = new CMechRotateTurretState( pArtillery, cmd.vPos );
+			break;
 		case ACTION_COMMAND_USE_SPYGLASS:
 			pResult = new CMechUseSpyglassState( pArtillery, cmd.vPos );
 			break;

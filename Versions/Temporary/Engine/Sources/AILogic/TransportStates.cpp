@@ -103,7 +103,7 @@ bool CTransportStatesFactory::CanCommandBeExecuted( CAICommand *pCommand )
 	         cmdType == ACTION_MOVE_MECH_ENTER_NOW || cmdType == ACTION_MOVE_ONBOARD_ATTACK_UNIT ||
 	         cmdType == ACTION_COMMAND_HOLD_SECTOR || cmdType == ACTION_COMMAND_USE_FLAMETHROWER ||
 	         cmdType == ACTION_COMMAND_PATROL || cmdType == ACTION_MOVE_BY_FORMATION ||
-	         cmdType == ACTION_COMMAND_USE_SPYGLASS );
+	         cmdType == ACTION_COMMAND_ROTATE_TURRET_TO || cmdType == ACTION_COMMAND_USE_SPYGLASS );
 }
 
 IUnitState *CTransportStatesFactory::ProduceState( class CQueueUnit *pObj, class CAICommand *pCommand )
@@ -118,6 +118,9 @@ IUnitState *CTransportStatesFactory::ProduceState( class CQueueUnit *pObj, class
 
 	switch ( cmd.nCmdType )
 	{
+		case ACTION_COMMAND_ROTATE_TURRET_TO:
+			pResult = new CMechRotateTurretState( pUnit, cmd.vPos );
+			break;
 		case ACTION_MOVE_LEAVE_SELF_ENTRENCH:
 			// Internal movement prerequisites must remain available without the public ability.
 			pUnit->ResetHoldSector();

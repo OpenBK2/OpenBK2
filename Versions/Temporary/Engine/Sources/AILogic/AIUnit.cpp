@@ -1170,6 +1170,24 @@ void CAIUnit::GetRPGStats( SAINotifyRPGStats *pStats )
 
 bool CAIUnit::CanCommandBeExecuted( CAICommand *pCommand )
 {
+	if ( pCommand->ToUnitCmd().nCmdType == ACTION_COMMAND_ROTATE_TURRET_TO )
+	{
+		// The action list grants the command. Locks and crew can change while it is queued.
+		if ( !IsMech() || !CanCommandBeExecutedByStats( pCommand ) || !IsOperable() ||
+		     ( GetState() &&
+		       ( GetState()->GetName() == EUSN_BEING_TOWED || GetState()->GetName() == EUSN_MECHUNIT_REST_ON_BOARD ) ) )
+		{
+			return false;
+		}
+		for ( int i = 0; i < GetNTurrets(); ++i )
+		{
+			if ( GetTurret( i )->CanTurnHorizontally() )
+			{
+				return true;
+			}
+		}
+		return false;
+	}
 	if ( pCommand->ToUnitCmd().nCmdType == ACTION_COMMAND_REVERSE_TO )
 	{
 		// Reverse is a code-provided movement command for ground mechanical units, not a per-unit DB command.
