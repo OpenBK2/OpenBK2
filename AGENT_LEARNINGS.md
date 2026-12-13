@@ -824,3 +824,9 @@ context. Read `git diff` of every touched file before building.
 - `SUnitActions.availCommands` uses the 128-bit command mask. Its editor labels
   come from `Editor/BitFields/AIActions.xml`. Use the command ID for the bit
   and let `ReMapCommands` translate it to the separate user action ID.
+- My test called `CTurret::GetHorCurAngle`, whose inline body calls an
+  unexported helper on Windows. Check `IsHorFinished` and `GetHorFinalAngle`
+  together when testing arrival from outside the DLL.
+- Restoring even a partial `CAILogic` save calls `SConsts::Load` and recomputes
+  derived settings such as the binoculars cone angle. Initialize these in the
+  shared test setup so tests also work when run individually or shuffled.

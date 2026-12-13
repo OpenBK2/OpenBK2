@@ -1,8 +1,11 @@
 #include "../stdafx.h"
 
 #include "../AIClassesID.h"
+#include "../AIInternalConsts.h"
 #include "../Artillery.h"
+#include "../B2AI.h"
 #include "../Commands.h"
+#include "../DBAIConsts.h"
 #include "../Diplomacy.h"
 #include "../GlobalWarFog.h"
 #include "../SegmentedObjects.h"
@@ -71,6 +74,8 @@ protected:
 		NVFS::SetMainVFS( NVFS::CreateWinVFS( path ) );
 		NVFS::SetMainFileCreator( NVFS::CreateWinFileCreator( path ) );
 		ASSERT_TRUE( NDb::OpenDatabase( NVFS::GetMainVFS(), NVFS::GetMainFileCreator(), NDb::DATABASE_MODE_EDITOR ) );
+		// Use the same derived settings whether or not a previous test restored the AI from a save.
+		SConsts::Load();
 	}
 
 	static void TearDownTestSuite()
@@ -272,8 +277,8 @@ protected:
 
 	void ExpectCone( uint16_t facing )
 	{
-		// Default infantry Binoculars use a 5000-unit half angle in the engine's 16-bit angle scale.
-		constexpr uint16_t halfAngle = 5000;
+		// SConsts::Load converts the default 45-degree cone using the legacy divisor of 365.
+		constexpr uint16_t halfAngle = uint16_t( 45.0f / 365 * 65536 / 2 );
 		const auto info = Info();
 		ASSERT_FALSE( info.specialSights.empty() );
 		EXPECT_EQ( info.specialSights[0].sector.wStartAngle, uint16_t( facing - halfAngle ) );
@@ -290,6 +295,7 @@ class RotateTurret : public MechBinoculars
 
 protected:
 	NDb::SUnitActions *actions = nullptr;
+	NDb::SAIGameConsts *constants = nullptr;
 
 	void SetUp() override
 	{
@@ -298,10 +304,20 @@ protected:
 		ASSERT_NE( actions, nullptr );
 		actions->availCommands.SetData( ACTION_COMMAND_ROTATE_TURRET_TO );
 		stats->pActions = actions;
+
+		// Loading just the AI constants also restores the AI's empty map, so keep the fixture's map.
+		NSingleton::RegisterSingleton( MakeObject<IAILogic>( 0x1108D441 ), IAILogic::tidTypeID );
+		constants = MakeRecord<NDb::SAIGameConsts>( "AIGameConsts" );
+		ASSERT_NE( constants, nullptr );
+		CDBPtr<NDb::SAIGameConsts> pointer = constants;
+		CAIMap *aiMap = GetAIMap();
+		LoadFields( Singleton<IAILogic>(), [&]( IBinSaver &saver ) { saver.Add( 20, &pointer ); } );
+		SetAIMap( aiMap );
 	}
 
 	void TearDown() override
 	{
+		NSingleton::UnRegisterSingleton( IAILogic::tidTypeID );
 		curTime = savedTime;
 		MechBinoculars::TearDown();
 	}
@@ -357,6 +373,24 @@ protected:
 		unit->SetCurState( state );
 		state->Segment();
 	}
+
+	void ReloadState()
+	{
+		CMemoryStream stream;
+		{
+			CPtr<IBinSaver> saver = CreateBinSaver( &stream, SAVER_MODE_WRITE, external );
+			saver->Add( 1, &state );
+		}
+		stream.Seek( 0 );
+		CObj<IUnitState> loaded;
+		{
+			CPtr<IBinSaver> loader = CreateBinSaver( &stream, SAVER_MODE_READ, external );
+			loader->Add( 1, &loaded );
+		}
+		ASSERT_NE( loaded, nullptr );
+		state = loaded;
+		unit->SetCurState( state );
+	}
 };
 
 TEST_F( RotateTurret, EveryMovablePlatformAimsIndependentlyAndWaitsForTheSlowest )
@@ -379,11 +413,61 @@ TEST_F( RotateTurret, EveryMovablePlatformAimsIndependentlyAndWaitsForTheSlowest
 	EXPECT_EQ( turret->GetHorFinalAngle(), 16384 );
 	curTime += 1536;
 	state->Segment();
+	EXPECT_FALSE( unit->IsCurCmdFinished() );
+	curTime += 799;
+	turret->Segment();
+	EXPECT_EQ( turret->GetHorFinalAngle(), 16384 );
+	state->Segment();
+	EXPECT_FALSE( unit->IsCurCmdFinished() );
+	++curTime;
+	state->Segment();
 	EXPECT_TRUE( unit->IsCurCmdFinished() );
 	EXPECT_EQ( unit->GetFrontDirection(), 0 );
 	EXPECT_EQ( unit->GetCenterPlain(), CVec2( position.x, position.y ) );
 	turret->Segment();
 	EXPECT_EQ( turret->GetHorFinalAngle(), 0 );
+}
+
+TEST_F( RotateTurret, ConstrainedTurretKeepsRemainingHoldAcrossSaveLoad )
+{
+	constants->nRotateTurretHoldTime = 350;
+	SetPlatforms( { 4096 } );
+	RotateTo( GetVectorByDirection( 16384 ) * 500.0f );
+	curTime += 512;
+	turret->Segment();
+	state->Segment();
+	EXPECT_TRUE( turret->IsHorFinished() );
+	EXPECT_EQ( turret->GetHorFinalAngle(), 4096 );
+	EXPECT_FALSE( unit->IsCurCmdFinished() );
+	curTime += 200;
+	ReloadState();
+	state->Segment();
+	curTime += 149;
+	state->Segment();
+	EXPECT_FALSE( unit->IsCurCmdFinished() );
+	++curTime;
+	state->Segment();
+	EXPECT_TRUE( unit->IsCurCmdFinished() );
+}
+
+TEST_F( RotateTurret, AlreadyAlignedHoldCanBeInterruptedImmediately )
+{
+	SetPlatforms( { 32768 } );
+	RotateTo( GetVectorByDirection( 0 ) * 500.0f );
+	EXPECT_FALSE( unit->IsCurCmdFinished() );
+	EXPECT_EQ( state->TryInterruptState( nullptr ), TSIR_YES_IMMIDIATELY );
+	EXPECT_TRUE( unit->IsCurCmdFinished() );
+}
+
+TEST_F( RotateTurret, ZeroHoldFinishesAsSoonAsTheTurretArrives )
+{
+	constants->nRotateTurretHoldTime = 0;
+	SetPlatforms( { 4096 } );
+	RotateTo( GetVectorByDirection( 16384 ) * 500.0f );
+	EXPECT_FALSE( unit->IsCurCmdFinished() );
+	curTime += 512;
+	state->Segment();
+	EXPECT_TRUE( unit->IsCurCmdFinished() );
 }
 
 TEST_F( RotateTurret, AsymmetricMountsUseBothEndpointsAndRespectOneSidedTravel )
@@ -416,26 +500,14 @@ TEST_F( RotateTurret, WideMountAvoidsRearStopAcrossSaveLoad )
 	turret->CTurret::TurnHor( 24576, true );
 	RotateTo( GetVectorByDirection( uint16_t( -30000 ) ) * 500.0f );
 	EXPECT_EQ( turret->GetHorFinalAngle(), 0 );
-	CMemoryStream stream;
-	{
-		CPtr<IBinSaver> saver = CreateBinSaver( &stream, SAVER_MODE_WRITE, external );
-		saver->Add( 1, &state );
-	}
-	stream.Seek( 0 );
-	CObj<IUnitState> loaded;
-	{
-		CPtr<IBinSaver> loader = CreateBinSaver( &stream, SAVER_MODE_READ, external );
-		loader->Add( 1, &loaded );
-	}
-	ASSERT_NE( loaded, nullptr );
-	unit->SetCurState( loaded );
+	ReloadState();
 	curTime += 3072;
 	turret->Segment();
-	loaded->Segment();
+	state->Segment();
 	EXPECT_EQ( turret->GetHorFinalAngle(), uint16_t( -24576 ) );
 	EXPECT_FALSE( unit->IsCurCmdFinished() );
 	curTime += 512;
-	EXPECT_EQ( loaded->TryInterruptState( nullptr ), TSIR_YES_IMMIDIATELY );
+	EXPECT_EQ( state->TryInterruptState( nullptr ), TSIR_YES_IMMIDIATELY );
 	EXPECT_EQ( turret->GetHorFinalAngle(), uint16_t( -4096 ) );
 	EXPECT_TRUE( unit->IsCurCmdFinished() );
 }

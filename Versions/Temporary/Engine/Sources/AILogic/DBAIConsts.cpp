@@ -1075,6 +1075,7 @@ void SAIGameConsts::ReportMetaInfo() const
 	NMetaInfo::ReportMetaInfo( "AreaDamageSystem", (uint8_t*)&eAreaDamageSystem - pThis, sizeof(eAreaDamageSystem), NTypeDef::TYPE_TYPE_ENUM );
 	NMetaInfo::ReportStructMetaInfo( "AreaDamageFalloff", &areaDamageFalloff, pThis );
 	NMetaInfo::ReportMetaInfo( "AutoEnableExactShot", (uint8_t*)&bAutoEnableExactShot - pThis, sizeof(bAutoEnableExactShot), NTypeDef::TYPE_TYPE_BOOL );
+	NMetaInfo::ReportMetaInfo( "RotateTurretHoldTime", (uint8_t*)&nRotateTurretHoldTime - pThis, sizeof(nRotateTurretHoldTime), NTypeDef::TYPE_TYPE_INT );
 	NMetaInfo::FinishMetaInfoReport();
 }
 
@@ -1105,6 +1106,7 @@ int SAIGameConsts::operator&( IXmlSaver &saver )
 	saver.Add( "AreaDamageSystem", &eAreaDamageSystem );
 	saver.Add( "AreaDamageFalloff", &areaDamageFalloff );
 	saver.Add( "AutoEnableExactShot", &bAutoEnableExactShot );
+	saver.Add( "RotateTurretHoldTime", &nRotateTurretHoldTime );
 
 	return 0;
 }
@@ -1147,6 +1149,10 @@ int SAIGameConsts::operator&( IBinSaver &saver )
 		saver.Add( 24, &areaDamageFalloff );
 	}
 	saver.Add( 25, &bAutoEnableExactShot );
+	if ( !saver.IsReading() || saver.HasChunk( 26 ) )
+	{
+		saver.Add( 26, &nRotateTurretHoldTime );
+	}
 
 	return 0;
 }
@@ -1159,7 +1165,7 @@ uint32_t SAIGameConsts::CalcCheckSum() const
 	__dwCheckSum = 1;
 
 	CCheckSum checkSum;
-	checkSum << tankPits << foxHoles << common << planeManuvers << warFog << commonScriptFileRefs << reinforcementTypes << reinfExpediency << unitTypesPriorities << nRemoveParachuteTime << reinforcementRecycleTime << pAviationGroundCrashExplosion << pFlamethrowerDeathExplotion << nGroundCrashPlaneSize << typedTemplates << bInfantryFormationModifiersApplyInTrenches << pAIPropertyConsts << bDisableEntrenchmentReloadSlowdown << fFOWSoundDistance << fFOWSoundMinBasePercentage << eAreaDamageSystem << areaDamageFalloff << bAutoEnableExactShot;
+	checkSum << tankPits << foxHoles << common << planeManuvers << warFog << commonScriptFileRefs << reinforcementTypes << reinfExpediency << unitTypesPriorities << nRemoveParachuteTime << reinforcementRecycleTime << pAviationGroundCrashExplosion << pFlamethrowerDeathExplotion << nGroundCrashPlaneSize << typedTemplates << bInfantryFormationModifiersApplyInTrenches << pAIPropertyConsts << bDisableEntrenchmentReloadSlowdown << fFOWSoundDistance << fFOWSoundMinBasePercentage << eAreaDamageSystem << areaDamageFalloff << bAutoEnableExactShot << nRotateTurretHoldTime;
 	__dwCheckSum = checkSum.GetCheckSum();
 	if ( __dwCheckSum == 0 )
 		__dwCheckSum = 1;

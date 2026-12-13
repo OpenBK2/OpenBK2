@@ -9,8 +9,22 @@ Select one or more mechanical units, click **Rotate Turret** in slot 7 or press
 **D**, then click a point as you would for **Rotate**. Shift queues the order.
 The hull keeps its facing. Each movable turret turns from its own pivot at its
 normal speed and stops at the closest direction it can reach. Deployed artillery
-stays deployed. Once the turn finishes, the usual idle return rules apply.
-Units without a movable turret keep their previous orders.
+stays deployed. Units without a movable turret keep their previous orders.
+
+Once the last turret arrives, the unit holds that facing for 800 ms before
+normal idle return or the next queued order. A new direct order can interrupt
+the hold immediately.
+
+## Adjusting the hold
+
+Set `RotateTurretHoldTime` in the existing `AIGameConsts` record referenced by
+`GameConsts.AI` (by default, `Data/Consts/All/AIConstsTest_AIGameConsts.xdb`).
+The value is in milliseconds of simulation time. Omit it for the default or
+set it to `0` to skip the hold. Use the same value on all multiplayer clients.
+
+```xml
+<RotateTurretHoldTime>800</RotateTurretHoldTime>
+```
 
 ## Choosing which units show the button
 

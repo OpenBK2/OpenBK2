@@ -74,6 +74,8 @@ int CMechRotateTurretState::operator&( IBinSaver &saver )
 	saver.Add( 2, &pUnit );
 	saver.Add( 3, &vPoint );
 	saver.Add( 4, &angles );
+	saver.Add( 5, &holdStart );
+	saver.Add( 6, &holdDuration );
 	return 0;
 }
 
@@ -113,17 +115,26 @@ void CMechRotateTurretState::Segment()
 			}
 		}
 		// Record each bearing once. Platform zero is the hull and each turret has its own pivot.
+		bool bHasTarget = false;
 		angles.reserve( pUnit->GetNTurrets() );
 		for ( int i = 0; i < pUnit->GetNTurrets(); ++i )
 		{
 			CTurret *pTurret = pUnit->GetTurret( i );
 			const CVec2 vOffset = vPoint - pUnit->GetGunCenter( 0, i + 1 );
+			const bool bHasBearing = fabs2( vOffset ) > 0.0f;
 			if ( pTurret->CanTurnHorizontally() )
 			{
 				pTurret->StopTracing();
+				bHasTarget = bHasTarget || bHasBearing;
 			}
-			angles.push_back( fabs2( vOffset ) > 0.0f ? pTurret->GetRelativeBearing( GetDirectionByVector( vOffset ) )
-			                                          : pTurret->GetHorCurAngle() );
+			angles.push_back( bHasBearing ? pTurret->GetRelativeBearing( GetDirectionByVector( vOffset ) )
+			                              : pTurret->GetHorCurAngle() );
+		}
+		// A click on the only pivot gives no direction to hold.
+		if ( !bHasTarget )
+		{
+			TryInterruptState( nullptr );
+			return;
 		}
 	}
 
@@ -136,7 +147,21 @@ void CMechRotateTurretState::Segment()
 			bFinished = false;
 		}
 	}
-	if ( bFinished )
+	if ( !bFinished )
+	{
+		holdDuration = 0;
+		return;
+	}
+
+	// Keep idle return pending until the slowest turret has held its reachable angle for the full interval.
+	if ( holdDuration == 0 )
+	{
+		const IAILogic *pAI = Singleton<IAILogic>();
+		const NDb::SAIGameConsts *pConsts = pAI ? pAI->GetAIConsts() : nullptr;
+		holdStart = curTime;
+		holdDuration = pConsts && pConsts->nRotateTurretHoldTime > 0 ? pConsts->nRotateTurretHoldTime : 0;
+	}
+	if ( curTime - holdStart >= holdDuration )
 	{
 		pUnit->SetCommandFinished();
 	}

@@ -147,6 +147,23 @@ TEST_F( AIPropertyConsts, SchemaDefaultsMatchAllRuntimeInitialValues )
 	EXPECT_FALSE( SConsts::UsesPropertyConsts() );
 }
 
+TEST_F( AIPropertyConsts, RotateTurretHoldDefaultsInOldRecordsAndAffectsChecksum )
+{
+	const auto *legacy = NDb::Get<NDb::SAIGameConsts>( CDBID( "legacy.xdb" ) );
+	ASSERT_NE( legacy, nullptr );
+	EXPECT_EQ( legacy->nRotateTurretHoldTime, 800 );
+	auto *constants = Record<NDb::SAIGameConsts>( "AIGameConsts" );
+	ASSERT_NE( constants, nullptr );
+	// Older packed records omit the timer. A stored zero explicitly disables the hold.
+	LoadFields( constants, []( IBinSaver & ) {} );
+	EXPECT_EQ( constants->nRotateTurretHoldTime, 800 );
+	const uint32_t defaultChecksum = constants->CalcCheckSum();
+	int disabled = 0;
+	LoadFields( constants, [&]( IBinSaver &saver ) { saver.Add( 26, &disabled ); } );
+	EXPECT_EQ( constants->nRotateTurretHoldTime, 0 );
+	EXPECT_NE( constants->CalcCheckSum(), defaultChecksum );
+}
+
 TEST_F( AIPropertyConsts, ExactShotAutocastDefaultsOffInOldXmlAndBinaryRecords )
 {
 	const auto *legacy = NDb::Get<NDb::SAIGameConsts>( CDBID( "legacy.xdb" ) );

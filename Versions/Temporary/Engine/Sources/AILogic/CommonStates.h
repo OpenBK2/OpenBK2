@@ -23,6 +23,8 @@ class CMechRotateTurretState : public IUnitState, public CStatusUpdatesHelper
 	CPtr<CAIUnit> pUnit;
 	CVec2 vPoint = VNULL2;
 	std::vector<uint16_t> angles;
+	NTimer::STime holdStart = 0;
+	NTimer::STime holdDuration = 0;
 
 public:
 	CMechRotateTurretState() {}
