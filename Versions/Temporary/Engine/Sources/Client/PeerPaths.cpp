@@ -3,6 +3,7 @@
 #include "Connection.h"
 #include "ConnectionEffortInternal.h"
 #include "ConnectionInternal.h"
+#include "DirectUDPLog.h"
 #include "PeerPathProbePacket.h"
 #include "PlayGameProcessor.h"
 #include "port/time.h"
@@ -169,6 +170,11 @@ bool CPlayGameProcessor::SwitchSessionRoute( int nClientID, EPeerConnectionRoute
 	session.bBetter = false;
 	// Both transports are still drained. Session ACKs/deduplication protect the overlap.
 	FlushSessionPackets( nClientID );
+	TRACE_UDP_PEER( nClientID,
+	                session.nSetupID,
+	                session.nAttempt,
+	                "switched established route to {}",
+	                NDirectUDP::RouteName( route ) );
 	GetNetLogger()->Log( "client",
 	                     fmt::format( "peer {} route changed to {} after path validation",
 	                                  nClientID,
@@ -243,6 +249,9 @@ void CPlayGameProcessor::ProcessRouteSwitch( int nClientID, const CPeerSetupPack
 			// The other end committed, but our standby closed before confirmation.
 			// Keep sending on relay and coordinate a fresh direct handshake.
 			session.pendingRoute = EPeerConnectionRoute::Unknown;
+#if BK2_DIRECT_UDP_TRACE
+			LogPeerRecovery( nClientID, "direct standby closed before lobby confirmation" );
+#endif
 			BeginPeerRecovery( nClientID );
 		}
 	}
@@ -288,6 +297,11 @@ void CPlayGameProcessor::ProcessPeerPaths( int nClientID, uint32_t now )
 	if ( directActive && ( failedDirectPeers.count( nClientID ) || noDirectTraffic ) )
 	{
 		// One retry only for actual silence/transport closure, not a blocked ordered queue.
+#if BK2_DIRECT_UDP_TRACE
+		LogPeerRecovery( nClientID,
+		                 failedDirectPeers.count( nClientID ) ? "direct transport closed"
+		                                                      : "game traffic and direct probes silent" );
+#endif
 		BeginPeerRecovery( nClientID );
 		return;
 	}
@@ -347,11 +361,23 @@ void CPlayGameProcessor::ProcessPeerPaths( int nClientID, uint32_t now )
 	if ( session.pStandby && session.bStandbyReady && session.pStandby->GetRoute() == target &&
 	     session.pStandby->IsAlive() )
 	{
+		TRACE_UDP_PEER( nClientID,
+		                session.nSetupID,
+		                session.nAttempt,
+		                "proposing {}: direct_score={} relay_score={} command_ack_stalled={} held_ms={}",
+		                NDirectUDP::RouteName( target ),
+		                directScore,
+		                relayScore,
+		                stalledCommands,
+		                now - session.betterSince );
 		RequestRouteSwitch( nClientID, target );
 	}
 	else if ( !directActive )
 	{
 		// Keep relay carrying commands throughout a background direct handshake.
+#if BK2_DIRECT_UDP_TRACE
+		LogPeerRecovery( nClientID, "direct probes healthy while on relay" );
+#endif
 		BeginPeerRecovery( nClientID );
 	}
 }

@@ -12,6 +12,7 @@ add_unit_test(ClientConnectionRemoval MemoryLib Misc Net Server_Client_Common Sy
     ../PeerSessions.cpp
     ../PeerPaths.cpp)
 target_compile_definitions(ClientConnectionRemoval_test PRIVATE CLIENT_STATIC_DEFINE)
+bk2_configure_udp_trace(ClientConnectionRemoval_test)
 if(WIN32)
     target_link_libraries(ClientConnectionRemoval_test PRIVATE winapi)
 endif()

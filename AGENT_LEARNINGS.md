@@ -5,6 +5,13 @@
   href relative to the reinforcement or party XDB first. Write the game-root
   path with its original xpointer so moving the reference preserves its target.
 
+- Testing the peer trace with a pre-created log missed what players saw on a
+  fresh install. Run the diagnostic DLL in separate host and join processes
+  with no trace file beside either executable. TestClient's `enter_lobby custom`,
+  `create_game` and `connect_game` commands exercise the server lobby path.
+  Repeat with the normal build and a pre-existing log as well. A previous
+  playtest must never turn address logging back on.
+
 - Exercise departure with the final sequenced frame still in the shared accepting
   driver. A fixture that starts at the individual connection queue skips the
   ordering race with the lobby. During a route change, test each direction of

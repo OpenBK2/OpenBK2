@@ -1,6 +1,7 @@
 #include "stdafx.h"
 
 #include "ConnectServerProcessor.h"
+#include "DirectUDPLog.h"
 #include "PlayGameProcessor.h"
 #include "Server_Client_Common/CommonPackets.h"
 #include "Server_Client_Common/Net.h"
@@ -60,6 +61,8 @@ CServerClient::CServerClient( const char *pServerIPAddress,
 	: bDebugPaused( false )
 	, nTimeOut( _nTimeOut )
 {
+	TRACE_UDP_LOG(
+			"opening online lobby connection to {}:{} net_version={}", pServerIPAddress, nServerPort, nNetGameVersion );
 	pNet = new CNet( nNetGameVersion, nServerPort, nTimeOut );
 	pNet->InitAsClient();
 

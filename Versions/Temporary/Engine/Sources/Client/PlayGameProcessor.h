@@ -49,6 +49,10 @@ class CPlayGameProcessor : public CPacketProcessor
 		CPtr<class CSimpleClientEffort> pClientEffort;
 		CPtr<IConnection> pConnection;
 		std::list<CPtr<CNetPacket>> packets;
+
+#if BK2_DIRECT_UDP_TRACE
+		void LogAttemptEnd( int peer ) const;
+#endif
 	};
 
 	// Tentative connections cannot carry room/game traffic until route agreement.
@@ -98,6 +102,9 @@ class CPlayGameProcessor : public CPacketProcessor
 	std::map<int, SPeerSession> peerSessions;
 	std::set<int> failedDirectPeers;
 	void ProcessPeerSessions();
+#if BK2_DIRECT_UDP_TRACE
+	void LogPeerRecovery( int nClientID, const char *reason ) const;
+#endif
 	void BeginPeerRecovery( int nClientID );
 	void PreparePeerRecovery( int nClientID );
 	void SendSessionPacket( int nClientID, uint64_t nSequence, const std::vector<char> &data, bool bRequestAck = false );

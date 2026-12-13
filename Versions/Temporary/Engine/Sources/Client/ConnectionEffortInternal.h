@@ -55,6 +55,10 @@ class CSimpleClientEffort : public CConnectionEffort
 	int nAttempt = 0;
 	int nAttemptLimit = 2;
 	bool bRecovery = false;
+#if BK2_DIRECT_UDP_TRACE
+	// Last outstanding handshake step, retained after a driver failure for the fallback report.
+	const char *pszWaitingFor = "registration UDP login";
+#endif
 
 	void StartPeerConnections();
 
@@ -84,6 +88,13 @@ public:
 	void RetryEstablishedConnection();
 	void AcceptAttempt( const CPeerSetupPacket &packet );
 	bool IsAttemptExpired() const;
+
+#if BK2_DIRECT_UDP_TRACE
+	const char *GetPendingStep() const
+	{
+		return pszWaitingFor;
+	}
+#endif
 
 	int GetAttempt() const
 	{

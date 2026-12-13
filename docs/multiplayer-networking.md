@@ -132,8 +132,32 @@ Internet NAT traversal and live tooltip appearance require live game checks.
 Direct UDP removes the server detour but does not select an optimized Internet
 route. The existing 50 ms per-peer send spacing remains, and the unfocused game
 adds a 40 ms sleep per main loop in [Game/main.cpp](../Versions/Temporary/Engine/Sources/Game/main.cpp).
-These can contribute to same-PC RTT; the original 200-300 ms measurement alone
+These can contribute to same-PC RTT. The original 200-300 ms measurement alone
 cannot establish which component caused the delay.
+
+### Collecting a Direct UDP trace
+
+Normal builds exclude the trace. An existing `direct-udp.log` cannot enable it.
+For a private playtest, configure CMake with `-DBK2_DIRECT_UDP_TRACE=ON` and
+rebuild the `Client` target. CMake remembers the setting in that build directory.
+Before sharing a normal build, set `-DBK2_DIRECT_UDP_TRACE=OFF` and rebuild
+`Client`. Replacing the diagnostic client stops logging and leaves past logs intact.
+
+On the diagnostic build, connecting to the online lobby creates `direct-udp.log`
+beside each player's game executable. Hosting or joining a Custom Missions room
+adds a line before the first peer handshake. If the executable directory is
+read-only, look beside the `Profiles` directory in the game's user data folder.
+On Windows this is under `%LOCALAPPDATA%\OpenBK2` by default.
+
+Collect both files after a join that shows Server relay and, if possible, a
+Direct UDP join with the same opponent. The log appends across joins and restarts.
+The files contain public and local IP addresses and ports. Share them privately.
+
+Match the `setup=` and `attempt=` values across the two logs. On the joining
+client, `attempt ended` identifies the outstanding handshake step. For a UDP
+login timeout, compare its `TX LOGIN` endpoint with the other player's
+`RX LOGIN`, then follow `TX ACCEPTED` and `RX ACCEPTED` in the reverse
+direction. The times are UTC.
 
 ## Packet-loss mitigation (2026-11-24)
 

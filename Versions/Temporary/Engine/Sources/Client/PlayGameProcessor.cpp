@@ -5,6 +5,7 @@
 #include "ConnectionEffortInternal.h"
 #include "ConnectionInternal.h"
 #include "ConnectServerProcessor.h"
+#include "DirectUDPLog.h"
 #include "Net/NetLowest.h"
 #include "PeerPathProbePacket.h"
 #include "PlayGameProcessor.h"
@@ -58,6 +59,11 @@ void CPlayGameProcessor::StartServerConnect()
 	CNet::SetTimeOut( CONNECTION_TIMEOUT );
 	pLinksManager = new NNet::CGameLinksManager();
 	pLinksManager->Init( 0 );
+	TRACE_UDP_LOG( "accepting socket={} registering with {}:{} net_version={}",
+	               pLinksManager->GetTracePort(),
+	               szServerIP,
+	               nServerPort,
+	               nNetGameVersion );
 	pAcceptGamersNet->InitAsClient( pLinksManager );
 	pConnectServerProcessor = new CConnectServerProcessor( pAcceptGamersNet, false );
 	if ( serverAddress.SetInetName( szServerIP.c_str(), nServerPort ) )
@@ -65,10 +71,15 @@ void CPlayGameProcessor::StartServerConnect()
 		CMemoryStream pwd;
 		pAcceptGamersNet->ConnectGame( serverAddress, pwd );
 	}
+	else
+	{
+		TRACE_UDP_LOG( "could not resolve accepting socket registration server {}:{}", szServerIP, nServerPort );
+	}
 }
 
 bool CPlayGameProcessor::ProcessCreateGame( CCreateGamePacket *pPacket )
 {
+	TRACE_UDP_LOG( "host requested room creation" );
 	Clear();
 	pConnectGamePacket = pPacket;
 	StartServerConnect();
@@ -78,6 +89,7 @@ bool CPlayGameProcessor::ProcessCreateGame( CCreateGamePacket *pPacket )
 
 bool CPlayGameProcessor::ProcessConnectGame( CConnectGamePacket *pPacket )
 {
+	TRACE_UDP_LOG( "player requested to join room={}", pPacket->nGameID );
 	Clear();
 	pConnectGamePacket = pPacket;
 	nOurGameID = pPacket->nGameID;
@@ -138,6 +150,13 @@ bool CPlayGameProcessor::ProcessClientWantToConnect( CClientWantToConnect *pPack
 	setup.szIP = pPacket->szIP;
 	setup.nPort = pPacket->nPort;
 	setup.dwStartTime = GetCurrentTimeMilliseconds();
+	TRACE_UDP_LOG( "room={} acceptor self={} introduced to peer={} at {}:{} on socket={}",
+	               nOurGameID,
+	               nMyServerID,
+	               nClientID,
+	               setup.szIP,
+	               setup.nPort,
+	               pLinksManager ? pLinksManager->GetTracePort() : 0 );
 
 	// Use the existing server-forwarded packet format for setup only. The peer
 	// needs the bound local endpoint before login, not after the UDP handshake.
@@ -306,6 +325,11 @@ void CPlayGameProcessor::DrainConnectionPackets( IConnection *pConnection, bool 
 			// A standby can finish its relay test while the next direct candidate still has no connection.
 			if ( setup != peerSetups.end() && setup->second.pConnection.GetPtr() == pConnection )
 			{
+				TRACE_UDP_PEER( pPacket->nClientID,
+				                setup->second.nSetupID,
+				                setup->second.nAttempt,
+				                "{} connection test received",
+				                NDirectUDP::RouteName( pConnection->GetRoute() ) );
 				setup->second.bTested = true;
 				continue;
 			}
@@ -425,6 +449,10 @@ bool CPlayGameProcessor::Segment()
 	ProcessPeerSessions();
 	if ( !joiningPeers.empty() && GetCurrentTimeMilliseconds() - dwJoinStartTime > JOIN_TIMEOUT )
 	{
+		TRACE_UDP_LOG( "room={} overall join timed out after {} ms with {} peer(s) pending",
+		               nOurGameID,
+		               JOIN_TIMEOUT,
+		               joiningPeers.size() );
 		// Also bound the final connection-test exchange, after identity succeeds.
 		pNet->SendPacket( new CLeaveGamePacket( 0, nOurGameID ) );
 		Clear();
@@ -475,6 +503,11 @@ void CPlayGameProcessor::SendPeerSetup( int nClientID, CPeerSetupPacket::EAction
 void CPlayGameProcessor::SelectRelay( int nClientID )
 {
 	SPeerSetup &setup = peerSetups.at( nClientID );
+	TRACE_UDP_PEER( nClientID,
+	                setup.nSetupID,
+	                setup.nAttempt,
+	                "selecting server relay: {}",
+	                setup.bInitiator ? "direct attempts exhausted" : "initiator requested relay" );
 	setup.route = EPeerConnectionRoute::Relay;
 	setup.bTested = false;
 	setup.bConfirmed = false;
@@ -536,6 +569,9 @@ void CPlayGameProcessor::ProcessPeerSetup( int nClientID, const CPeerSetupPacket
 	{
 		if ( packet.bRecovery && session->second.bInitiator && packet.nAttempt == session->second.nAttempt )
 		{
+#if BK2_DIRECT_UDP_TRACE
+			LogPeerRecovery( nClientID, "peer requested recovery" );
+#endif
 			BeginPeerRecovery( nClientID );
 		}
 		return;
@@ -608,6 +644,11 @@ void CPlayGameProcessor::ProcessPeerSetup( int nClientID, const CPeerSetupPacket
 		          ( packet.eAction == CPeerSetupPacket::ConfirmRelay && setup.route == EPeerConnectionRoute::Relay ) )
 		{
 			setup.bConfirmed = true;
+			TRACE_UDP_PEER( nClientID,
+			                setup.nSetupID,
+			                setup.nAttempt,
+			                "peer confirmed {} via lobby",
+			                NDirectUDP::RouteName( setup.route ) );
 		}
 	}
 	else if ( setup.route != EPeerConnectionRoute::Relay )
@@ -620,6 +661,7 @@ void CPlayGameProcessor::ProcessPeerSetup( int nClientID, const CPeerSetupPacket
 		else if ( packet.eAction == CPeerSetupPacket::SelectDirect )
 		{
 			setup.route = EPeerConnectionRoute::Direct;
+			TRACE_UDP_PEER( nClientID, setup.nSetupID, setup.nAttempt, "initiator selected direct UDP via lobby" );
 			setup.dwStartTime = GetCurrentTimeMilliseconds();
 		}
 	}
@@ -628,6 +670,12 @@ void CPlayGameProcessor::ProcessPeerSetup( int nClientID, const CPeerSetupPacket
 void CPlayGameProcessor::FinishPeerSetup( int nClientID )
 {
 	SPeerSetup &setup = peerSetups.at( nClientID );
+	TRACE_UDP_PEER( nClientID,
+	                setup.nSetupID,
+	                setup.nAttempt,
+	                "connected via {} ({})",
+	                NDirectUDP::RouteName( setup.route ),
+	                setup.bInitiator ? "initiator" : "acceptor" );
 	GetNetLogger()->Log( "client",
 	                     fmt::format( "peer {} connected via {}",
 	                                  nClientID,
@@ -672,6 +720,31 @@ void CPlayGameProcessor::FinishPeerSetup( int nClientID )
 	FlushSessionPackets( nClientID );
 }
 
+#if BK2_DIRECT_UDP_TRACE
+void CPlayGameProcessor::SPeerSetup::LogAttemptEnd( int peer ) const
+{
+	if ( !NDirectUDP::Enabled() )
+	{
+		return;
+	}
+	const char *step = pClientEffort->GetPendingStep();
+	if ( pConnection && !pConnection->IsAlive() )
+	{
+		step = "connection closed during setup";
+	}
+	else if ( pConnection )
+	{
+		step = bTested ? "peer route confirmation via lobby" : "peer connection test";
+	}
+	NDirectUDP::Peer( peer,
+	                  nSetupID,
+	                  nAttempt,
+	                  "attempt ended: {} during {}",
+	                  pClientEffort->IsAttemptExpired() ? "deadline expired" : "setup failed",
+	                  step );
+}
+#endif
+
 void CPlayGameProcessor::ProcessPeerSetups()
 {
 	std::vector<int> ready, failed;
@@ -691,6 +764,8 @@ void CPlayGameProcessor::ProcessPeerSetups()
 				setup.route = EPeerConnectionRoute::Direct;
 				setup.dwStartTime = GetCurrentTimeMilliseconds();
 				SendPeerSetup( nClientID, CPeerSetupPacket::SelectDirect );
+				TRACE_UDP_PEER(
+						nClientID, setup.nSetupID, setup.nAttempt, "selected direct UDP, awaiting peer confirmation via lobby" );
 			}
 		}
 		if ( bTested && setup.pConnection->GetRoute() == setup.route && setup.route != EPeerConnectionRoute::Unknown )
@@ -712,6 +787,9 @@ void CPlayGameProcessor::ProcessPeerSetups()
 		// advance to the next endpoint or the relay when its original deadline expires.
 		if ( effort && ( effort->GetState() == CConnectionEffort::ES_FAILED || effort->IsAttemptExpired() ) )
 		{
+#if BK2_DIRECT_UDP_TRACE
+			setup.LogAttemptEnd( nClientID );
+#endif
 			if ( setup.nAttempt == 0 )
 			{
 				// Registration/introduction failed, so no peer handshake is possible.
@@ -739,6 +817,14 @@ void CPlayGameProcessor::ProcessPeerSetups()
 		const uint32_t timeout = setup.route == EPeerConnectionRoute::Relay ? ROUTE_CONFIRM_TIMEOUT : JOIN_TIMEOUT;
 		if ( !peerSessions.count( nClientID ) && GetCurrentTimeMilliseconds() - setup.dwStartTime >= timeout )
 		{
+			TRACE_UDP_PEER( nClientID,
+			                setup.nSetupID,
+			                setup.nAttempt,
+			                "setup timed out: route={} local_test={} peer_confirmed={} timeout_ms={}",
+			                NDirectUDP::RouteName( setup.route ),
+			                bTested,
+			                setup.bConfirmed,
+			                timeout );
 			failed.push_back( nClientID );
 		}
 	}
@@ -823,6 +909,8 @@ void CPlayGameProcessor::ProcessConnectServerPacket( CConnectServerPacket *pPack
 	}
 	else
 	{
+		TRACE_UDP_LOG( "accepting socket registration login failed, reason={}",
+		               static_cast<int>( pPacket->eRejectReason ) );
 		PushPacket( new CConnectGameFailed() );
 		pConnectServerProcessor = 0;
 	}

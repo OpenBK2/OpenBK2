@@ -3,6 +3,7 @@
 #include "ConnectionEffortInternal.h"
 #include "ConnectionInternal.h"
 #include "ConnectServerProcessor.h"
+#include "DirectUDPLog.h"
 #include "LinksManager.h"
 #include "Net/NetLowest.h"
 #include "port/time.h"
@@ -20,6 +21,36 @@
 BASIC_REGISTER_CLASS( CLIENT, CSimpleClientEffort );
 BASIC_REGISTER_CLASS( CLIENT, CSimpleServerEffort );
 REGISTER_SAVELOAD_CLASS( CLIENT, 93, CPeerSetupPacket );
+
+#if BK2_DIRECT_UDP_TRACE
+namespace
+{
+const char *RejectName( int reason )
+{
+	switch ( reason )
+	{
+		case NNet::IDriver::NONE:
+			return "no driver rejection";
+		case NNet::IDriver::TIMEOUT:
+			return "login timeout";
+		case NNet::IDriver::BANNED:
+			return "banned";
+		case NNet::IDriver::WRONG_VERSION:
+			return "wrong network version";
+		case NNet::IDriver::MAXPLAYERS_REACHED:
+			return "maximum players reached";
+		case NNet::IDriver::PASSWORD_FAILED:
+			return "password rejected";
+		case NNet::IDriver::ALREADY_CONNECTED:
+			return "already connected";
+		case NNet::IDriver::FORBIDDEN:
+			return "forbidden";
+		default:
+			return "unknown driver rejection";
+	}
+}
+} // namespace
+#endif
 
 //*******************************************************************
 //*                     CSimpleClientEffort                         *
@@ -51,9 +82,23 @@ CSimpleClientEffort::CSimpleClientEffort( const int _nMyServerID,
 	pConnet2PlayersNet = new CNet( nGameNetVersion, nServerPort, nTimeOut );
 	pLinksManager = new NNet::CGameLinksManager();
 	pLinksManager->Init( 0 );
+	TRACE_UDP_PEER( nClientServerID,
+	                nSetupID,
+	                0,
+	                "initiator self={} room={} socket={} registering with {}:{} net_version={}",
+	                nMyServerID,
+	                nOurGameID,
+	                pLinksManager->GetTracePort(),
+	                szServerIP,
+	                nServerPort,
+	                nGameNetVersion );
 	pConnet2PlayersNet->InitAsClient( pLinksManager );
 
-	serverAddress.SetInetName( szServerIP.c_str(), nServerPort );
+	if ( !serverAddress.SetInetName( szServerIP.c_str(), nServerPort ) )
+	{
+		TRACE_UDP_PEER(
+				nClientServerID, nSetupID, 0, "could not resolve registration server {}:{}", szServerIP, nServerPort );
+	}
 
 	CMemoryStream pwd;
 	pConnet2PlayersNet->ConnectGame( serverAddress, pwd );
@@ -111,6 +156,12 @@ bool CSimpleClientEffort::Segment()
 		const uint32_t dwCurTime = GetCurrentTimeMilliseconds();
 		if ( nAttempt == 0 && dwCurTime - dwStartConnectClientTime > 1000 * CNet::GetTimeOut() )
 		{
+			TRACE_UDP_PEER( nClientServerID,
+			                nSetupID,
+			                nAttempt,
+			                "registration timed out after {} ms waiting for {}",
+			                dwCurTime - dwStartConnectClientTime,
+			                pszWaitingFor );
 			eState = ES_FAILED;
 		}
 		else if ( IsAttemptExpired() )
@@ -131,6 +182,10 @@ bool CSimpleClientEffort::ProcessClientAccepted( CGameConnectingClientAccepted *
 {
 	if ( pPacket->nConnection == nClientServerID )
 	{
+#if BK2_DIRECT_UDP_TRACE
+		pszWaitingFor = "lobby peer introduction";
+		NDirectUDP::Peer( nClientServerID, nSetupID, nAttempt, "registration acknowledged, requesting introduction" );
+#endif
 		CPtr<CNetPacket> pPacket = new CWant2Connect2Client( 0, nClientServerID, nClientServerID );
 		pNet->SendPacket( pPacket );
 
@@ -152,6 +207,11 @@ bool CSimpleClientEffort::ProcessClientConnectInfo( CClientGameConnectInfo *pPac
 
 		szClientIP = pPacket->szIP;
 		nClientPort = pPacket->nPort;
+#if BK2_DIRECT_UDP_TRACE
+		pszWaitingFor = "local address discovery";
+		NDirectUDP::Peer(
+				nClientServerID, nSetupID, nAttempt, "lobby advertised public peer endpoint {}:{}", szClientIP, nClientPort );
+#endif
 
 		// Public-address login can fail even on one PC when the router cannot
 		// loop traffic back inside. Local addresses are needed BEFORE login.
@@ -184,7 +244,10 @@ void CSimpleClientEffort::AddPeerLocalAddress( const std::string &szIP, int nPor
 		return;
 	}
 	NNet::CNodeAddress candidate;
-	if ( candidate.SetInetName( szIP.c_str(), nPort ) && pLinksManager->IsLocalAddr( candidate ) )
+	const bool eligible = candidate.SetInetName( szIP.c_str(), nPort ) && pLinksManager->IsLocalAddr( candidate );
+	TRACE_UDP_PEER(
+			nClientServerID, nSetupID, nAttempt, "local offer {}:{} eligible_on_local_subnet={}", szIP, nPort, eligible );
+	if ( eligible )
 	{
 		peerLocalAddresses.push_back( candidate );
 	}
@@ -195,6 +258,12 @@ void CSimpleClientEffort::StartPeerConnections()
 	NNet::CNodeAddress publicAddress;
 	if ( !publicAddress.SetInetName( szClientIP.c_str(), nClientPort ) )
 	{
+		TRACE_UDP_PEER( nClientServerID,
+		                nSetupID,
+		                nAttempt,
+		                "could not resolve advertised peer endpoint {}:{}",
+		                szClientIP,
+		                nClientPort );
 		eState = ES_FAILED;
 		return;
 	}
@@ -247,12 +316,23 @@ void CSimpleClientEffort::StartNextPeerConnection()
 	eState = ES_CONNECTING;
 	eSubState = EWAIT_ATTEMPT;
 	dwPeerAttemptStart = dwPredBreakThroughSend = GetCurrentTimeMilliseconds();
-	GetNetLogger()->Log( "client",
-	                     fmt::format( "direct peer {} attempt {}/{} trying {} (15000 ms)",
-	                                  nClientServerID,
-	                                  nAttempt,
-	                                  nAttemptLimit,
-	                                  address.GetFastName() ) );
+#if BK2_DIRECT_UDP_TRACE
+	pszWaitingFor = "lobby attempt acknowledgement";
+	NDirectUDP::Peer( nClientServerID,
+	                  nSetupID,
+	                  nAttempt,
+	                  "begin attempt to {}:{} via socket={} budget_ms={} recovery={}",
+	                  szClientIP,
+	                  nClientPort,
+	                  pLinksManager->GetTracePort(),
+	                  DIRECT_ATTEMPT_TIMEOUT,
+	                  bRecovery );
+#endif
+	// Keep the peer's endpoint out of the general client log.
+	GetNetLogger()->Log(
+			"client",
+			fmt::format(
+					"direct peer {} attempt {}/{} ({} ms)", nClientServerID, nAttempt, nAttemptLimit, DIRECT_ATTEMPT_TIMEOUT ) );
 	// Wait for the other end to retire its previous tentative connection before
 	// sending a new UDP identity. Lobby delivery shares the 15-second budget.
 	CPtr<CPeerSetupPacket> begin = new CPeerSetupPacket( nOurGameID, nSetupID, nAttempt, CPeerSetupPacket::BeginAttempt );
@@ -301,6 +381,14 @@ void CSimpleClientEffort::AcceptAttempt( const CPeerSetupPacket &packet )
 		return;
 	}
 	eSubState = ECONNECT_CLIENT;
+#if BK2_DIRECT_UDP_TRACE
+	pszWaitingFor = "peer UDP login";
+	NDirectUDP::Peer( nClientServerID,
+	                  nSetupID,
+	                  nAttempt,
+	                  "lobby acknowledged attempt after {} ms, starting UDP login",
+	                  GetCurrentTimeMilliseconds() - dwPeerAttemptStart );
+#endif
 	NNet::CNodeAddress address;
 	address.SetInetName( szClientIP.c_str(), nClientPort );
 	SendBreakThroughPacket( pLinksManager, szClientIP, nClientPort );
@@ -315,11 +403,28 @@ void CSimpleClientEffort::ProcessConnectServerPacket( CConnectServerPacket *pPac
 {
 	if ( pPacket->eConnectionState == CConnectServerPacket::ECS_FAILED )
 	{
+#if BK2_DIRECT_UDP_TRACE
+		if ( NDirectUDP::Enabled() )
+		{
+			const int reason = pConnet2PlayersNet->GetRejectReason();
+			NDirectUDP::Peer( nClientServerID,
+			                  nSetupID,
+			                  nAttempt,
+			                  "driver stopped while waiting for {}: {} ({})",
+			                  pszWaitingFor,
+			                  RejectName( reason ),
+			                  reason );
+		}
+#endif
 		if ( eSubState == ECONNECT_CLIENT && pPacket->eRejectReason == CConnectServerPacket::ERR_LOGIN_TIMEOUT &&
 		     !IsAttemptExpired() )
 		{
 			// The legacy login backoff stops after about six seconds. Continue it
 			// on this socket/endpoint without consuming another coordinated attempt.
+#if BK2_DIRECT_UDP_TRACE
+			pszWaitingFor = "peer UDP login";
+			NDirectUDP::Peer( nClientServerID, nSetupID, nAttempt, "retrying UDP login within the same attempt" );
+#endif
 			NNet::CNodeAddress address;
 			address.SetInetName( szClientIP.c_str(), nClientPort );
 			pConnet2PlayersNet->ConnectGame( address, CMemoryStream() );
@@ -332,12 +437,20 @@ void CSimpleClientEffort::ProcessConnectServerPacket( CConnectServerPacket *pPac
 	{
 		if ( eSubState == ECONNECT_SERVER )
 		{
+#if BK2_DIRECT_UDP_TRACE
+			pszWaitingFor = "lobby registration acknowledgement";
+			NDirectUDP::Peer( nClientServerID, nSetupID, nAttempt, "registration UDP login succeeded, sending registration" );
+#endif
 			CPtr<CNetPacket> pPacket = new CNewGameConnectingClient( 0, nMyServerID, nClientServerID );
 			// The server must advertise the socket retained for the peer connection.
 			pConnet2PlayersNet->SendPacket( pPacket );
 		}
 		else
 		{
+#if BK2_DIRECT_UDP_TRACE
+			pszWaitingFor = "peer identity reply";
+			NDirectUDP::Peer( nClientServerID, nSetupID, nAttempt, "peer UDP login succeeded, sending identity" );
+#endif
 			CPtr<CPeerSetupPacket> pPacket =
 					new CPeerSetupPacket( nOurGameID, nSetupID, nAttempt, CPeerSetupPacket::Identity, nMyServerID );
 			// Enable reception before advertising support: the identity reply may
@@ -360,6 +473,10 @@ bool CSimpleClientEffort::ProcessClientIdentity( CPeerSetupPacket *pPacket )
 			pConnet2PlayersNet->SetPeerTransport( 0, true, true );
 		}
 		eState = ES_SUCCESS;
+#if BK2_DIRECT_UDP_TRACE
+		pszWaitingFor = "peer connection test";
+		NDirectUDP::Peer( nClientServerID, nSetupID, nAttempt, "identity reply received, starting connection test" );
+#endif
 		return true;
 	}
 
@@ -400,6 +517,14 @@ CSimpleServerEffort::CSimpleServerEffort( const int _nMyServerID,
 {
 	REGISTER_PACKET_PROCESSOR( &CSimpleServerEffort::ProcessClientIdentity );
 
+	TRACE_UDP_PEER( nClientServerID,
+	                nSetupID,
+	                nAttempt,
+	                "acceptor self={} room={} punching advertised peer {}:{}",
+	                nMyServerID,
+	                nOurGameID,
+	                szClientIP,
+	                nClientPort );
 	SendBreakThroughPacket( pLinksManager, szClientIP, nClientPort );
 	dwPredBreakThroughSend = dwStartConnectClientTime = GetCurrentTimeMilliseconds();
 }
@@ -411,6 +536,7 @@ bool CSimpleServerEffort::Segment()
 		const uint32_t dwCurTime = GetCurrentTimeMilliseconds();
 		if ( dwCurTime - dwStartConnectClientTime > 1000 * pAcceptGamersNet->GetTimeOut() )
 		{
+			TRACE_UDP_PEER( nClientServerID, nSetupID, nAttempt, "acceptor timed out waiting for identity" );
 			eState = ES_FAILED;
 		}
 		else if ( dwCurTime - dwPredBreakThroughSend > 3000 )
@@ -440,6 +566,7 @@ bool CSimpleServerEffort::ProcessClientIdentity( CPeerSetupPacket *pPacket )
 		reply->nTransportVersion = 1;
 		reply->nClientID = nClientLocalID;
 		pAcceptGamersNet->SendPacket( reply );
+		TRACE_UDP_PEER( nClientServerID, nSetupID, nAttempt, "identity received and answered, starting connection test" );
 
 		return true;
 	}

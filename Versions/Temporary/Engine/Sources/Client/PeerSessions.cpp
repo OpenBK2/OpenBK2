@@ -2,6 +2,7 @@
 
 #include "Connection.h"
 #include "ConnectionEffortInternal.h"
+#include "DirectUDPLog.h"
 #include "PeerGamePacket.h"
 #include "PlayGameProcessor.h"
 #include "port/time.h"
@@ -163,6 +164,26 @@ void CPlayGameProcessor::PreparePeerRecovery( int nClientID )
 	session.pendingRoute = EPeerConnectionRoute::Unknown;
 	session.bRecoveryRequested = true;
 }
+
+#if BK2_DIRECT_UDP_TRACE
+void CPlayGameProcessor::LogPeerRecovery( int nClientID, const char *reason ) const
+{
+	const SPeerSession &session = peerSessions.at( nClientID );
+	if ( NDirectUDP::Enabled() && !session.bRecoveryRequested && !peerSetups.count( nClientID ) )
+	{
+		const uint32_t now = GetCurrentTimeMilliseconds();
+		NDirectUDP::Peer( nClientID,
+		                  session.nSetupID,
+		                  session.nAttempt,
+		                  "recovery on {}: {}, last game RX {} ms ago, direct probe replies={} silence limit={} ms",
+		                  NDirectUDP::RouteName( session.route ),
+		                  reason,
+		                  now - session.dwLastReceive,
+		                  session.directQuality.replies,
+		                  session.directQuality.SilenceTimeout() );
+	}
+}
+#endif
 
 void CPlayGameProcessor::BeginPeerRecovery( int nClientID )
 {

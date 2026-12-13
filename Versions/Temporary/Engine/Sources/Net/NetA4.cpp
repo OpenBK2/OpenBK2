@@ -2,6 +2,7 @@
 
 #include "Misc/Win32Helper.h"
 #include "NetA4.h"
+#include "NetPacketType.h"
 #include "System/Time.h"
 
 #include <chrono>
@@ -28,21 +29,6 @@ const float MIN_TIME_BETWEEN_PACKETS_PER_PEER = 0.050f;
 
 // interaction with master server is accomplished with different object
 // if so then it should be possible to start
-
-enum EPacket
-{
-	NORMAL,
-	LOGIN,
-	REQUEST_SERVER_INFO,
-	SERVER_INFO,
-	ACCEPTED,
-	REJECTED,
-	LOGOUT,
-	TRY_SHORTCUT,
-	NOP,
-	KICK,
-	NORMAL_BUNDLE, // Negotiated direct-peer format: at most two stream blocks.
-};
 
 void GetNOPStream( CMemoryStream *pNOP )
 {

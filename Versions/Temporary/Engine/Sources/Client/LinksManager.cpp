@@ -5,6 +5,14 @@
 
 #include <array>
 
+#if BK2_DIRECT_UDP_TRACE
+#include "DirectUDPLog.h"
+#include "Net/NetLowest.h"
+#include "Net/NetPacketType.h"
+
+#include <cerrno>
+#endif
+
 namespace NNet
 {
 
@@ -12,6 +20,29 @@ namespace
 {
 	constexpr uint32_t PROBE_MAGIC = 0x324b42fe;
 	constexpr size_t PROBE_SIZE = 40;
+
+#if BK2_DIRECT_UDP_TRACE
+	const char *HandshakeType( const CMemoryStream &packet )
+	{
+		if ( packet.GetSize() == 0 )
+		{
+			return nullptr;
+		}
+		switch ( packet.GetBuffer()[0] )
+		{
+			case NOP:
+				return "PUNCH";
+			case LOGIN:
+				return "LOGIN";
+			case ACCEPTED:
+				return "ACCEPTED";
+			case REJECTED:
+				return "REJECTED";
+			default:
+				return nullptr;
+		}
+	}
+#endif
 
 	void WriteWord( std::array<unsigned char, PROBE_SIZE> &bytes, size_t word, uint32_t value )
 	{
@@ -31,6 +62,70 @@ namespace
 		return value;
 	}
 } // namespace
+
+#if BK2_DIRECT_UDP_TRACE
+bool CGameLinksManager::Init( int nPort )
+{
+	const bool bound = CLinksManagerCommon::Init( nPort );
+	if ( !NDirectUDP::Enabled() )
+	{
+		return bound;
+	}
+	if ( !bound )
+	{
+		NDirectUDP::Log( "peer socket init failed: {}", GetLastLinksManagerError() );
+		return false;
+	}
+	CNodeAddressSet addresses;
+	CNodeAddress address;
+	if ( GetSelfAddress( &addresses ) )
+	{
+		for ( int i = 0; addresses.GetAddress( i, &address ); ++i )
+		{
+			nTracePort = address.GetPort();
+			NDirectUDP::Log( "socket={} bound local endpoint {}", nTracePort, address.GetFastName() );
+		}
+	}
+	if ( !nTracePort )
+	{
+		NDirectUDP::Log( "bound peer socket has no local endpoint available for tracing" );
+	}
+	return true;
+}
+
+bool CGameLinksManager::Send( const CNodeAddress &address, CMemoryStream &packet ) const
+{
+	const char *type = nTracePort ? HandshakeType( packet ) : nullptr;
+	const bool sent = CLinksManagerCommon::Send( address, packet );
+	if ( type )
+	{
+		if ( !sent )
+		{
+#if BOOST_OS_WINDOWS
+			const int error = WSAGetLastError();
+#else
+			const int error = errno;
+#endif
+			NDirectUDP::Write(
+					fmt::format(
+							"socket={} TX {} to {} failed, socket error={}", nTracePort, type, address.GetFastName(), error ),
+					true );
+		}
+		else
+		{
+			// The common manager reports a filtered destination as a successful send.
+			CNodeAddress target = address;
+			NDirectUDP::Write( fmt::format( "socket={} {} {} to {}",
+			                                nTracePort,
+			                                IsGoodAddress( *target.GetSockAddr() ) ? "TX" : "filtered TX",
+			                                type,
+			                                address.GetFastName() ),
+			                   true );
+		}
+	}
+	return sent;
+}
+#endif
 
 void CGameLinksManager::ConfigureProbe(
 		int peer, int local, int room, uint32_t setup, uint64_t cookie, const std::vector<CNodeAddress> &addresses )
@@ -137,6 +232,13 @@ bool CGameLinksManager::Recv( CNodeAddress *source, CMemoryStream *packet ) cons
 		const auto *bytes = reinterpret_cast<const unsigned char *>( packet->GetBuffer() );
 		if ( packet->GetSize() != PROBE_SIZE || ReadWord( bytes, 0 ) != PROBE_MAGIC )
 		{
+#if BK2_DIRECT_UDP_TRACE
+			if ( const char *type = nTracePort ? HandshakeType( *packet ) : nullptr )
+			{
+				// Record the actual source even if the driver later ignores a reply from an unexpected NAT port.
+				NDirectUDP::Write( fmt::format( "socket={} RX {} from {}", nTracePort, type, source->GetFastName() ), true );
+			}
+#endif
 			return true;
 		}
 		std::lock_guard<std::mutex> lock( probeMutex );
