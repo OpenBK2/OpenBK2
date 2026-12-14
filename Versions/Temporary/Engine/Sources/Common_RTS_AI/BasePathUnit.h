@@ -189,6 +189,12 @@ protected:
 	virtual void NullSegmTime() = 0;
 	virtual void AdjustSpeed();
 
+	// Path users without unit stats keep the original two-second acceleration time.
+	virtual float GetAccelerationTime() const
+	{
+		return 2.0f;
+	}
+
 	// called when path finished
 	virtual void OnIdle() {}
 

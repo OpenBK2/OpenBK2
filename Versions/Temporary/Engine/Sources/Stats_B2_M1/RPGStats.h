@@ -2088,6 +2088,7 @@ namespace NDb
 		float fSight;
 		float fSightPower;
 		float fSpeed;
+		float fAccelerationTime;
 		float fReverseSpeedModifier;
 		float fRotateSpeed;
 		float fPassability;
@@ -2129,6 +2130,7 @@ namespace NDb
 			fSight( 20 ),
 			fSightPower( 1 ),
 			fSpeed( 0.0f ),
+			fAccelerationTime( 2.0000f ),
 			fReverseSpeedModifier( 1 ),
 			fRotateSpeed( 0.0f ),
 			fPassability( 0.0f ),

@@ -75,6 +75,14 @@ protected:
 	}
 
 public:
+	using CBasePathUnit::AdjustSpeed;
+	float accelerationTime = CBasePathUnit::GetAccelerationTime();
+
+	float GetAccelerationTime() const override
+	{
+		return accelerationTime;
+	}
+
 	const int GetUniqueID() const override
 	{
 		return 1;
@@ -182,6 +190,34 @@ public:
 		return false;
 	}
 };
+
+TEST( TruckMovement, AccelerationTimeOnlyAffectsSpeedIncreases )
+{
+	CObj<CAIMap> map = new CAIMap( 16, 16, 64, 2, 16 );
+	CTestTruck truck;
+	truck.Init( CVec3( 400, 400, 0 ), 0, map, nullptr, nullptr );
+	// Sample the requested speed before the path replaces it with actual displacement.
+	truck.FirstSegment( 200 );
+	truck.AdjustSpeed();
+	EXPECT_FLOAT_EQ( truck.GetSpeed(), 0.1f );
+	truck.accelerationTime = 4.0f;
+	truck.AdjustSpeed();
+	EXPECT_FLOAT_EQ( truck.GetSpeed(), 0.15f );
+
+	// Both instant acceleration and a short ramp must respect a lower group speed.
+	truck.SetDesiredSpeed( 0.4f );
+	for ( const float time : { 0.0f, -1.0f, 0.25f } )
+	{
+		SCOPED_TRACE( time );
+		truck.accelerationTime = time;
+		truck.SetSpeed( 0.0f );
+		truck.AdjustSpeed();
+		EXPECT_FLOAT_EQ( truck.GetSpeed(), 0.4f );
+		truck.SetSpeed( 0.8f );
+		truck.AdjustSpeed();
+		EXPECT_FLOAT_EQ( truck.GetSpeed(), 0.7f );
+	}
+}
 
 TEST( TowingPrecision, FinalApproachTurnsToOneStableReverseHeading )
 {

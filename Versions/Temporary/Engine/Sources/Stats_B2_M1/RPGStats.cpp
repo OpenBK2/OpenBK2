@@ -4386,6 +4386,7 @@ void SUnitBaseRPGStats::ReportMetaInfo() const
 	NMetaInfo::ReportMetaInfo( "Sight", (uint8_t*)&fSight - pThis, sizeof(fSight), NTypeDef::TYPE_TYPE_FLOAT );
 	NMetaInfo::ReportMetaInfo( "SightPower", (uint8_t*)&fSightPower - pThis, sizeof(fSightPower), NTypeDef::TYPE_TYPE_FLOAT );
 	NMetaInfo::ReportMetaInfo( "Speed", (uint8_t*)&fSpeed - pThis, sizeof(fSpeed), NTypeDef::TYPE_TYPE_FLOAT );
+	NMetaInfo::ReportMetaInfo( "AccelerationTime", (uint8_t*)&fAccelerationTime - pThis, sizeof(fAccelerationTime), NTypeDef::TYPE_TYPE_FLOAT );
 	NMetaInfo::ReportMetaInfo( "ReverseSpeedModifier", (uint8_t*)&fReverseSpeedModifier - pThis, sizeof(fReverseSpeedModifier), NTypeDef::TYPE_TYPE_FLOAT );
 	NMetaInfo::ReportMetaInfo( "RotateSpeed", (uint8_t*)&fRotateSpeed - pThis, sizeof(fRotateSpeed), NTypeDef::TYPE_TYPE_FLOAT );
 	NMetaInfo::ReportMetaInfo( "Passability", (uint8_t*)&fPassability - pThis, sizeof(fPassability), NTypeDef::TYPE_TYPE_FLOAT );
@@ -4432,6 +4433,7 @@ int SUnitBaseRPGStats::operator&( IXmlSaver &saver )
 	saver.Add( "Sight", &fSight );
 	saver.Add( "SightPower", &fSightPower );
 	saver.Add( "Speed", &fSpeed );
+	saver.Add( "AccelerationTime", &fAccelerationTime );
 	saver.Add( "ReverseSpeedModifier", &fReverseSpeedModifier );
 	saver.Add( "RotateSpeed", &fRotateSpeed );
 	saver.Add( "Passability", &fPassability );
@@ -4480,6 +4482,10 @@ int SUnitBaseRPGStats::operator&( IBinSaver &saver )
 	saver.Add( 11, &fSight );
 	saver.Add( 12, &fSightPower );
 	saver.Add( 13, &fSpeed );
+	if ( !saver.IsReading() || saver.HasChunk( 43 ) )
+	{
+		saver.Add( 43, &fAccelerationTime );
+	}
 	saver.Add( 35, &fReverseSpeedModifier );
 	saver.Add( 14, &fRotateSpeed );
 	saver.Add( 15, &fPassability );
@@ -4539,7 +4545,7 @@ uint32_t SUnitBaseRPGStats::CalcCheckSum() const
 	__dwCheckSum = 1;
 
 	CCheckSum checkSum;
-	checkSum << SHPObjectRPGStats::CalcCheckSum() << eDBtype << pM1UnitTargetType << pM1UnitSpecific << pM1UnitActions << ePoliticalSide << eEncyclopediaFilterUnitType << nAIPassabilityClass << acksNames << fSight << fSightPower << fSpeed << fReverseSpeedModifier << fRotateSpeed << fPassability << nPriority << fCamouflage << nMaxArmor << nMinArmor << nBoundTileRadius << fWeight << fPrice << vAABBCenter << vAABBHalfSize << boundCircle << aabb_as << aabb_ds << animdescs << fSmallAABBCoeff << pActions << fUninstallTransport << fUninstallRotate << fExpPrice << fAABBStrengthMin << fAABBStrengthMax << fCoverStrengthMin << fCoverStrengthMax << fSpyDiscoveryRange << fAreaDmgResistanceMin << fAreaDmgResistanceMax;
+	checkSum << SHPObjectRPGStats::CalcCheckSum() << eDBtype << pM1UnitTargetType << pM1UnitSpecific << pM1UnitActions << ePoliticalSide << eEncyclopediaFilterUnitType << nAIPassabilityClass << acksNames << fSight << fSightPower << fSpeed << fAccelerationTime << fReverseSpeedModifier << fRotateSpeed << fPassability << nPriority << fCamouflage << nMaxArmor << nMinArmor << nBoundTileRadius << fWeight << fPrice << vAABBCenter << vAABBHalfSize << boundCircle << aabb_as << aabb_ds << animdescs << fSmallAABBCoeff << pActions << fUninstallTransport << fUninstallRotate << fExpPrice << fAABBStrengthMin << fAABBStrengthMax << fCoverStrengthMin << fCoverStrengthMax << fSpyDiscoveryRange << fAreaDmgResistanceMin << fAreaDmgResistanceMax;
 	__dwCheckSum = checkSum.GetCheckSum();
 	if ( __dwCheckSum == 0 )
 		__dwCheckSum = 1;

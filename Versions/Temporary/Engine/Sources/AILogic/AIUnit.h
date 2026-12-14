@@ -9,6 +9,7 @@
 
 #include "AILogic_export.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <string>
 
@@ -295,6 +296,11 @@ public:
 
 	// CBasePathUnit
 	const float GetTurnSpeed() const override;
+
+	float GetAccelerationTime() const override
+	{
+		return (std::max)( 0.0f, GetStats()->fAccelerationTime );
+	}
 
 	const float GetMaxPossibleSpeed() const override
 	{

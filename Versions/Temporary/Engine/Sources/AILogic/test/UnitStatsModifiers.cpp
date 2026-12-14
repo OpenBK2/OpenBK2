@@ -103,6 +103,37 @@ protected:
 
 std::filesystem::path UnitStatsModifiers::directory;
 
+TEST_F( UnitStatsModifiers, MissingAccelerationTimeAndExplicitZeroLoadDifferently )
+{
+	CObj<NDb::IObjMan> record = NDb::CreateNewObject( "MechUnitRPGStats" );
+	ASSERT_NE( record, nullptr );
+	auto *stats = dynamic_cast<NDb::SMechUnitRPGStats *>( record->GetObject() );
+	ASSERT_NE( stats, nullptr );
+	const float defaultTime = stats->fAccelerationTime;
+	EXPECT_FLOAT_EQ( defaultTime, 2.0f );
+
+	// Older unit records have Speed but no AccelerationTime chunk.
+	for ( const bool legacy : { true, false } )
+	{
+		CMemoryStream stream;
+		float speed = 40.0f;
+		float acceleration = 0.0f;
+		{
+			CPtr<IBinSaver> saver = CreateBinSaver( &stream, SAVER_MODE_WRITE );
+			saver->Add( 13, &speed );
+			if ( !legacy )
+			{
+				saver->Add( 43, &acceleration );
+			}
+		}
+		stream.Seek( 0 );
+		CPtr<IBinSaver> loader = CreateBinSaver( &stream, SAVER_MODE_READ );
+		stats->NDb::SUnitBaseRPGStats::operator&( *loader );
+		EXPECT_FLOAT_EQ( stats->fSpeed, speed );
+		EXPECT_FLOAT_EQ( stats->fAccelerationTime, legacy ? defaultTime : 0.0f );
+	}
+}
+
 TEST_F( UnitStatsModifiers, CombinesAndRemovesEveryParameter )
 {
 	auto *first = Modifier();

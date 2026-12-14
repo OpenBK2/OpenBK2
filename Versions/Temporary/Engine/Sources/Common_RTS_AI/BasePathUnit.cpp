@@ -683,11 +683,18 @@ void CBasePathUnit::AdjustSpeed()
 {
 	if ( !bNotified )
 	{
-		const float fDiffSpeed = lastTimeDiff * GetMaxPossibleSpeed() / 2000.0f; // old version works with 50ms AI_SEGMENT
-		const float minSpeed = fSpeed - fDiffSpeed;                              //GetMaxPossibleSpeed() / 40.0f;
-		const float maxSpeed = fSpeed + fDiffSpeed;                              //GetMaxPossibleSpeed() / 40.0f;
-		float maxSpeedHere = GetMaxSpeedHere();
+		const float maxSpeedHere = GetMaxSpeedHere();
+		// Only acceleration is configurable. Slowing down still uses the original 2000 ms.
+		const float fChangeTimeMs = fSpeed < maxSpeedHere ? GetAccelerationTime() * 1000.0f : 2000.0f;
+		if ( fChangeTimeMs <= 0.0f )
+		{
+			fSpeed = maxSpeedHere;
+			return;
+		}
 
+		const float fDiffSpeed = lastTimeDiff * GetMaxPossibleSpeed() / fChangeTimeMs;
+		const float minSpeed = fSpeed - fDiffSpeed;
+		const float maxSpeed = fSpeed + fDiffSpeed;
 		if ( maxSpeed < maxSpeedHere )
 		{
 			fSpeed = maxSpeed;

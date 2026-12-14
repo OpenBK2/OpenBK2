@@ -833,3 +833,10 @@ context. Read `git diff` of every touched file before building.
 - I duplicated a tunable hold time in two tests. When the default changed,
   both failed. Compare legacy loads with a fresh record and check the timing
   boundary one millisecond before the configured duration and at expiry.
+
+## Unit movement
+
+- `FirstSegment` sets the timestep used by `AdjustSpeed`. Sample the speed
+  right after adjustment to test the ramp in isolation. `SecondSegment`
+  replaces it with the path's reported speed or the distance travelled per
+  millisecond, which can hide the effect of a local speed cap.

@@ -1334,6 +1334,9 @@ class SUnitBaseRPGStats : public SHPObjectRPGStats
 	float _SightPower = 1;
 	// (km/h) speed on the road
 	float _Speed;
+	// Seconds from rest to maximum speed on the standard movement path. Zero or less means instant acceleration.
+	[chunkID = 43; preserveDefault]
+	float _AccelerationTime = 2.0;
 	/* added after the fields below had their chunk ids, which they keep */
 	// Should the unit use different speed in reverse?
 	[chunkID = 35]
