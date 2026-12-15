@@ -656,6 +656,7 @@ namespace NDb
 		SAreaDamageFalloff areaDamageFalloff;
 		bool bAutoEnableExactShot;
 		int nRotateTurretHoldTime;
+		bool bCutSetupTimes;
 
 		SAIGameConsts() :
 			__dwCheckSum( 0 ),
@@ -667,7 +668,8 @@ namespace NDb
 			fFOWSoundMinBasePercentage( 0.1000f ),
 			eAreaDamageSystem( Legacy ),
 			bAutoEnableExactShot( false ),
-			nRotateTurretHoldTime( 500 )
+			nRotateTurretHoldTime( 500 ),
+			bCutSetupTimes( false )
 		{ }
 		//
 		int GetTypeID() const override { return typeID; }

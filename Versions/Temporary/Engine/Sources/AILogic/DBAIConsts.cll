@@ -502,5 +502,7 @@ class SAIGameConsts
 	// Milliseconds to hold the facing after the last turret reaches its Rotate Turret target.
 	[preserveDefault]
 	int _RotateTurretHoldTime = 500;
+	// Skip the random idle delay after artillery moves or turns. The unit's configured setup time still applies.
+	bool _CutSetupTimes = false;
 };
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

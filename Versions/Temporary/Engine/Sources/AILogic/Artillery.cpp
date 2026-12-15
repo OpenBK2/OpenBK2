@@ -4,7 +4,9 @@
 #include "ArtilleryBulletStorage.h"
 #include "ArtilleryStates.h"
 #include "ArtRocketStates.h"
+#include "B2AI.h"
 #include "Common_RTS_AI/StaticMapHeights.h"
+#include "DBAIConsts.h"
 #include "DifficultyLevel.h"
 #include "Diplomacy.h"
 #include "Formation.h"
@@ -15,6 +17,7 @@
 #include "Soldier.h"
 #include "StaticObjects.h"
 #include "Statistics.h"
+#include "Stats_B2_M1/ArtillerySetup.h"
 #include "Technics.h"
 #include "Turret.h"
 #include "UnitGuns.h"
@@ -452,51 +455,35 @@ IStatesFactory *CArtillery::GetStatesFactory() const
 	return CArtilleryStatesFactory::Instance();
 }
 
-bool CArtillery::IsInstallActionFinished()
+static bool CutSetupTimesEnabled()
 {
-	switch ( eCurInstallAction )
-	{
-		case ACTION_NOTIFY_INSTALL_TRANSPORT:
-			return curTime - installActionTime >= pStats->nUninstallTransport;
-		case ACTION_NOTIFY_INSTALL_ROTATE:
-			return curTime - installActionTime >= pStats->nUninstallRotate;
-		case ACTION_NOTIFY_INSTALL_MOVE:
-			return curTime - installActionTime >= pStats->nUninstallRotate;
-		case ACTION_NOTIFY_UNINSTALL_TRANSPORT:
-			return curTime - installActionTime >= pStats->nUninstallTransport;
-		case ACTION_NOTIFY_UNINSTALL_MOVE:
-			return curTime - installActionTime >= pStats->nUninstallRotate;
-		case ACTION_NOTIFY_UNINSTALL_ROTATE:
-			return curTime - installActionTime >= pStats->nUninstallRotate;
-
-		default:
-			NI_ASSERT( false, fmt::format( "Wrong curInstallAction ({})", int( eCurInstallAction ) ) );
-	}
-
-	return true;
+	const IAILogic *pAI = Singleton<IAILogic>();
+	const NDb::SAIGameConsts *pConsts = pAI ? pAI->GetAIConsts() : nullptr;
+	return pConsts && pConsts->bCutSetupTimes;
 }
 
-bool CArtillery::ShouldSendInstallAction( const EActionNotify &eAction ) const
+bool CArtillery::ShouldAutoInstall( bool bCutSetupTimes ) const
 {
-	switch ( eAction )
+	if ( !bCutSetupTimes )
 	{
-		case ACTION_NOTIFY_INSTALL_TRANSPORT:
-			return pStats->nUninstallTransport != 0;
-		case ACTION_NOTIFY_INSTALL_ROTATE:
-			return pStats->nUninstallRotate != 0;
-		case ACTION_NOTIFY_INSTALL_MOVE:
-			return pStats->nUninstallRotate != 0;
-		case ACTION_NOTIFY_UNINSTALL_TRANSPORT:
-			return pStats->nUninstallTransport != 0;
-		case ACTION_NOTIFY_UNINSTALL_MOVE:
-			return pStats->nUninstallRotate != 0;
-		case ACTION_NOTIFY_UNINSTALL_ROTATE:
-			return pStats->nUninstallRotate != 0;
-		default:
-			NI_ASSERT( false, fmt::format( "Wrong eAction ({})", int( eAction ) ) );
+		// Legacy timing draws once per eligible segment, even before the minimum delay.
+		return ( curTime - lastCheckToInstall >= 1500 + NRandom::Random( 0, 500 ) ) & RecordRandomCall();
 	}
 
-	return true;
+	// Give queued orders the first chance to keep moving through a waypoint.
+	if ( IsCurCmdFinished() )
+	{
+		return IsEmptyCmdQueue();
+	}
+
+	// The path is still idle between packing and the first move or turn. Other states
+	// also refresh lastCheckToInstall while they turn the hull, even without a path.
+	if ( !GetState() )
+	{
+		return false;
+	}
+	const EUnitStateNames eState = GetState()->GetName();
+	return eState != EUSN_MOVE && eState != EUSN_TURN_TO_POINT && lastCheckToInstall != curTime;
 }
 
 bool IsInstallAction( const EActionNotify &eAction )
@@ -610,22 +597,38 @@ void CArtillery::SetSelectable( bool bSelectable, bool bSendToWorld )
 	CAIUnit::SetSelectable( bSelectable, bSendToWorld );
 }
 
-void CArtillery::Segment()
+void CArtillery::SegmentInstallAction( bool bCutSetupTimes )
 {
-	CAIUnit::Segment();
-
-	if ( IsAlive() )
+	const bool bStarting = eCurInstallAction == ACTION_NOTIFY_NONE;
+	if ( bStarting )
 	{
-		for ( int i = 0; i < GetNTurrets(); ++i )
+		eCurInstallAction = eNextInstallAction;
+		eNextInstallAction = ACTION_NOTIFY_NONE;
+		lastCheckToInstall = curTime;
+		installActionTime = 0;
+
+		// Only packing requires returning the turrets to their default position.
+		if ( !IsInstallAction( eCurInstallAction ) )
 		{
-			GetTurret( i )->Segment();
+			for ( int i = 0; i < GetNTurrets(); ++i )
+			{
+				GetTurret( i )->SetDefaultHorAngle( 0 );
+				GetTurret( i )->Turn( 0, 16384 * 3 );
+			}
 		}
 	}
 
-	if ( eCurInstallAction != ACTION_NOTIFY_NONE )
+	// Start the move or turn timer on the first eligible segment. Towing and explicitly
+	// pre-completed actions keep their original sequence of updates.
+	const bool bFastAction = bCutSetupTimes && !bInstallActionInstant &&
+	                         eCurInstallAction != ACTION_NOTIFY_INSTALL_TRANSPORT &&
+	                         eCurInstallAction != ACTION_NOTIFY_UNINSTALL_TRANSPORT;
+	if ( !bStarting || bFastAction )
 	{
+		const int nActionTime =
+				GetArtillerySetupTime( eCurInstallAction, pStats->nUninstallTransport, pStats->nUninstallRotate );
 		// идёт поворот пушки в позицию для корректного выполнения installAction
-		if ( installActionTime == 0 )
+		if ( installActionTime == 0 && ( !bFastAction || nActionTime != 0 ) )
 		{
 			// все пушки повёрнуты или нужно нулевое время на инсталляцию
 			bool bCanDoInstallAction = true;
@@ -673,19 +676,16 @@ void CArtillery::Segment()
 				// three platforms, so it is the only one that behaved differently.
 			}
 
-			if ( bCanDoInstallAction || !ShouldSendInstallAction( eCurInstallAction ) )
+			if ( bCanDoInstallAction || nActionTime == 0 )
 			{
 				installActionTime = bInstallActionInstant ? 1 : curTime;
-				if ( ShouldSendInstallAction( eCurInstallAction ) )
+				if ( nActionTime != 0 && !bInstallActionInstant )
 				{
-					if ( !bInstallActionInstant )
-					{
-						updater.AddUpdate( 0, eCurInstallAction, this, bInstallActionInstant ? 0 : -1 );
-					}
+					updater.AddUpdate( 0, eCurInstallAction, this, -1 );
 				}
 			}
 		}
-		else if ( bInstallActionInstant || IsInstallActionFinished() )
+		else if ( bInstallActionInstant || curTime - installActionTime >= nActionTime )
 		{
 			bInstalled = IsInstallAction( eCurInstallAction );
 			updater.AddUpdate( 0, GetFinishInstallUpdate( eCurInstallAction ), this, 0 );
@@ -715,23 +715,30 @@ void CArtillery::Segment()
 			}
 		}
 	}
-	else if ( eNextInstallAction != ACTION_NOTIFY_NONE )
+}
+
+void CArtillery::Segment()
+{
+	CAIUnit::Segment();
+
+	if ( IsAlive() )
 	{
-		eCurInstallAction = eNextInstallAction;
-		eNextInstallAction = ACTION_NOTIFY_NONE;
-		lastCheckToInstall = curTime;
-
-		installActionTime = 0;
-
-		//		const bool bAAGun = pStats->etype == RPG_TYPE_ART_AAGUN || pStats->etype == RPG_TYPE_SPG_AAGUN;
-		// доворачивать в default позицию только при deinstallation
-		if ( !IsInstallAction( eCurInstallAction ) )
+		for ( int i = 0; i < GetNTurrets(); ++i )
 		{
-			for ( int i = 0; i < GetNTurrets(); ++i )
-			{
-				GetTurret( i )->SetDefaultHorAngle( 0 );
-				GetTurret( i )->Turn( 0, 16384 * 3 );
-			}
+			GetTurret( i )->Segment();
+		}
+	}
+
+	const bool bCutSetupTimes = CutSetupTimesEnabled();
+	if ( IsInInstallAction() )
+	{
+		SegmentInstallAction( bCutSetupTimes );
+		// SendAlongPath can receive a new order during automatic deployment. It saves the
+		// path, but cannot request packing until that deployment has finished.
+		if ( bCutSetupTimes && IsInstalled() && eCurrentStateOfInstall != ACTION_NOTIFY_INSTALL_TRANSPORT &&
+		     ( IsValid( pStaticPathToSend ) || IsValid( pIPathToSend ) ) )
+		{
+			InstallAction( ACTION_NOTIFY_UNINSTALL_MOVE );
 		}
 	}
 
@@ -798,13 +805,18 @@ void CArtillery::Segment()
 	{
 		lastCheckToInstall = curTime;
 	}
-	else if ( !IsInstalled() && !IsInInstallAction() && IsOperable() )
+	else if ( IsUninstalled() && IsOperable() )
 	{
-		if ( ( curTime - lastCheckToInstall >= 1500 + NRandom::Random( 0, 500 ) ) & RecordRandomCall() )
+		if ( ShouldAutoInstall( bCutSetupTimes ) )
 		{
 			NI_ASSERT( IsInstallAction( GetOppositeInstallState( eCurrentStateOfInstall ) ),
 			           fmt::format( "Wrong current install state ({})", int( eCurrentStateOfInstall ) ) );
 			InstallAction( GetOppositeInstallState( eCurrentStateOfInstall ) );
+			// Auto-installation is queued after the usual installation pass above.
+			if ( bCutSetupTimes && IsInInstallAction() )
+			{
+				SegmentInstallAction( bCutSetupTimes );
+			}
 		}
 	}
 	else
@@ -1049,8 +1061,9 @@ const ECollidingType CArtillery::GetCollidingType( CBasePathUnit *pUnit ) const
 
 void CArtillery::Stop()
 {
-	// если нулевое время на инсталляцию, произвести все необходимые после остановки манипуляции
-	if ( !ShouldSendInstallAction( ACTION_NOTIFY_INSTALL_TRANSPORT ) )
+	// With immediate redeployment, entering rest must preserve the move or turn timer.
+	if ( pStats->nUninstallTransport == 0 &&
+	     ( eCurrentStateOfInstall == ACTION_NOTIFY_UNINSTALL_TRANSPORT || !CutSetupTimesEnabled() ) )
 	{
 		InstallAction( ACTION_NOTIFY_INSTALL_TRANSPORT );
 	}

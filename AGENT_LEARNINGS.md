@@ -840,3 +840,8 @@ context. Read `git diff` of every touched file before building.
   right after adjustment to test the ramp in isolation. `SecondSegment`
   replaces it with the path's reported speed or the distance travelled per
   millisecond, which can hide the effect of a local speed cap.
+- Artillery can report an idle path between packing and the first move or
+  turn. Check the command state before starting automatic deployment. My
+  first headless fixture omitted the actions record and crew, which blocked
+  the test from reaching deployment. Supply both and initialize the command
+  queue and group logic to exercise the transition to rest.

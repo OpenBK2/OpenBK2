@@ -58,9 +58,8 @@ class CArtillery : public CAIUnit
 	void ShowAmmoBox();
 	void HideAmmoBox();
 
-	//
-	bool IsInstallActionFinished();
-	bool ShouldSendInstallAction( const EActionNotify &eAction ) const;
+	bool ShouldAutoInstall( bool bCutSetupTimes ) const;
+	void SegmentInstallAction( bool bCutSetupTimes );
 
 protected:
 	void InitGuns() override;

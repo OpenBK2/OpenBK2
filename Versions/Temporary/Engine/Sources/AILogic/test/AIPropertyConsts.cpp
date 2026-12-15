@@ -13,9 +13,11 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <optional>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -39,21 +41,27 @@ class AIPropertyConsts : public testing::Test
 	std::vector<CObj<NDb::IObjMan>> records;
 
 protected:
-	static CObj<NDb::SAIPropertyConsts> startupValues;
+	inline static std::optional<uint32_t> startupChecksum;
 	const NDb::SAIPropertyConsts *example = nullptr;
 	CObj<IAILogic> logic;
 
 	static void SetUpTestSuite()
 	{
 		ASSERT_EQ( CastToObjectBaseImpl<CTank>( nullptr, static_cast<void *>( nullptr ) ), nullptr );
-		startupValues = new NDb::SAIPropertyConsts;
-		SConsts::GetEffectivePropertyConsts( startupValues.GetPtr() );
+		// On repeated runs SConsts::Load has already converted the process startup values.
+		if ( !startupChecksum )
+		{
+			CObj<NDb::SAIPropertyConsts> startupValues = new NDb::SAIPropertyConsts;
+			SConsts::GetEffectivePropertyConsts( startupValues.GetPtr() );
+			startupChecksum = startupValues->CalcCheckSum();
+		}
 		const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
 		directory = std::filesystem::temp_directory_path() / ( "obk2-ai-properties-" + std::to_string( stamp ) );
 		ASSERT_TRUE( std::filesystem::create_directory( directory ) );
 		std::filesystem::copy_file( AI_PROPERTIES_TYPES_FILE, directory / "types.xml" );
 		std::filesystem::copy_file( AI_PROPERTIES_EXAMPLE_FILE, directory / "properties.xdb" );
 		std::ofstream( directory / "legacy.xdb" ) << "<AIGameConsts/>";
+		std::ofstream( directory / "fast-setup.xdb" ) << "<AIGameConsts><CutSetupTimes>true</CutSetupTimes></AIGameConsts>";
 		std::ofstream( directory / "auto-exact-shot.xdb" )
 				<< "<AIGameConsts><AutoEnableExactShot>true</AutoEnableExactShot></AIGameConsts>";
 		std::ofstream( directory / "partial.xdb" )
@@ -62,7 +70,8 @@ protected:
 		NVFS::SetMainVFS( NVFS::CreateWinVFS( root ) );
 		NVFS::SetMainFileCreator( NVFS::CreateWinFileCreator( root ) );
 		ASSERT_TRUE( NDb::OpenDatabase( NVFS::GetMainVFS(), NVFS::GetMainFileCreator(), NDb::DATABASE_MODE_EDITOR ) );
-		for ( const char *name : { "properties.xdb", "legacy.xdb", "partial.xdb", "auto-exact-shot.xdb" } )
+		for ( const char *name :
+		      { "properties.xdb", "legacy.xdb", "partial.xdb", "auto-exact-shot.xdb", "fast-setup.xdb" } )
 		{
 			ASSERT_TRUE( NDb::RegisterResourceFile( name ) );
 		}
@@ -70,7 +79,6 @@ protected:
 
 	static void TearDownTestSuite()
 	{
-		startupValues = nullptr;
 		NDb::CloseDatabase();
 		NVFS::SetMainVFS( nullptr );
 		NVFS::SetMainFileCreator( nullptr );
@@ -135,12 +143,11 @@ protected:
 };
 
 std::filesystem::path AIPropertyConsts::directory;
-CObj<NDb::SAIPropertyConsts> AIPropertyConsts::startupValues;
 
 TEST_F( AIPropertyConsts, SchemaDefaultsMatchAllRuntimeInitialValues )
 {
 	CObj<NDb::SAIPropertyConsts> defaults = new NDb::SAIPropertyConsts;
-	EXPECT_EQ( defaults->CalcCheckSum(), startupValues->CalcCheckSum() );
+	EXPECT_EQ( defaults->CalcCheckSum(), *startupChecksum );
 	const auto *legacy = NDb::Get<NDb::SAIGameConsts>( CDBID( "legacy.xdb" ) );
 	ASSERT_NE( legacy, nullptr );
 	EXPECT_EQ( legacy->pAIPropertyConsts.GetPtr(), nullptr );
@@ -164,6 +171,27 @@ TEST_F( AIPropertyConsts, RotateTurretHoldDefaultsInOldRecordsAndAffectsChecksum
 	LoadFields( constants, [&]( IBinSaver &saver ) { saver.Add( 26, &disabled ); } );
 	EXPECT_EQ( constants->nRotateTurretHoldTime, 0 );
 	EXPECT_NE( constants->CalcCheckSum(), defaultChecksum );
+}
+
+TEST_F( AIPropertyConsts, CutSetupTimesIsOptInAndAffectsChecksum )
+{
+	const auto *legacy = NDb::Get<NDb::SAIGameConsts>( CDBID( "legacy.xdb" ) );
+	const auto *enabled = NDb::Get<NDb::SAIGameConsts>( CDBID( "fast-setup.xdb" ) );
+	ASSERT_NE( legacy, nullptr );
+	ASSERT_NE( enabled, nullptr );
+	EXPECT_FALSE( legacy->bCutSetupTimes );
+	EXPECT_TRUE( enabled->bCutSetupTimes );
+	EXPECT_NE( legacy->CalcCheckSum(), enabled->CalcCheckSum() );
+
+	auto *constants = Record<NDb::SAIGameConsts>( "AIGameConsts" );
+	ASSERT_NE( constants, nullptr );
+	EXPECT_FALSE( constants->bCutSetupTimes );
+	bool cutSetupTimes = true;
+	LoadFields( constants, [&]( IBinSaver &saver ) { saver.Add( 27, &cutSetupTimes ); } );
+	EXPECT_TRUE( constants->bCutSetupTimes );
+	// Older packed records omit this chunk.
+	LoadFields( constants, []( IBinSaver & ) {} );
+	EXPECT_FALSE( constants->bCutSetupTimes );
 }
 
 TEST_F( AIPropertyConsts, ExactShotAutocastDefaultsOffInOldXmlAndBinaryRecords )

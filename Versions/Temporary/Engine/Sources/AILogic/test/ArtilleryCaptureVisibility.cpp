@@ -1,12 +1,18 @@
 #include "../stdafx.h"
 
 #include "../AIClassesID.h"
+#include "../aiconsts.h"
+#include "../AnimUnit.h"
 #include "../Artillery.h"
 #include "../B2AI.h"
+#include "../Commands.h"
+#include "../DBAIConsts.h"
 #include "../Diplomacy.h"
 #include "../Formation.h"
 #include "../GlobalWarFog.h"
+#include "../GroupLogic.h"
 #include "../NewUpdater.h"
+#include "../SegmentedObjects.h"
 #include "../Soldier.h"
 #include "../Technics.h"
 #include "../UnitGuns.h"
@@ -14,10 +20,13 @@
 #include "../UnitStates.h"
 #include "Common_RTS_AI/AIMap.h"
 #include "Common_RTS_AI/CommonPathFinder.h"
+#include "Common_RTS_AI/StaticPath.h"
 #include "libdb/Db.h"
 #include "libdb/EditorDb.h"
 #include "libdb/ObjMan.h"
+#include "Stats_B2_M1/ArtillerySetup.h"
 #include "System/BinSaver.h"
+#include "System/RandomGen.h"
 #include "System/Streams.h"
 #include "System/VFSOperations.h"
 #include "System/WinVFS.h"
@@ -50,14 +59,15 @@ class ArtilleryCaptureVisibility : public testing::TestWithParam<int>
 	std::vector<CObj<NDb::IObjMan>> records;
 	std::vector<CObj<CObjectBase>> objects;
 	std::vector<SBinSaverExternalObject> external;
-	CObj<CAIMap> map;
 	CMemoryStream updaterState;
+
+protected:
+	CObj<CAIMap> map;
 	CPtr<IAILogic> logic;
 	CPtr<CUnitGuns> guns;
 	CDBPtr<NDb::SMechUnitRPGStats> stats;
 	CPtr<NDb::SUnitStatsModifier> modifier;
 
-protected:
 	CPtr<CFormation> crew;
 	CPtr<CArtillery> artillery;
 	CPtr<CSoldier> soldier;
@@ -412,4 +422,231 @@ TEST_P( ArtilleryCaptureVisibility, LoadedStationaryCrewWithdrawsLegacySightAtIt
 }
 
 INSTANTIATE_TEST_SUITE_P( BothHumanViewpoints, ArtilleryCaptureVisibility, testing::Values( 0, 1 ) );
+
+// Use the same headless world to tick the artillery itself, including its action queue and updater.
+class ArtillerySetup : public ArtilleryCaptureVisibility
+{
+	NTimer::STime savedTime = curTime;
+
+protected:
+	NDb::SAIGameConsts *constants = nullptr;
+	NDb::SMechUnitRPGStats *timed = nullptr;
+
+	void SetUp() override
+	{
+		ArtilleryCaptureVisibility::SetUp();
+		constants = MakeRecord<NDb::SAIGameConsts>( "AIGameConsts" );
+		ASSERT_NE( constants, nullptr );
+		CDBPtr<NDb::SAIGameConsts> pointer = constants;
+		// Finishing an order consults the unit's command queue and registers its rest state.
+		CDecksSet<CObj<CAICommand>> queues( 128 );
+		SFields members{ [&]( IBinSaver &saver ) { saver.Add( 1, &queues ); } };
+		LoadFields( logic,
+		            [&]( IBinSaver &saver )
+		            {
+									saver.Add( 2, &members );
+									saver.Add( 20, &pointer );
+								} );
+		SetAIMap( map );
+		curTime = 1000;
+		theGroupLogic.Init( nullptr );
+
+		timed = MakeRecord<NDb::SMechUnitRPGStats>( "MechUnitRPGStats" );
+		ASSERT_NE( timed, nullptr );
+		timed->etype = NDb::RPG_TYPE_ART_GUN;
+		timed->pActions = stats->pActions;
+		timed->nUninstallRotate = 510;
+		timed->nUninstallTransport = 2840;
+		stats = timed;
+		CPtr<IAnimUnit> animation = MakeObject<IAnimUnit>( AI_ANIM_UNIT_MECH );
+		animation->Init( artillery );
+		CUnitStatsModifiers modifiers;
+		modifiers.Set( "test.fixture", modifier );
+		float hp = 100;
+		float operable = 1;
+		bool installed = true;
+		EActionNotify none = ACTION_NOTIFY_NONE;
+		std::vector<int> visible{ true, false, false };
+		std::vector<int> disappearing( 3, false );
+		std::vector<NTimer::STime> lastSeen( 3, curTime );
+		SFields ai{ [&]( IBinSaver &saver )
+		            {
+									saver.Add( 15, &hp );
+									saver.Add( 41, &animation );
+									saver.Add( 44, &disappearing );
+									saver.Add( 46, &lastSeen );
+									saver.Add( 51, &visible );
+									saver.Add( 58, &modifiers );
+								} };
+		LoadFields( artillery,
+		            [&]( IBinSaver &saver )
+		            {
+									saver.Add( 1, &ai );
+									saver.Add( 2, &stats );
+									saver.Add( 4, &guns );
+									saver.Add( 6, &none );
+									saver.Add( 7, &none );
+									saver.Add( 9, &installed );
+									saver.Add( 16, &crew );
+									saver.Add( 17, &operable );
+								} );
+		artillery->nUniqueID = 101;
+		artillery->CBasePathUnit::Init( CVec3( 512, 512, 0 ), 0, map, nullptr, nullptr );
+		artillery->SetCurState( MakeObject<IUnitState>( 0x1108D469 ) );
+		ASSERT_TRUE( artillery->IsIdle() );
+		ASSERT_TRUE( artillery->HasServeCrew() );
+	}
+
+	void TearDown() override
+	{
+		ArtilleryCaptureVisibility::TearDown();
+		curTime = savedTime;
+	}
+
+	void Tick( int count = 1 )
+	{
+		for ( int i = 0; i < count; ++i )
+		{
+			curTime += SAIConsts::AI_SEGMENT_DURATION;
+			artillery->Segment();
+		}
+	}
+
+	void Pack( EActionNotify action )
+	{
+		artillery->InstallAction( action );
+		// In fast mode activation and timer start share the same tick.
+		Tick( constants->bCutSetupTimes ? 1 : 2 );
+		Tick( 2 );
+		EXPECT_TRUE( artillery->IsInInstallAction() );
+		Tick(); // 510 ms completes at 600 ms.
+		EXPECT_TRUE( artillery->IsUninstalled() );
+	}
+};
+
+TEST_P( ArtillerySetup, FastSetupWaitsForMovementThenUsesTheConfiguredDuration )
+{
+	constants->bCutSetupTimes = true;
+	// Resume the move state waiting for packing to finish. Its path is still idle.
+	auto *move = MakeObject<IUnitState>( 0x1108D4A7 );
+	LoadFields( move, [&]( IBinSaver &saver ) { saver.Add( 4, &artillery ); } );
+	artillery->SetCurState( move );
+	const auto calls = NRandom::GetRandomCallsCounter();
+	Pack( ACTION_NOTIFY_UNINSTALL_MOVE );
+	Tick();
+	ASSERT_TRUE( artillery->IsUninstalled() );
+
+	// Resume the same command at the end of its path so the real state reports arrival.
+	int moving = 2; // EAMTS_MOVING
+	LoadFields( move,
+	            [&]( IBinSaver &saver )
+	            {
+								saver.Add( 2, &moving );
+								saver.Add( 4, &artillery );
+							} );
+	Tick();
+	ASSERT_TRUE( artillery->IsCurCmdFinished() );
+	ASSERT_TRUE( artillery->IsInInstallAction() );
+	EXPECT_EQ( NRandom::GetRandomCallsCounter(), calls );
+	Tick( 2 ); // 400 ms since arrival.
+	EXPECT_FALSE( artillery->IsInstalled() );
+	Tick();
+	EXPECT_TRUE( artillery->IsInstalled() );
+	EXPECT_EQ( artillery->GetCurUninstallAction(), ACTION_NOTIFY_INSTALL_MOVE );
+}
+
+TEST_P( ArtillerySetup, FastSetupWaitsForTheTurnToFinish )
+{
+	constants->bCutSetupTimes = true;
+	// A zero towing duration must not cancel the rotate timer during the transition to rest.
+	timed->nUninstallTransport = 0;
+	auto *turn = MakeObject<IUnitState>( 0x1108D4A8 );
+	int packing = 1; // EATPS_UNINSTALLING
+	CVec2 target( 612, 512 );
+	LoadFields( turn,
+	            [&]( IBinSaver &saver )
+	            {
+								saver.Add( 2, &packing );
+								saver.Add( 3, &artillery );
+								saver.Add( 5, &target );
+							} );
+	artillery->SetCurState( turn );
+	Pack( ACTION_NOTIFY_UNINSTALL_ROTATE );
+	Tick();
+	ASSERT_TRUE( artillery->IsUninstalled() );
+	Tick();
+	EXPECT_TRUE( artillery->IsCurCmdFinished() );
+	EXPECT_TRUE( artillery->IsInInstallAction() );
+	Tick( 2 );
+	EXPECT_FALSE( artillery->IsInstalled() );
+	Tick();
+	EXPECT_TRUE( artillery->IsInstalled() );
+	EXPECT_EQ( artillery->GetCurUninstallAction(), ACTION_NOTIFY_INSTALL_ROTATE );
+}
+
+TEST_P( ArtillerySetup, FastSetupKeepsZeroDurationInstant )
+{
+	constants->bCutSetupTimes = true;
+	timed->nUninstallRotate = 0;
+	artillery->InstallAction( ACTION_NOTIFY_UNINSTALL_MOVE );
+	Tick();
+	ASSERT_TRUE( artillery->IsUninstalled() );
+	Tick();
+	EXPECT_TRUE( artillery->IsInstalled() );
+	EXPECT_EQ( artillery->GetCurUninstallAction(), ACTION_NOTIFY_INSTALL_MOVE );
+}
+
+TEST_P( ArtillerySetup, FastSetupRepacksForAPathReceivedDuringDeployment )
+{
+	constants->bCutSetupTimes = true;
+	Pack( ACTION_NOTIFY_UNINSTALL_MOVE );
+	Tick();
+	ASSERT_TRUE( artillery->IsInInstallAction() );
+	auto *path = MakeObject<IStaticPath>( 0x3008CB00 );
+	ASSERT_TRUE( artillery->SendAlongPath( path, VNULL2, true ) );
+	Tick( 3 ); // Deployment finished, so the pending path now requires packing.
+	EXPECT_EQ( artillery->GetCurUninstallAction(), ACTION_NOTIFY_INSTALL_MOVE );
+	EXPECT_FALSE( artillery->IsIdle() );
+	EXPECT_TRUE( artillery->IsInInstallAction() );
+}
+
+TEST_P( ArtillerySetup, DefaultChecksTheRandomDelayEveryIdleSegment )
+{
+	ASSERT_FALSE( constants->bCutSetupTimes );
+	const auto calls = NRandom::GetRandomCallsCounter();
+	Pack( ACTION_NOTIFY_UNINSTALL_ROTATE );
+	Tick( 7 );
+	EXPECT_TRUE( artillery->IsUninstalled() );
+	EXPECT_EQ( NRandom::GetRandomCallsCounter() - calls, 8u );
+	Tick( 3 );
+	EXPECT_TRUE( artillery->IsInInstallAction() );
+}
+
+TEST_P( ArtillerySetup, FastSetupLeavesTransportPackedUntilExplicitlyDeployed )
+{
+	constants->bCutSetupTimes = true;
+	artillery->InstallAction( ACTION_NOTIFY_UNINSTALL_TRANSPORT );
+	Tick( 2 );
+	Tick( 14 ); // 2800 ms is still short of the transport timer.
+	ASSERT_TRUE( artillery->IsInInstallAction() );
+	Tick( 2 );
+	EXPECT_TRUE( artillery->IsUninstalled() );
+}
+
+INSTANTIATE_TEST_SUITE_P( BothHumanViewpoints, ArtillerySetup, testing::Values( 0, 1 ) );
+
+TEST( ArtilleryAnimation, PushAndRotateUseTheSameDurationInBothDirections )
+{
+	for ( auto action : { ACTION_NOTIFY_INSTALL_MOVE,
+	                      ACTION_NOTIFY_UNINSTALL_MOVE,
+	                      ACTION_NOTIFY_INSTALL_ROTATE,
+	                      ACTION_NOTIFY_UNINSTALL_ROTATE } )
+	{
+		EXPECT_FLOAT_EQ( GetArtillerySetupTime( action, 2.84f, 0.51f ), 0.51f );
+	}
+	for ( auto action : { ACTION_NOTIFY_INSTALL_TRANSPORT, ACTION_NOTIFY_UNINSTALL_TRANSPORT } )
+	{
+		EXPECT_FLOAT_EQ( GetArtillerySetupTime( action, 2.84f, 0.51f ), 2.84f );
+	}
+}
 } // namespace

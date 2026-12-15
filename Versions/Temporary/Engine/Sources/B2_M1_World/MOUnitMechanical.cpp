@@ -14,6 +14,7 @@
 #include "Sound/SoundScene.h"
 #include "Stats_B2_M1/AdditionalActions.h"
 #include "Stats_B2_M1/AnimModelGet.h"
+#include "Stats_B2_M1/ArtillerySetup.h"
 #include "Stats_B2_M1/DBAnimB2.h"
 #include "Stats_B2_M1/DBAttachedModelVisObj.h"
 #include "Stats_B2_M1/IClientGameConsts.h"
@@ -1788,6 +1789,13 @@ void CMOUnitMechanical::AIUpdateAction( const SAIActionUpdate *pUpdate, const ND
 				}
 				ChangeModelToAnimable( GetModel( pVisObj, eSeason ), eSeason );
 			}
+			// Instant actions may still request a model change, but have no animation to time.
+			const float fActionTime =
+					GetArtillerySetupTime( pUpdate->eUpdateType, mech->fUninstallTransport, mech->fUninstallRotate );
+			if ( fActionTime <= 0.0f )
+			{
+				break;
+			}
 			const NDb::EAnimationType eType =
 					pUpdate->eUpdateType == ACTION_NOTIFY_INSTALL_ROTATE
 							? NDb::ANIMATION_INSTALL_ROT
@@ -1811,8 +1819,6 @@ void CMOUnitMechanical::AIUpdateAction( const SAIActionUpdate *pUpdate, const ND
 							}
 							//
 							SetLoopedAnimation( pAnim->bLooped );
-							const float fActionTime = eType == NDb::ANIMATION_INSTALL_ROT ? GetStatsLocal()->fUninstallRotate
-							                                                              : GetStatsLocal()->fUninstallTransport;
 							const float fAnimSpeed = GetStatsLocal()->animdescs[eType].anims[0].nLength * 0.001f / fActionTime;
 							AddAnimation( pAnim, pUpdate->nUpdateTime, pAnimator, pAnim->bLooped, fAnimSpeed );
 						}
@@ -1838,8 +1844,6 @@ void CMOUnitMechanical::AIUpdateAction( const SAIActionUpdate *pUpdate, const ND
 					}
 					//
 					SetLoopedAnimation( pAnim->bLooped );
-					const float fActionTime = eType == NDb::ANIMATION_INSTALL_ROT ? GetStatsLocal()->fUninstallRotate
-					                                                              : GetStatsLocal()->fUninstallTransport;
 					const float fAnimSpeed = pAnim->nLength * 0.001f / fActionTime;
 					AddAnimation( pAnim, pUpdate->nUpdateTime, pAnimator, pAnim->bLooped, fAnimSpeed );
 				}
@@ -1857,6 +1861,12 @@ void CMOUnitMechanical::AIUpdateAction( const SAIActionUpdate *pUpdate, const ND
 			if ( GetStatsLocal()->pAnimableModel != 0 )
 			{
 				ChangeModelToAnimable( GetModel( GetStatsLocal()->pAnimableModel, eSeason ), eSeason );
+				const float fActionTime =
+						GetArtillerySetupTime( pUpdate->eUpdateType, mech->fUninstallTransport, mech->fUninstallRotate );
+				if ( fActionTime <= 0.0f )
+				{
+					break;
+				}
 				const NDb::EAnimationType eType =
 						pUpdate->eUpdateType == ACTION_NOTIFY_UNINSTALL_ROTATE
 								? NDb::ANIMATION_UNINSTALL_ROT
@@ -1879,8 +1889,6 @@ void CMOUnitMechanical::AIUpdateAction( const SAIActionUpdate *pUpdate, const ND
 								}
 								//
 								SetLoopedAnimation( pAnim->bLooped );
-								const float fActionTime = eType == NDb::ANIMATION_UNINSTALL_ROT ? GetStatsLocal()->fUninstallRotate
-								                                                                : GetStatsLocal()->fUninstallTransport;
 								const float fAnimSpeed = GetStatsLocal()->animdescs[eType].anims[0].nLength * 0.001f / fActionTime;
 								AddAnimation( pAnim, pUpdate->nUpdateTime, pAnimator, pAnim->bLooped, fAnimSpeed );
 							}
@@ -1907,8 +1915,6 @@ void CMOUnitMechanical::AIUpdateAction( const SAIActionUpdate *pUpdate, const ND
 						}
 						//
 						SetLoopedAnimation( pAnim->bLooped );
-						const float fActionTime = eType == NDb::ANIMATION_UNINSTALL_ROT ? GetStatsLocal()->fUninstallRotate
-						                                                                : GetStatsLocal()->fUninstallTransport;
 						const float fAnimSpeed = pAnim->nLength * 0.001f / fActionTime;
 						AddAnimation( pAnim, pUpdate->nUpdateTime, pAnimator, pAnim->bLooped, fAnimSpeed );
 					}

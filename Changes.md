@@ -1,6 +1,8 @@
 
 # Changes to the game
 
+- Artillery packing and deployment animations for ordinary movement now use `UninstallRotate`, matching the simulation. Set `AIGameConsts.CutSetupTimes` to `true` to start the configured timers on the first eligible simulation tick and skip the random 1.5 to 2 second wait after moving or turning. The default is `false`. Towing times are unchanged.
+
 - Mechanical units can set `AntiChemicalArmors` in front, left, back, right, top, bottom order. Shells with `piercingType` set to `Chemical` use those ranges for penetration and fall back to regular armor on any omitted side. Shells default to `Kinetic`. Unit details show chemical armor in orange parentheses and chemical piercing values in orange beside the weapon icon.
 
 - Weapon reload shading now refreshes when reload bonuses change or expire during a cooldown, including mounted building weapons. It continues to use the gun's modified reload duration and existing random delay factor.

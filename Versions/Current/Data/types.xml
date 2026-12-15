@@ -945,6 +945,21 @@
 						<Type>00000000</Type>
 					</ComplexDefaultValue>
 				</Item>
+				<Item>
+					<Type>d0010000</Type>
+					<Name>CutSetupTimes</Name>
+					<ChunkID>27</ChunkID>
+					<Description>Skip the random idle delay after artillery moves or turns. The unit&apos;s configured setup time still applies.</Description>
+					<Constraints />
+					<Attributes />
+					<DefaultValue>
+						<Type>04000000</Type>
+						<Data>false</Data>
+					</DefaultValue>
+					<ComplexDefaultValue>
+						<Type>00000000</Type>
+					</ComplexDefaultValue>
+				</Item>
 			</Fields>
 			<TypeID>285691072</TypeID>
 		</Item>
