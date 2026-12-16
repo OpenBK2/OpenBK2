@@ -1,6 +1,10 @@
 
 # AGENT LEARNINGS
 
+- Weather has two different end times. `CWeather::IsActive()` includes fade-out
+  for flight restrictions, while `IsModifierActive()` ends when fade-out starts.
+  Check reinforcements against units already on the map during both fades.
+
 - When copying a unit or flagstaff reference into a generated map, resolve the
   href relative to the reinforcement or party XDB first. Write the game-root
   path with its original xpointer so moving the reference preserves its target.

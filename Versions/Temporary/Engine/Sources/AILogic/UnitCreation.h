@@ -239,7 +239,8 @@ public:
 		return pCurrentMap;
 	}
 
-	void ApplyWeatherModifier( const bool bForward );
+	AILOGIC_EXPORT void ApplyInitialEnvironmentModifiers( CAIUnit *pUnit ) const;
+	AILOGIC_EXPORT void ApplyWeatherModifier( bool bActive );
 };
 
 extern AILOGIC_EXPORT CUnitCreation theUnitCreation;

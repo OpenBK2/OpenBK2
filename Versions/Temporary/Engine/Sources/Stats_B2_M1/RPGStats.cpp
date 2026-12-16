@@ -4416,6 +4416,8 @@ void SUnitBaseRPGStats::ReportMetaInfo() const
 	NMetaInfo::ReportMetaInfo( "SpyDiscoveryRange", (uint8_t*)&fSpyDiscoveryRange - pThis, sizeof(fSpyDiscoveryRange), NTypeDef::TYPE_TYPE_FLOAT );
 	NMetaInfo::ReportMetaInfo( "AreaDmgResistanceMin", (uint8_t*)&fAreaDmgResistanceMin - pThis, sizeof(fAreaDmgResistanceMin), NTypeDef::TYPE_TYPE_FLOAT );
 	NMetaInfo::ReportMetaInfo( "AreaDmgResistanceMax", (uint8_t*)&fAreaDmgResistanceMax - pThis, sizeof(fAreaDmgResistanceMax), NTypeDef::TYPE_TYPE_FLOAT );
+	NMetaInfo::ReportMetaInfo( "NighttimeModifier", (uint8_t*)&pNighttimeModifier - pThis, sizeof(pNighttimeModifier), NTypeDef::TYPE_TYPE_REF );
+	NMetaInfo::ReportMetaInfo( "BadWeatherModifier", (uint8_t*)&pBadWeatherModifier - pThis, sizeof(pBadWeatherModifier), NTypeDef::TYPE_TYPE_REF );
 }
 
 int SUnitBaseRPGStats::operator&( IXmlSaver &saver )
@@ -4463,6 +4465,8 @@ int SUnitBaseRPGStats::operator&( IXmlSaver &saver )
 	saver.Add( "SpyDiscoveryRange", &fSpyDiscoveryRange );
 	saver.Add( "AreaDmgResistanceMin", &fAreaDmgResistanceMin );
 	saver.Add( "AreaDmgResistanceMax", &fAreaDmgResistanceMax );
+	saver.Add( "NighttimeModifier", &pNighttimeModifier );
+	saver.Add( "BadWeatherModifier", &pBadWeatherModifier );
 
 	return 0;
 }
@@ -4533,6 +4537,8 @@ int SUnitBaseRPGStats::operator&( IBinSaver &saver )
 	{
 		saver.Add( 42, &fAreaDmgResistanceMax );
 	}
+	saver.Add( 44, &pNighttimeModifier );
+	saver.Add( 45, &pBadWeatherModifier );
 
 	return 0;
 }
@@ -4545,7 +4551,7 @@ uint32_t SUnitBaseRPGStats::CalcCheckSum() const
 	__dwCheckSum = 1;
 
 	CCheckSum checkSum;
-	checkSum << SHPObjectRPGStats::CalcCheckSum() << eDBtype << pM1UnitTargetType << pM1UnitSpecific << pM1UnitActions << ePoliticalSide << eEncyclopediaFilterUnitType << nAIPassabilityClass << acksNames << fSight << fSightPower << fSpeed << fAccelerationTime << fReverseSpeedModifier << fRotateSpeed << fPassability << nPriority << fCamouflage << nMaxArmor << nMinArmor << nBoundTileRadius << fWeight << fPrice << vAABBCenter << vAABBHalfSize << boundCircle << aabb_as << aabb_ds << animdescs << fSmallAABBCoeff << pActions << fUninstallTransport << fUninstallRotate << fExpPrice << fAABBStrengthMin << fAABBStrengthMax << fCoverStrengthMin << fCoverStrengthMax << fSpyDiscoveryRange << fAreaDmgResistanceMin << fAreaDmgResistanceMax;
+	checkSum << SHPObjectRPGStats::CalcCheckSum() << eDBtype << pM1UnitTargetType << pM1UnitSpecific << pM1UnitActions << ePoliticalSide << eEncyclopediaFilterUnitType << nAIPassabilityClass << acksNames << fSight << fSightPower << fSpeed << fAccelerationTime << fReverseSpeedModifier << fRotateSpeed << fPassability << nPriority << fCamouflage << nMaxArmor << nMinArmor << nBoundTileRadius << fWeight << fPrice << vAABBCenter << vAABBHalfSize << boundCircle << aabb_as << aabb_ds << animdescs << fSmallAABBCoeff << pActions << fUninstallTransport << fUninstallRotate << fExpPrice << fAABBStrengthMin << fAABBStrengthMax << fCoverStrengthMin << fCoverStrengthMax << fSpyDiscoveryRange << fAreaDmgResistanceMin << fAreaDmgResistanceMax << pNighttimeModifier << pBadWeatherModifier;
 	__dwCheckSum = checkSum.GetCheckSum();
 	if ( __dwCheckSum == 0 )
 		__dwCheckSum = 1;

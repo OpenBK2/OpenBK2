@@ -1,6 +1,8 @@
 
 # Changes to the game
 
+- Units can set `NighttimeModifier` and `BadWeatherModifier` independently on `UnitBaseRPGStats`. Each `UnitStatsModifier` replaces the entire global modifier for that condition, including sight and dispersion. Leave a field empty to keep the global setting, or link a neutral modifier to ignore that condition. Night and bad weather still stack. Units arriving as bad weather clears now lose the weather penalty at the same time as existing units.
+
 - Artillery packing and deployment animations for ordinary movement now use `UninstallRotate`, matching the simulation. Set `AIGameConsts.CutSetupTimes` to `true` to start the configured timers on the first eligible simulation tick and skip the random 1.5 to 2 second wait after moving or turning. The default is `false`. Towing times are unchanged.
 
 - Mechanical units can set `AntiChemicalArmors` in front, left, back, right, top, bottom order. Shells with `piercingType` set to `Chemical` use those ranges for penetration and fall back to regular armor on any omitted side. Shells default to `Kinetic`. Unit details show chemical armor in orange parentheses and chemical piercing values in orange beside the weapon icon.

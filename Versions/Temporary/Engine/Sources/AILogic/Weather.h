@@ -40,6 +40,13 @@ public:
 	void Clear();
 
 	AILOGIC_EXPORT bool IsActive() const;
+
+	// Stats change at the start of each fade. Flight restrictions last until the sky clears.
+	bool IsModifierActive() const
+	{
+		return eState == NDb::EWS_FADE_IN || eState == NDb::EWS_BAD;
+	}
+
 	static AILOGIC_EXPORT bool RequiresClearWeather( int nPlayer, const NDb::SReinforcement &reinforcement );
 
 	bool CanCallPlayerReinforcement( int nPlayer, const NDb::SReinforcement &reinforcement ) const

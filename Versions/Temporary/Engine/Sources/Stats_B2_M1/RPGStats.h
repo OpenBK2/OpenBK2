@@ -2118,6 +2118,8 @@ namespace NDb
 		float fSpyDiscoveryRange;
 		float fAreaDmgResistanceMin;
 		float fAreaDmgResistanceMax;
+		CDBPtr< SUnitStatsModifier > pNighttimeModifier;
+		CDBPtr< SUnitStatsModifier > pBadWeatherModifier;
 
 		#include "include_UnitBaseRPGStats.h"
 

@@ -7,7 +7,6 @@
 #include "AILogic_export.h"
 
 #include <cstdint>
-#include <string>
 
 class CAIUnit;
 class CAviation;
@@ -18,10 +17,6 @@ class CGlobalIter;
 class CPlanesIter;
 class CDeadPlanesIter;
 
-namespace NDb
-{
-struct SUnitStatsModifier;
-}
 template <uint8_t cOnlyVisible, int nSize>
 class CUnitsIter;
 
@@ -161,8 +156,6 @@ public:
 	{
 		return ( bigCell.x >= 0 && bigCell.y >= 0 && bigCell.x < nBigCellsSizeX && bigCell.y < nBigCellsSizeY );
 	}
-
-	void SetModifierToAll( const std::string &szSource, const NDb::SUnitStatsModifier *pBonus );
 
 	// for debug
 	void CheckCorrectness( const SVector &tile );

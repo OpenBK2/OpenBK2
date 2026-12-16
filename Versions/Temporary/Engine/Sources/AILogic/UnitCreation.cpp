@@ -582,17 +582,7 @@ int CUnitCreation::AddNewUnit( const int nUniqueID,
 
 	units.AddUnitToMap( pUnit );
 
-	// Apply nighttime modifier at night
-	if ( pCurrentMap->eDayTime == NDb::DAY_NIGHT )
-	{
-		pUnit->SetStatsModifier( NStatsModifierSource::Night, pConsts->common.pNightStatModifier );
-	}
-
-	// Apply weather modifier, if weather is active
-	if ( theWeather.IsActive() )
-	{
-		pUnit->SetStatsModifier( NStatsModifierSource::Weather, pConsts->common.pBadWeatherStatModifier );
-	}
+	ApplyInitialEnvironmentModifiers( pUnit );
 
 	if ( GetScenarioTracker() )
 	{
@@ -1007,9 +997,34 @@ const NDb::SStaticObjectRPGStats *CUnitCreation::GetShellBox() const
 	return pConsts->common.pShellBox;
 }
 
-void CUnitCreation::ApplyWeatherModifier( const bool bForward )
+namespace
 {
-	if ( bForward )
+// Resolve the same per-unit replacement at spawn and when bad weather starts mid-mission.
+const NDb::SUnitStatsModifier *GetBadWeatherModifier( const NDb::SUnitBaseRPGStats &stats,
+                                                      const NDb::SCommonInfo &common )
+{
+	return stats.pBadWeatherModifier ? stats.pBadWeatherModifier : common.pBadWeatherStatModifier;
+}
+} // namespace
+
+void CUnitCreation::ApplyInitialEnvironmentModifiers( CAIUnit *pUnit ) const
+{
+	const NDb::SUnitBaseRPGStats *pStats = pUnit->GetStats();
+	const NDb::SCommonInfo &common = pConsts->common;
+	if ( pCurrentMap->eDayTime == NDb::DAY_NIGHT )
+	{
+		pUnit->SetStatsModifier( NStatsModifierSource::Night,
+		                         pStats->pNighttimeModifier ? pStats->pNighttimeModifier : common.pNightStatModifier );
+	}
+	if ( theWeather.IsModifierActive() )
+	{
+		pUnit->SetStatsModifier( NStatsModifierSource::Weather, GetBadWeatherModifier( *pStats, common ) );
+	}
+}
+
+void CUnitCreation::ApplyWeatherModifier( bool bActive )
+{
+	if ( bActive )
 	{
 		// Find planes and send them back
 		for ( CGlobalIter iter( 0, ANY_PARTY ); !iter.IsFinished(); iter.Iterate() )
@@ -1024,6 +1039,11 @@ void CUnitCreation::ApplyWeatherModifier( const bool bForward )
 		}
 	}
 
-	units.SetModifierToAll( NStatsModifierSource::Weather,
-	                        bForward ? pConsts->common.pBadWeatherStatModifier.GetPtr() : nullptr );
+	for ( CGlobalIter iter( 0, ANY_PARTY ); !iter.IsFinished(); iter.Iterate() )
+	{
+		CAIUnit *pUnit = *iter;
+		pUnit->SetStatsModifier( NStatsModifierSource::Weather,
+		                         bActive ? GetBadWeatherModifier( *pUnit->GetStats(), pConsts->common ) : nullptr );
+		pUnit->WarFogChanged();
+	}
 }

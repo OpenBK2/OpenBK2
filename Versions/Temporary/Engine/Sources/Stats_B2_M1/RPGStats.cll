@@ -1396,6 +1396,12 @@ class SUnitBaseRPGStats : public SHPObjectRPGStats
 	// Maximum resistance compared with shell area crack power in ResistanceBased mode.
 	[chunkID = 42; preserveDefault]
 	float _AreaDmgResistanceMax = 1.0;
+	// Replaces the entire global night modifier for this unit. Leave empty to use NightStatModifier.
+	[chunkID = 44]
+	SUnitStatsModifier *_NighttimeModifier;
+	// Replaces the entire global bad weather modifier for this unit. Leave empty to use BadWeatherStatModifier.
+	[chunkID = 45]
+	SUnitStatsModifier *_BadWeatherModifier;
 
 	#include "include_UnitBaseRPGStats.h"
 };

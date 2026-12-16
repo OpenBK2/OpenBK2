@@ -759,14 +759,3 @@ void CUnits::UpdateUnitVis4Enemy( CAIUnit *pUnit )
 		}
 	}
 }
-
-void CUnits::SetModifierToAll( const std::string &szSource, const NDb::SUnitStatsModifier *pBonus )
-{
-	for ( CGlobalIter iter( 0, ANY_PARTY ); !iter.IsFinished(); iter.Iterate() )
-	{
-		CAIUnit *pUnit = *iter;
-
-		pUnit->SetStatsModifier( szSource, pBonus );
-		pUnit->WarFogChanged();
-	}
-}

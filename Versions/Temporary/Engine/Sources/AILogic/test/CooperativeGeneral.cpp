@@ -1,6 +1,7 @@
 #include "../stdafx.h"
 
 #include "../AIClassesID.h"
+#include "../aiconsts.h"
 #include "../AIUnitInfoForGeneral.h"
 #include "../B2AI.h"
 #include "../Commands.h"
@@ -15,6 +16,8 @@
 #include "../SingleReinforcement.h"
 #include "../Soldier.h"
 #include "../Technics.h"
+#include "../UnitCreation.h"
+#include "../Units.h"
 #include "../Weather.h"
 #include "Common_RTS_AI/AIMap.h"
 #include "Common_RTS_AI/Checksums.h"
@@ -26,6 +29,7 @@
 #include "libdb/EditorDb.h"
 #include "libdb/ObjMan.h"
 #include "Main/GameTimer.h"
+#include "Stats_B2_M1/Season.h"
 #include "Stats_B2_M1/TerraAIObserver.h"
 #include "Stats_B2_M1/UserActions.h"
 #include "Stats_B2_M1/Vis2AI.h"
@@ -415,11 +419,10 @@ protected:
 		return result;
 	}
 
-	CAIUnitInfoForGeneral *MakeEnemyInfo( int id )
+	CTank *MakeTank( int id, NDb::SMechUnitRPGStats *stats )
 	{
 		auto *unit = MakeObject<CTank>( AI_TANK );
 		unit->nUniqueID = id;
-		auto *stats = MakeRecord<NDb::SMechUnitRPGStats>( "MechUnitRPGStats" );
 		stats->etype = NDb::RPG_TYPE_ARM_MEDIUM;
 		stats->fPrice = 100;
 		stats->fMaxHP = 100;
@@ -446,6 +449,12 @@ protected:
 									} };
 		SFields tank{ [&]( IBinSaver &saver ) { saver.Add( 1, &mech ); } };
 		Copy( &tank, unit );
+		return unit;
+	}
+
+	CAIUnitInfoForGeneral *MakeEnemyInfo( int id )
+	{
+		auto *unit = MakeTank( id, MakeRecord<NDb::SMechUnitRPGStats>( "MechUnitRPGStats" ) );
 		auto *info = MakeObject<CAIUnitInfoForGeneral>( 0x1508D4AC );
 		CPtr<CAIUnit> owner = unit;
 		SFields fields{ [&]( IBinSaver &saver ) { saver.Add( 2, &owner ); } };
@@ -776,6 +785,87 @@ TEST_F( CooperativeGeneral, AirTurnDoesNotSkipTheBotSelectedAsReplayViewpoint )
 			EXPECT_EQ( NRandom::GetRandomCallsCounter(), calls );
 		}
 	}
+}
+
+TEST_F( CooperativeGeneral, UnitEnvironmentOverridesAtSpawnAndAcrossWeatherChanges )
+{
+	auto *night = MakeRecord<NDb::SUnitStatsModifier>( "UnitStatsModifier" );
+	auto *weather = MakeRecord<NDb::SUnitStatsModifier>( "UnitStatsModifier" );
+	auto *neutral = MakeRecord<NDb::SUnitStatsModifier>( "UnitStatsModifier" );
+	auto *custom = MakeRecord<NDb::SUnitStatsModifier>( "UnitStatsModifier" );
+	night->sightRange.fMultBonus = 0.8f;
+	night->weaponDispersion.fMultBonus = 1.5f;
+	weather->sightRange.fMultBonus = 0.9f;
+	weather->weaponDispersion.fMultBonus = 1.3f;
+	custom->sightRange.fMultBonus = 0.5f;
+	aiConsts->common.pNightStatModifier = night;
+	aiConsts->common.pBadWeatherStatModifier = weather;
+	CDBPtr<NDb::SAIGameConsts> constants = aiConsts;
+	CDBPtr<NDb::SMapInfo> currentMap = map;
+	SFields creation{ [&]( IBinSaver &saver )
+	                  {
+											saver.Add( 6, &constants );
+											saver.Add( 7, &currentMap );
+										} };
+	Copy( &creation, &theUnitCreation );
+	units.Init();
+	int nextID = 1;
+	const auto Spawn = [&]( NDb::SUnitStatsModifier *nightOverride, NDb::SUnitStatsModifier *weatherOverride )
+	{
+		auto *stats = MakeRecord<NDb::SMechUnitRPGStats>( "MechUnitRPGStats" );
+		stats->fSight = 100;
+		stats->pNighttimeModifier = nightOverride;
+		stats->pBadWeatherModifier = weatherOverride;
+		auto *unit = MakeTank( nextID++, stats );
+		units.AddUnitToUnits( unit, 0, stats->etype );
+		theUnitCreation.ApplyInitialEnvironmentModifiers( unit );
+		return unit;
+	};
+
+	// Each source falls back independently. A neutral override also drops the global dispersion penalty.
+	map->eDayTime = NDb::DAY_NIGHT;
+	SetWeather( NDb::EWS_FADE_IN );
+	auto *scout = Spawn( neutral, nullptr );
+	EXPECT_FLOAT_EQ( scout->GetSightRadius(), 90 * SAIConsts::TILE_SIZE );
+	EXPECT_FLOAT_EQ( scout->GetStatsModifier()->weaponDispersion.Get( 1 ), 1.3f );
+
+	SetWeather( NDb::EWS_BAD );
+	auto *tank = Spawn( nullptr, custom );
+	EXPECT_FLOAT_EQ( tank->GetSightRadius(), 40 * SAIConsts::TILE_SIZE );
+	EXPECT_FLOAT_EQ( tank->GetStatsModifier()->weaponDispersion.Get( 1 ), 1.5f );
+
+	auto *specialist = Spawn( neutral, custom );
+	EXPECT_FLOAT_EQ( specialist->GetSightRadius(), 50 * SAIConsts::TILE_SIZE );
+
+	auto *standard = Spawn( nullptr, nullptr );
+	EXPECT_FLOAT_EQ( standard->GetSightRadius(), 72 * SAIConsts::TILE_SIZE );
+
+	SetWeather( NDb::EWS_FADE_OUT );
+	theUnitCreation.ApplyWeatherModifier( false );
+	EXPECT_FLOAT_EQ( scout->GetSightRadius(), 100 * SAIConsts::TILE_SIZE );
+	EXPECT_FLOAT_EQ( tank->GetSightRadius(), 80 * SAIConsts::TILE_SIZE );
+
+	// A reinforcement arriving during fade-out must agree with units already on the map.
+	auto *arrival = Spawn( nullptr, custom );
+	EXPECT_EQ( arrival->FindStatsModifier( NStatsModifierSource::Weather ), nullptr );
+	EXPECT_FLOAT_EQ( arrival->GetSightRadius(), 80 * SAIConsts::TILE_SIZE );
+	SetWeather( NDb::EWS_FADE_IN );
+	theUnitCreation.ApplyWeatherModifier( true );
+	EXPECT_EQ( scout->FindStatsModifier( NStatsModifierSource::Weather ), weather );
+	EXPECT_EQ( tank->FindStatsModifier( NStatsModifierSource::Weather ), custom );
+	EXPECT_EQ( arrival->FindStatsModifier( NStatsModifierSource::Weather ), custom );
+	EXPECT_FLOAT_EQ( tank->GetSightRadius(), 40 * SAIConsts::TILE_SIZE );
+
+	map->eDayTime = NDb::DAY_DAY;
+	SetWeather( NDb::EWS_CLEAR );
+	auto *daytime = Spawn( neutral, custom );
+	EXPECT_EQ( daytime->FindStatsModifier( NStatsModifierSource::Night ), nullptr );
+	EXPECT_EQ( daytime->FindStatsModifier( NStatsModifierSource::Weather ), nullptr );
+
+	units.Clear();
+	constants = nullptr;
+	currentMap = nullptr;
+	Copy( &creation, &theUnitCreation );
 }
 
 TEST_F( CooperativeGeneral, ActiveWeatherRetainsAirSupportWithoutQueuingCalls )

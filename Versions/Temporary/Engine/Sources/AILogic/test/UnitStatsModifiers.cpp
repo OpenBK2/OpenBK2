@@ -134,6 +134,36 @@ TEST_F( UnitStatsModifiers, MissingAccelerationTimeAndExplicitZeroLoadDifferentl
 	}
 }
 
+TEST_F( UnitStatsModifiers, EnvironmentOverridesAreOptionalAndSurviveBinaryLoading )
+{
+	CObj<NDb::SUnitBaseRPGStats> stats =
+			dynamic_cast<NDb::SUnitBaseRPGStats *>( NObjectFactory::MakeObject( NDb::SInfantryRPGStats::typeID ) );
+	ASSERT_TRUE( stats );
+	EXPECT_TRUE( stats->pNighttimeModifier.IsEmpty() );
+	EXPECT_TRUE( stats->pBadWeatherModifier.IsEmpty() );
+	auto *night = Modifier();
+	auto *weather = Modifier();
+	// Both references affect synchronized gameplay and must contribute to the unit checksum.
+	const auto original = stats->CalcCheckSum();
+	stats->pNighttimeModifier = night;
+	const auto nightOnly = stats->CalcCheckSum();
+	EXPECT_NE( nightOnly, original );
+	stats->pBadWeatherModifier = weather;
+	EXPECT_NE( stats->CalcCheckSum(), nightOnly );
+	CMemoryStream stream;
+	{
+		CPtr<IBinSaver> saver = CreateBinSaver( &stream, SAVER_MODE_WRITE );
+		stats->NDb::SUnitBaseRPGStats::operator&( *saver );
+	}
+	stats->pNighttimeModifier = nullptr;
+	stats->pBadWeatherModifier = nullptr;
+	stream.Seek( 0 );
+	CPtr<IBinSaver> loader = CreateBinSaver( &stream, SAVER_MODE_READ );
+	stats->NDb::SUnitBaseRPGStats::operator&( *loader );
+	EXPECT_EQ( stats->pNighttimeModifier.GetPtr(), night );
+	EXPECT_EQ( stats->pBadWeatherModifier.GetPtr(), weather );
+}
+
 TEST_F( UnitStatsModifiers, CombinesAndRemovesEveryParameter )
 {
 	auto *first = Modifier();

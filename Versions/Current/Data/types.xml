@@ -58666,6 +58666,60 @@
 						<Type>00000000</Type>
 					</ComplexDefaultValue>
 				</Item>
+				<Item>
+					<Type>e9010000</Type>
+					<Name>NighttimeModifier</Name>
+					<ChunkID>44</ChunkID>
+					<Description>Replaces the entire global night modifier for this unit. Leave empty to use NightStatModifier.</Description>
+					<Constraints />
+					<Attributes>
+						<__ClassTypeID>270064327</__ClassTypeID>
+						<__ObjectData>
+							<Attributes>
+								<Item>
+									<Key>chunkID</Key>
+									<Data>
+										<Type>01000000</Type>
+										<Data>44</Data>
+									</Data>
+								</Item>
+							</Attributes>
+						</__ObjectData>
+					</Attributes>
+					<DefaultValue>
+						<Type>00000000</Type>
+					</DefaultValue>
+					<ComplexDefaultValue>
+						<Type>00000000</Type>
+					</ComplexDefaultValue>
+				</Item>
+				<Item>
+					<Type>e9010000</Type>
+					<Name>BadWeatherModifier</Name>
+					<ChunkID>45</ChunkID>
+					<Description>Replaces the entire global bad weather modifier for this unit. Leave empty to use BadWeatherStatModifier.</Description>
+					<Constraints />
+					<Attributes>
+						<__ClassTypeID>270064327</__ClassTypeID>
+						<__ObjectData>
+							<Attributes>
+								<Item>
+									<Key>chunkID</Key>
+									<Data>
+										<Type>01000000</Type>
+										<Data>45</Data>
+									</Data>
+								</Item>
+							</Attributes>
+						</__ObjectData>
+					</Attributes>
+					<DefaultValue>
+						<Type>00000000</Type>
+					</DefaultValue>
+					<ComplexDefaultValue>
+						<Type>00000000</Type>
+					</ComplexDefaultValue>
+				</Item>
 			</Fields>
 			<TypeID>-1</TypeID>
 		</Item>
