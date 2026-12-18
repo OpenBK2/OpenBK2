@@ -849,3 +849,13 @@ context. Read `git diff` of every touched file before building.
   first headless fixture omitted the actions record and crew, which blocked
   the test from reaching deployment. Supply both and initialize the command
   queue and group logic to exercise the transition to rest.
+
+## Infantry aiming in tank pits
+
+- Self-dug foxholes set `IsInTankPit()` on soldiers. Check firing eligibility
+  and burst turning separately. A soldier can turn without leaving the pit,
+  while a vehicle still needs to aim within its turret or hull gun limits.
+- My first fixture initialized the soldier animation before loading its stats.
+  `CAnimUnitSoldier::Init` reads the attack poses immediately, so place the
+  soldier first. In a mission test, wait for the squad to finish moving
+  before setting the starting directions or the path will overwrite them.
