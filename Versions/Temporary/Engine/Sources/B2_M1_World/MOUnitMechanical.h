@@ -87,7 +87,7 @@ private:
 	int GetMechPassangersCount() const;
 	IClientUpdatableProcess *CreateIdleEffectProcess() const;
 	void SetJoggingMode( const int nMode, const bool bPlay );
-	void UpdateAmphibianJogging( const bool bMoving );
+	void UpdateJogging();
 	void AttachComplexEffectToLocators( IScene *pScene,
 	                                    const std::vector<std::string> &locators,
 	                                    const NDb::SComplexEffect *pComplexEffect,

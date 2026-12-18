@@ -182,9 +182,9 @@ void CMOUnitMechanical::SetJoggingMode( const int nMode, const bool bPlay )
 	}
 }
 
-void CMOUnitMechanical::UpdateAmphibianJogging( const bool bMoving )
+void CMOUnitMechanical::UpdateJogging()
 {
-	if ( pTransport )
+	if ( pTransport || !IsAlive() )
 	{
 		if ( pJoggingMutator )
 		{
@@ -193,14 +193,11 @@ void CMOUnitMechanical::UpdateAmphibianJogging( const bool bMoving )
 		return;
 	}
 
-	const NDb::SMechUnitRPGStats *pStats = GetStatsLocal();
-	const bool bUseWaterJogging = bAmphibianInWater && pStats->IsAmphibious() && pStats->pAmphibianStats;
-
-	if ( bMoving )
+	if ( bMoved )
 	{
-		SetJoggingMode( bUseWaterJogging ? EJM_WATER_MOVE : EJM_LAND_MOVE, true );
+		SetJoggingMode( bAmphibianInWater ? EJM_WATER_MOVE : EJM_LAND_MOVE, true );
 	}
-	else if ( bUseWaterJogging )
+	else if ( bAmphibianInWater )
 	{
 		SetJoggingMode( EJM_WATER_IDLE, true );
 	}
@@ -941,7 +938,9 @@ void CMOUnitMechanical::AIUpdatePlacement( const struct SAINotifyPlacement &plac
 
 	AdjustVisualPlacement( &visualPlacement );
 	CMOUnit::AIUpdatePlacement( visualPlacement, pScene, pSoundScene, eSeason );
-	UpdateAmphibianJogging( bMoved || placement.fSpeed > 0.0f );
+	// A late placement can still carry speed after a stop. Only move and stop
+	// notifications drive motion, while placement selects land or water rocking.
+	UpdateJogging();
 	UpdateWaterMoveEffects( placement, pScene );
 
 	if ( !bMoved && bWaterEffectsWereActive != bAmphibianWaterEffectsActive )
@@ -1226,17 +1225,17 @@ IClientUpdatableProcess *CMOUnitMechanical::AIUpdateMovement( const NTimer::STim
                                                               ISoundScene *pSoundScene )
 {
 	pIdleProcess = 0;
-	if ( pTransport )
+	if ( pTransport || !IsAlive() )
 	{
 		return pIdleProcess;
 	}
 
 	if ( _bMove )
 	{
-		UpdateAmphibianJogging( true );
 		if ( !bMoved )
 		{
 			bMoved = true;
+			UpdateJogging();
 			const NDb::SMechUnitRPGStats *pStats = checked_cast<const NDb::SMechUnitRPGStats *>( GetStats() );
 			PlayMovementSound( pStats->pSoundMoveStart, pSoundScene );
 			AttachSound( EAST_MOVEMENT, pStats->pSoundMoveCycle, true );
@@ -1267,7 +1266,7 @@ IClientUpdatableProcess *CMOUnitMechanical::AIUpdateMovement( const NTimer::STim
 			PlayMovementSound( pStats->pSoundMoveStop, pSoundScene );
 		}
 		bMoved = false;
-		UpdateAmphibianJogging( false );
+		UpdateJogging();
 		pIdleProcess = CreateIdleEffectProcess();
 		//
 		if ( pStats->pSoundIdle )
@@ -1582,11 +1581,6 @@ void CMOUnitMechanical::AIUpdateDeadUnit( const SAIDeadUnitUpdate *pUpdate,
                                           ISoundScene *pSoundScene,
                                           struct IClientAckManager *pAckManager )
 {
-	if ( pJoggingMutator )
-	{
-		pJoggingMutator->Stop();
-	}
-	//
 	if ( !IsVisible() )
 	{
 		//		Scene()->ShowObject( GetID(), true );
@@ -1599,6 +1593,9 @@ void CMOUnitMechanical::AIUpdateDeadUnit( const SAIDeadUnitUpdate *pUpdate,
 
 	CMOUnit::AIUpdateDeadUnit( pUpdate, eSeason, bIsNight, pSoundScene, pAckManager );
 
+	// A vehicle killed in motion may never receive a stop notification.
+	bMoved = false;
+	UpdateJogging();
 	DetachSound( EAST_MOVEMENT );
 	DetachSound( EAST_IDLE );
 	SetCanSelect( false );

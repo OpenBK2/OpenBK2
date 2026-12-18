@@ -859,3 +859,14 @@ context. Read `git diff` of every touched file before building.
   `CAnimUnitSoldier::Init` reads the attack poses immediately, so place the
   soldier first. In a mission test, wait for the squad to finish moving
   before setting the starting directions or the path will overwrite them.
+
+## Vehicle rocking
+
+- Mechanical units use move and stop notifications for rocking. A placement
+  can still carry speed after a stop, and a vehicle can die before the next
+  stop notification. Replay both cases with a late placement and check
+  `NeedUpdate()` after advancing the unpaused segment timer. Live amphibians
+  have a separate idle mode in water.
+- My first temporary water test constructed a database record directly,
+  which failed to link on Windows. The game can create it through
+  `MakeObject` with its type ID. `NDb::CreateNewObject` is editor-only.
