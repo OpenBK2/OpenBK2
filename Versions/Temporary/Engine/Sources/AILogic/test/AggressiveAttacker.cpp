@@ -70,12 +70,12 @@ class AggressiveAttacker : public testing::Test
 	CObj<NDb::SUnitStatsModifier> modifier;
 	CPtr<CUnitGuns> guns;
 	CPtr<CUnitGuns> emptyGuns;
-	CPtr<IUnitState> rest;
 	CDBPtr<NDb::SMechUnitRPGStats> stats;
 	CDBPtr<NDb::SMechUnitRPGStats> aircraftStats;
 	CDBPtr<NDb::SInfantryRPGStats> infantryStats;
 
 protected:
+	CPtr<IUnitState> rest;
 	std::vector<CObj<CTurret>> ownerTurrets;
 	NDb::SExtendedStats *extended = nullptr;
 	NDb::SWeaponRPGStats *weapon = nullptr;
@@ -323,7 +323,7 @@ protected:
 		unit->SetBehaviourFire( SBehaviour::EFAtWill );
 	}
 
-	CAIUnit *MakeInfantry( float distance )
+	NDb::SInfantryRPGStats *MakeInfantryStats()
 	{
 		auto *soldierStats = MakeRecord<NDb::SInfantryRPGStats>( "InfantryRPGStats" );
 		soldierStats->etype = NDb::RPG_TYPE_SOLDIER;
@@ -332,6 +332,12 @@ protected:
 		soldierStats->fSmallAABBCoeff = 1;
 		soldierStats->vAABBHalfSize = CVec2( 2, 2 );
 		infantryStats = soldierStats;
+		return soldierStats;
+	}
+
+	CAIUnit *MakeInfantry( float distance )
+	{
+		MakeInfantryStats();
 		CAIUnit *soldier = MakeObject<CAIUnit>( AI_INFANTRY );
 		PlaceUnit( soldier, distance );
 		return soldier;
@@ -476,7 +482,7 @@ protected:
 
 	void InitializeAuthoredGuns()
 	{
-		guns = MakeObject<CUnitGuns>( 0x1108D4C7 );
+		guns = MakeObject<CUnitGuns>( owner->IsInfantry() ? 0x1108D4C8 : 0x1108D4C7 );
 		PlaceUnit( owner, 0, true, 0 );
 		guns->Init( owner );
 		for ( int i = 0; i < guns->GetNGuns(); ++i )
@@ -549,12 +555,12 @@ protected:
 		LoadFields( rest, [&]( IBinSaver &saver ) { saver.Add( 1, &base ); } );
 	}
 
-	void PrepareGuard()
+	void PrepareGuard( bool entrenched = false )
 	{
 		theGroupLogic.Init( nullptr );
 		CPtr<CAICommand> command = MakeObject<CAICommand>( 0x1108D44D );
 		command->ToUnitCmd().nCmdType = ACTION_COMMAND_GUARD;
-		PlaceUnit( owner, 0, true, 0, command );
+		PlaceUnit( owner, 0, true, 0, command, entrenched );
 		owner->nUniqueID = 1;
 		enemy->nUniqueID = 123;
 		LoadFields( rest, [&]( IBinSaver &saver ) { saver.Add( 2, &owner ); } );
@@ -1728,6 +1734,92 @@ TEST_F( FixedElevationTank, FiresFromCurrentPositionAtUnarmoredTruck )
 	PlaceUnit( enemy, 39 * 32, true, 1, nullptr, false, truck );
 	ASSERT_EQ( enemy->GetMaxArmor(), 0 );
 	ExpectCannonAttack();
+}
+
+class EntrenchedInfantryAttack : public AggressiveAttacker
+{
+protected:
+	void SetUp() override
+	{
+		AggressiveAttacker::SetUp();
+		enemy = MakeInfantry( 100 );
+		owner = MakeObject<CAIUnit>( AI_INFANTRY );
+		ownerAnimation = MakeObject<IAnimUnit>( AI_ANIM_UNIT_SOLDIER );
+		rest = MakeObject<IUnitState>( 0x1108D482 );
+		auto *actions = MakeRecord<NDb::SUnitActions>( "UnitActions" );
+		actions->availCommands.SetData( ACTION_COMMAND_ATTACK_UNIT );
+		auto *stats = MakeInfantryStats();
+		stats->fSpeed = 1;
+		stats->fRotateSpeed = 1;
+		stats->pActions = actions;
+		stats->guns.resize( 1 );
+		stats->guns[0].pWeapon = weapon;
+		stats->guns[0].nAmmo = 10;
+		weapon->eWeaponType = NDb::SWeaponRPGStats::WEAPON_RIFLE;
+		weapon->wDeltaAngle = 0;
+		weapon->nAimingTime = 500;
+		weapon->shells[0].etrajectory = NDb::SWeaponRPGStats::SShell::TRAJECTORY_LINE;
+		// Use the soldier's own target selection and rifle, without a formation or a projectile world.
+		estimator = MakeObject<IShootEstimator>( 0x1108D4E0 );
+		CDBPtr<NDb::SUnitBaseRPGStats> ratingStats = stats;
+		LoadFields( estimator,
+		            [&]( IBinSaver &saver )
+		            {
+									saver.Add( 2, &owner );
+									saver.Add( 14, &ratingStats );
+								} );
+		PlaceUnit( owner, 0, true, 0 );
+		ownerAnimation->Init( owner );
+		InitializeAuthoredGuns();
+		gun = owner->GetGun( 0 );
+		PrepareGuard( true );
+	}
+};
+
+TEST_F( EntrenchedInfantryAttack, GuardAcquiresVisibleFlankingTarget )
+{
+	const uint16_t bearing = GetDirectionByVector( enemy->GetCenterPlain() - owner->GetCenterPlain() );
+	owner->CBasePathUnit::Init( owner->GetCenter(), bearing + 16384, GetAIMap(), nullptr, nullptr );
+	ASSERT_FALSE( gun->CanShootWOGunTurn( enemy, 1 ) );
+	ExpectTarget( enemy );
+	ASSERT_EQ( owner->AnalyzeTargetScan( nullptr, false, false ), 3 );
+	CAICommand *command = owner->GetNextCommand();
+	ASSERT_NE( command, nullptr );
+	EXPECT_EQ( command->ToUnitCmd().nCmdType, ACTION_COMMAND_ATTACK_UNIT );
+	EXPECT_EQ( command->ToUnitCmd().nObjectID, enemy->GetUniqueId() );
+}
+
+TEST_F( EntrenchedInfantryAttack, TurnsInPlaceToFireAtTargetBehind )
+{
+	IUnitState *attack = StartAutomaticAttack( false, true );
+	ASSERT_NE( attack, nullptr );
+	const CVec2 position = owner->GetCenterPlain();
+	const uint16_t bearing = GetDirectionByVector( enemy->GetCenterPlain() - position );
+	owner->CBasePathUnit::Init( owner->GetCenter(), bearing + 32768, GetAIMap(), nullptr, nullptr );
+	ASSERT_FALSE( owner->CanMove() );
+	ASSERT_FALSE( gun->CanShootWOGunTurn( enemy, 1 ) );
+	// Select the rifle and start its burst, then let the gun turn the soldier to aim.
+	attack->Segment();
+	attack->Segment();
+	ASSERT_TRUE( gun->IsFiring() );
+	gun->Segment();
+	EXPECT_TRUE( gun->IsFiring() );
+	EXPECT_EQ( owner->GetFrontDirection(), bearing );
+	EXPECT_TRUE( gun->CanShootWOGunTurn( enemy, 1 ) );
+	EXPECT_TRUE( owner->IsInTankPit() );
+	EXPECT_EQ( owner->GetCenterPlain(), position );
+}
+
+TEST_F( EntrenchedInfantryAttack, RespectsRangeAndExplicitFiringArc )
+{
+	PlaceUnit( enemy, 400 );
+	ExpectTarget( nullptr );
+	EXPECT_EQ( gun->GetRejectReason(), ACK_NOT_IN_FIRE_RANGE );
+	PlaceUnit( enemy, 100 );
+	const uint16_t bearing = GetDirectionByVector( enemy->GetCenterPlain() - owner->GetCenterPlain() );
+	static_cast<CSoldier *>( owner.GetPtr() )->SetAngles( bearing + 16384, bearing + 32768 );
+	ExpectTarget( nullptr );
+	EXPECT_EQ( gun->GetRejectReason(), ACK_NOT_IN_ATTACK_ANGLE );
 }
 
 class EntrenchedTankAttack : public MechMixedPriorityZeroWeapons

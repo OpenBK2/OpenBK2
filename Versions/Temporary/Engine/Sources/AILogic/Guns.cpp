@@ -1435,6 +1435,12 @@ bool CBasicGun::CanShotBecauseOfObstacles( const CVec2 &point, const float fZ )
 	return true;
 }
 
+static bool IsHullFixedByTankPit( const CAIUnit *pOwner )
+{
+	// Self-entrenched soldiers use the same pits as vehicles but can turn in place to aim.
+	return pOwner->IsInTankPit() && !pOwner->IsInfantry();
+}
+
 bool CBasicGun::CanShootToPointWOMove(
 		const CVec2 &point, const float fZ, const uint16_t wHorAddAngle, const uint16_t wVertAddAngle, CAIUnit *pEnemy )
 {
@@ -1483,8 +1489,7 @@ bool CBasicGun::CanShootToPointWOMove(
 		return false;
 	}
 
-	// Entrenchment permits turret traverse, but never hull assistance to reach a firing angle.
-	if ( pOwner->IsInTankPit() || !pOwner->CanRotate() && !pOwner->CanMove() || pOwner->NeedDeinstall() ||
+	if ( IsHullFixedByTankPit( pOwner ) || ( !pOwner->CanRotate() && !pOwner->CanMove() ) || pOwner->NeedDeinstall() ||
 	     pOwner->IsLocked( this ) )
 	{
 		if ( !IsOnTurret() || IsOnTurret() && GetTurret()->IsLocked( this ) ) // нельзя вращать turret, или gun на базе
@@ -2216,7 +2221,7 @@ bool CTurretGun::TurnByBestWay( const uint16_t wDirToEnemy )
 bool CTurretGun::TurnGunToEnemy( const CVec2 &vEnemyCenter, const float zDiff )
 {
 	// пушка
-	if ( pOwner->IsInTankPit() || pOwner->NeedDeinstall() || pOwner->IsLocked( this ) || !pOwner->CanRotate() ||
+	if ( IsHullFixedByTankPit( pOwner ) || pOwner->NeedDeinstall() || pOwner->IsLocked( this ) || !pOwner->CanRotate() ||
 	     pOwner->CanShootInMovement() )
 	{
 		StopTracing();
@@ -2489,7 +2494,7 @@ bool CBaseGun::AnalyzeTurning()
 	{
 		return true;
 	}
-	else if ( pOwner->IsInTankPit() || pOwner->IsLocked( this ) || pOwner->GetStats()->IsAviation() ||
+	else if ( IsHullFixedByTankPit( pOwner ) || pOwner->IsLocked( this ) || pOwner->GetStats()->IsAviation() ||
 	          !pOwner->CanRotate() )
 	{
 		StopFire();
