@@ -378,7 +378,8 @@ void CFormation::Segment()
 		{
 			pGroupSmoothPath->Segment( SConsts::AI_SEGMENT_DURATION );
 
-			if ( Size() > 1 )
+			// Even a lone soldier's current speed limit includes formation and terrain modifiers.
+			if ( Size() > 0 )
 			{
 				fMaxSpeed = ( *this )[0]->GetMaxSpeedHere();
 				for ( int i = 1; i < Size(); ++i )

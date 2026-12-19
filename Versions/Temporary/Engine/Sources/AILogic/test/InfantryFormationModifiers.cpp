@@ -2,12 +2,14 @@
 
 #include "../AIClassesID.h"
 #include "../B2AI.h"
+#include "../CommonStates.h"
 #include "../DBAIConsts.h"
 #include "../Diplomacy.h"
 #include "../Entrenchment.h"
 #include "../Formation.h"
 #include "../Soldier.h"
 #include "../Technics.h"
+#include "Common_RTS_AI/AIMap.h"
 #include "Common_RTS_AI/GroupSmoothPath.h"
 #include "libdb/Db.h"
 #include "libdb/EditorDb.h"
@@ -197,12 +199,15 @@ protected:
 										} };
 		LoadFields( soldier, [&]( IBinSaver &saver ) { saver.Add( 1, &fields ); } );
 		CDBPtr<NDb::SSquadRPGStats> squadPointer = squad;
+		// Partial loads zero missing floats. Preserve the normal formation speed divisor.
+		float speedCoeff = 1.0f;
 		LoadFields( formation,
 		            [&]( IBinSaver &saver )
 		            {
 									saver.Add( 8, &squadPointer );
 									saver.Add( 23, &path );
 									saver.Add( 24, &soldiers );
+									saver.Add( 26, &speedCoeff );
 								} );
 		soldier->ApplyFormationStatsModifier( squad->formations[0].pStatsModifiers, true );
 		return soldier;
@@ -216,6 +221,41 @@ protected:
 };
 
 std::filesystem::path InfantryFormationModifiers::directory;
+
+// Keep the squad moving without advancing its position while we check the speed limit.
+class CMovingFormationPath : public CGroupSmoothPath
+{
+	OBJECT_BASIC_METHODS( CMovingFormationPath );
+
+public:
+	bool IsFinished() const override
+	{
+		return false;
+	}
+
+	void Segment( NTimer::STime ) override {}
+};
+
+TEST_F( InfantryFormationModifiers, SingleSoldierSpeedTracksFormationChanges )
+{
+	CObj<CAIMap> map = new CAIMap( 16, 16, 64, 2, 16 );
+	path = new CMovingFormationPath;
+	Keep( path );
+	infantry->fSpeed = 1.0f;
+	infantry->fPassability = 1.0f;
+	CSoldier *soldier = AddSoldier( 0 );
+	soldier->CBasePathUnit::Init( CVec3( 400, 400, 0 ), 0, map, nullptr, nullptr );
+	formation->SetCurState( new CCommonPatrolState );
+	formation->SetMaxSpeed( infantry->fSpeed );
+	ASSERT_FLOAT_EQ( formation->GetMaxPossibleSpeed(), 1.0f );
+
+	// The independent 2x modifier stacks with the two layouts' 3x and 4x bonuses.
+	formation->Segment();
+	EXPECT_FLOAT_EQ( formation->GetMaxPossibleSpeed(), 6.0f );
+	formation->ChangeGeometry( 1 );
+	formation->Segment();
+	EXPECT_FLOAT_EQ( formation->GetMaxPossibleSpeed(), 8.0f );
+}
 
 TEST_F( InfantryFormationModifiers, DefaultsAndAuthoredXml )
 {

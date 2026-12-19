@@ -840,6 +840,10 @@ context. Read `git diff` of every touched file before building.
 
 ## Unit movement
 
+- The soldier's speed modifier and the squad's cached speed can disagree.
+  Check the formation after an active movement segment. My first partial
+  load omitted field 26 and zeroed the speed divisor, so supply its normal
+  value of 1 and verify the base speed before testing modifiers.
 - `FirstSegment` sets the timestep used by `AdjustSpeed`. Sample the speed
   right after adjustment to test the ramp in isolation. `SecondSegment`
   replaces it with the path's reported speed or the distance travelled per
