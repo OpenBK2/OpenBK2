@@ -29,6 +29,7 @@
 
 #include "AILogic_export.h"
 
+#include <algorithm>
 #include <cstdint>
 
 #include <fmt/format.h>
@@ -355,6 +356,23 @@ void CFormation::Init( const SSquadRPGStats *_pStats,
 	InitGeometries();
 
 	theGroupLogic.RegisterSegments( this, dynamic_cast<CAILogic *>( Singleton<IAILogic>() )->IsFirstTime(), true );
+}
+
+const float CFormation::GetMaxPossibleForwardSpeed() const
+{
+	// A move order can arrive before Segment updates fMaxSpeed for the new formation.
+	// Use current member bonuses so the group does not keep the previous speed for the whole order.
+	if ( soldiers.empty() )
+	{
+		return GetMaxPossibleSpeed();
+	}
+
+	float fSpeed = soldiers.front()->GetMaxPossibleForwardSpeed();
+	for ( int i = 1; i < Size(); ++i )
+	{
+		fSpeed = (std::min)( fSpeed, soldiers[i]->GetMaxPossibleForwardSpeed() );
+	}
+	return fSpeed / fSpeedCoeff;
 }
 
 void CFormation::Segment()

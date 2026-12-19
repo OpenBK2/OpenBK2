@@ -1,6 +1,7 @@
 #include "../stdafx.h"
 
 #include "../AIClassesID.h"
+#include "../AIMap.h"
 #include "../B2AI.h"
 #include "../CommonStates.h"
 #include "../DBAIConsts.h"
@@ -11,6 +12,7 @@
 #include "../Technics.h"
 #include "Common_RTS_AI/AIMap.h"
 #include "Common_RTS_AI/GroupSmoothPath.h"
+#include "Common_RTS_AI/PathFinder.h"
 #include "libdb/Db.h"
 #include "libdb/EditorDb.h"
 #include "libdb/ObjMan.h"
@@ -255,6 +257,50 @@ TEST_F( InfantryFormationModifiers, SingleSoldierSpeedTracksFormationChanges )
 	formation->ChangeGeometry( 1 );
 	formation->Segment();
 	EXPECT_FLOAT_EQ( formation->GetMaxPossibleSpeed(), 8.0f );
+}
+
+TEST_F( InfantryFormationModifiers, FirstMoveAfterChangingFormationReachesMarchSpeed )
+{
+	CObj<CAIMap> map = new CAIMap( 16, 16, 64, 2, 16 );
+	const CVec3 start( 400, 400, 0 );
+	infantry->fSpeed = 1.0f / 64;
+	infantry->fPassability = 1.0f;
+	AddSoldier( 0 );
+	AddSoldier( 0 )->RemoveStatsModifier( "test.fixture" );
+	for ( CSoldier *soldier : soldiers )
+	{
+		soldier->CBasePathUnit::Init( start, 0, map, nullptr, nullptr );
+	}
+	CAIMap *previousMap = GetAIMap();
+	SetAIMap( map );
+	formation->CBasePathUnit::Init( start, 0, map, nullptr, nullptr );
+	SetAIMap( previousMap );
+	formation->SetCurState( new CCommonPatrolState );
+	auto *groupPath = dynamic_cast<CGroupSmoothPath *>( formation->GetSmoothPath() );
+	ASSERT_NE( groupPath, nullptr );
+
+	// Group orders sample the forward speed once, before the next movement segment.
+	formation->SetMaxSpeed( 3 * infantry->fSpeed );
+	formation->ChangeGeometry( 1 );
+	const float marchSpeed = 4 * infantry->fSpeed;
+	formation->SetDesiredSpeed( formation->GetMaxPossibleForwardSpeed() );
+	EXPECT_FLOAT_EQ( formation->GetDesiredSpeed(), marchSpeed );
+	CPtr<IPath> route = CreatePathByDirection( formation->GetCenterPlain(), CVec2( 1, 0 ), CVec2( 800, 400 ), map );
+	ASSERT_TRUE( groupPath->Init( formation, route, false, true, map ) );
+	formation->Segment();
+
+	// Wait for a straggler, then regain full speed on the same path once everyone is in place.
+	groupPath->NotifyPathShift( 2 * map->GetTileSize() );
+	formation->Segment();
+	EXPECT_FLOAT_EQ( formation->GetSpeed(), marchSpeed / 2 );
+	groupPath->NotifyPathShift( 0 );
+	formation->Segment();
+	EXPECT_FLOAT_EQ( formation->GetSpeed(), marchSpeed );
+
+	// A slower unit in the same move order must still be able to limit the squad.
+	formation->SetDesiredSpeed( marchSpeed / 2 );
+	formation->Segment();
+	EXPECT_FLOAT_EQ( formation->GetSpeed(), marchSpeed / 2 );
 }
 
 TEST_F( InfantryFormationModifiers, DefaultsAndAuthoredXml )

@@ -648,6 +648,8 @@ public:
 		return fMaxSpeed / fSpeedCoeff;
 	}
 
+	AILOGIC_EXPORT const float GetMaxPossibleForwardSpeed() const override;
+
 	const CVec2 &GetAABBHalfSize() const override
 	{
 		return vAABBHalfSize;

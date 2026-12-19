@@ -312,10 +312,8 @@ void CGroupSmoothPath::AlignGeometriesToCenter()
 
 void CGroupSmoothPath::Segment( const NTimer::STime timeDiff )
 {
-	if ( fMaxPathShift > 0.0f )
-	{
-		fSpeedCoeff = (std::min)( 4.0f, (std::max)( 1.0f, fMaxPathShift / GetAIMap()->GetTileSize() ) );
-	}
+	// Release the catch-up slowdown as soon as no member reports lagging behind.
+	fSpeedCoeff = std::clamp( fMaxPathShift / GetAIMap()->GetTileSize(), 1.0f, 4.0f );
 
 	CVec2 vOldDirection = GetDirection();
 	CStandartSmoothPathBasis::Segment( timeDiff );

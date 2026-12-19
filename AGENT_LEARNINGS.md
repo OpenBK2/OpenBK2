@@ -844,6 +844,10 @@ context. Read `git diff` of every touched file before building.
   Check the formation after an active movement segment. My first partial
   load omitted field 26 and zeroed the speed divisor, so supply its normal
   value of 1 and verify the base speed before testing modifiers.
+- With `adjust_group_speed` enabled, point orders sample forward speed
+  before the first movement segment. Test that cap and the actual path
+  speed after a straggler catches up. The formation's cached maximum
+  alone misses both limits.
 - `FirstSegment` sets the timestep used by `AdjustSpeed`. Sample the speed
   right after adjustment to test the ramp in isolation. `SecondSegment`
   replaces it with the path's reported speed or the distance travelled per
