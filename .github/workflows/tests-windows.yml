@@ -33,6 +33,7 @@ jobs:
       # TextVerticalAlignment's clipping regression tests.
       # GLB_format_usage is the example glTF units GltfBounds_test loads (4 MB).
       # AIPropertyConsts_test loads the authored AI properties example as a required fixture.
+      # ExtendedStats_test loads the trailer's ExtendedStats.xdb and UnitActions.xdb.
       # UnitTransferUI reads the example pak plus these stock UI descriptor/texture directories.
       # SceneB2 embeds scripts/iconrender/icon_overrides.txt during configuration.
       - uses: actions/checkout@v6
@@ -65,6 +66,7 @@ jobs:
             Versions/Current/Data/Scene/TexAndMats/All/UI/Mission/Minimap/MP
             OBK2_Examples/ManualPlacement
             OBK2_Examples/RotateTurretAction
+            OBK2_Examples/Trailer
             OBK2_Examples/UnitTransferImpl
             OBK2_Examples/MessageParts
 

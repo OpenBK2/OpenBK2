@@ -887,3 +887,7 @@ context. Read `git diff` of every touched file before building.
   null owner during rest state interruption. When constructing these fixtures,
   restore both the general's unit info (AI unit chunk 32) and the owner
   (mechanical rest state chunk 2) before exercising death and cleanup.
+- I added a test that reads an example from disk and missed the sparse
+  checkout lists in CI. When a test needs a new fixture directory, include
+  it in both Linux jobs and the Windows test job. A full local checkout
+  can hide a missing fixture.
