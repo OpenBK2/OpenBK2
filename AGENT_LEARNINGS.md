@@ -840,6 +840,11 @@ context. Read `git diff` of every touched file before building.
 
 ## Unit movement
 
+- During a partial artillery capture, `usedSoldiers` records the original
+  infantry after the replacement crew already exists. To test interruptions,
+  restore that capture state, issue the move through the command queue and
+  advance two segments. Check membership after the first and the active
+  move after the second.
 - The soldier's speed modifier and the squad's cached speed can disagree.
   Check the formation after an active movement segment. My first partial
   load omitted field 26 and zeroed the speed divisor, so supply its normal

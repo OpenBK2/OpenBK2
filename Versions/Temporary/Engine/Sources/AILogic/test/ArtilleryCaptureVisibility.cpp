@@ -2,6 +2,7 @@
 
 #include "../AIClassesID.h"
 #include "../aiconsts.h"
+#include "../AIUnitInfoForGeneral.h"
 #include "../AnimUnit.h"
 #include "../Artillery.h"
 #include "../B2AI.h"
@@ -20,6 +21,7 @@
 #include "../UnitStates.h"
 #include "Common_RTS_AI/AIMap.h"
 #include "Common_RTS_AI/CommonPathFinder.h"
+#include "Common_RTS_AI/GroupSmoothPath.h"
 #include "Common_RTS_AI/StaticPath.h"
 #include "libdb/Db.h"
 #include "libdb/EditorDb.h"
@@ -634,6 +636,137 @@ TEST_P( ArtillerySetup, FastSetupLeavesTransportPackedUntilExplicitlyDeployed )
 }
 
 INSTANTIATE_TEST_SUITE_P( BothHumanViewpoints, ArtillerySetup, testing::Values( 0, 1 ) );
+
+class InfantryCrewTransfer : public ArtillerySetup
+{
+protected:
+	CPtr<CFormation> source;
+	CPtr<CSoldier> transferred;
+	CPtr<CSoldier> remaining;
+	CPtr<CAICommand> move;
+
+	void PrepareTransfer( bool gunPresent = true, bool splitCrew = true )
+	{
+		// Resume the tick after the replacement crew was created, before the original men disappear.
+		source = MakeObject<CFormation>( 0x1108D498 );
+		transferred = MakeObject<CSoldier>( AI_INFANTRY );
+		remaining = MakeObject<CSoldier>( AI_INFANTRY );
+		std::vector<CPtr<CSoldier>> members{ transferred, remaining };
+		auto *squad = MakeRecord<NDb::SSquadRPGStats>( "SquadRPGStats" );
+		squad->formations.resize( 1 );
+		CDBPtr<NDb::SSquadRPGStats> squadStats = squad;
+		CArray1Bit available( 128 );
+		available.FillZero();
+		available.SetData( ACTION_COMMAND_MOVE_TO );
+		LoadFields( source,
+		            [&]( IBinSaver &saver )
+		            {
+									saver.Add( 4, &available );
+									saver.Add( 8, &squadStats );
+									saver.Add( 24, &members );
+								} );
+		source->nUniqueID = 103;
+		source->CBasePathUnit::Init( CVec3( 400, 400, 0 ), 0, map, nullptr, nullptr );
+		auto *path = dynamic_cast<CGroupSmoothPath *>( source->GetSmoothPath() );
+		ASSERT_NE( path, nullptr );
+		path->AddGeometry( { SGeometryCellInfo( CVec2( 0, 16 ), -1 ), SGeometryCellInfo( CVec2( 0, -16 ), -1 ) } );
+		auto *infantry = MakeRecord<NDb::SInfantryRPGStats>( "InfantryRPGStats" );
+		auto *actions = MakeRecord<NDb::SUnitActions>( "UnitActions" );
+		actions->availCommands.SetData( ACTION_COMMAND_MOVE_TO );
+		actions->availCommands.SetData( ACTION_COMMAND_STOP );
+		infantry->pActions = actions;
+		CDBPtr<NDb::SInfantryRPGStats> infantryStats = infantry;
+		int id = 104;
+		for ( CSoldier *member : members )
+		{
+			CPtr<CAIUnitInfoForGeneral> info = MakeObject<CAIUnitInfoForGeneral>( 0x1508D4AC );
+			SFields ai{ [&]( IBinSaver &saver ) { saver.Add( 32, &info ); } };
+			SFields fields{ [&]( IBinSaver &saver )
+			                {
+												saver.Add( 1, &ai );
+												saver.Add( 4, &infantryStats );
+												saver.Add( 6, &guns );
+												saver.Add( 18, &source );
+											} };
+			LoadFields( member, [&]( IBinSaver &saver ) { saver.Add( 1, &fields ); } );
+			member->nUniqueID = id++;
+			member->CBasePathUnit::Init( CVec3( 400, 400, 0 ), 0, map, nullptr, nullptr );
+			member->SetCurState( MakeObject<IUnitState>( 0x1915DB80 ) );
+			ASSERT_TRUE( path->AddUnit( member, -1 ) );
+		}
+
+		auto *capture = MakeObject<IUnitState>( 0x1108D4C0 );
+		std::vector<CPtr<CAIUnit>> used;
+		if ( splitCrew )
+		{
+			used.push_back( transferred.GetPtr() );
+		}
+		CPtr<CArtillery> gun = gunPresent ? artillery.GetPtr() : nullptr;
+		LoadFields( capture,
+		            [&]( IBinSaver &saver )
+		            {
+									saver.Add( 3, &source );
+									saver.Add( 4, &gun );
+									saver.Add( 5, &used );
+								} );
+		source->SetCurState( capture );
+		move = MakeObject<CAICommand>( 0x1108D44D );
+		move->ToUnitCmd() = SAIUnitCmd( ACTION_COMMAND_MOVE_TO, CVec2( 900, 400 ) );
+		ASSERT_TRUE( transferred->IsAlive() );
+		ASSERT_FALSE( source->IsCurCmdFinished() );
+	}
+};
+
+TEST_P( InfantryCrewTransfer, LegacyMoveCanInterruptBeforeRemoval )
+{
+	ASSERT_FALSE( constants->bDisableInfantryDuplication );
+	ASSERT_NO_FATAL_FAILURE( PrepareTransfer() );
+	source->UnitCommand( move, false, false );
+	EXPECT_TRUE( source->IsCurCmdFinished() );
+	EXPECT_EQ( source->GetNextCommand(), move.GetPtr() );
+	EXPECT_EQ( source->Size(), 2 );
+	EXPECT_TRUE( transferred->IsAlive() );
+}
+
+TEST_P( InfantryCrewTransfer, MoveWaitsForRemovalAndKeepsTheRemainingSoldier )
+{
+	constants->bDisableInfantryDuplication = true;
+	ASSERT_NO_FATAL_FAILURE( PrepareTransfer() );
+	source->UnitCommand( move, false, false );
+	EXPECT_FALSE( source->IsCurCmdFinished() );
+	source->Segment();
+	EXPECT_TRUE( source->IsCurCmdFinished() );
+	EXPECT_EQ( source->GetNextCommand(), move.GetPtr() );
+	EXPECT_FALSE( transferred->IsAlive() );
+	ASSERT_EQ( source->Size(), 1 );
+	EXPECT_EQ( ( *source )[0], remaining.GetPtr() );
+	EXPECT_TRUE( remaining->IsAlive() );
+	EXPECT_TRUE( soldier->IsAlive() );
+	source->Segment();
+	EXPECT_EQ( source->GetCurCmd(), move.GetPtr() );
+	EXPECT_EQ( source->GetState()->GetName(), EUSN_MOVE );
+}
+
+TEST_P( InfantryCrewTransfer, LosingTheGunDoesNotUndoAnExistingSplit )
+{
+	constants->bDisableInfantryDuplication = true;
+	ASSERT_NO_FATAL_FAILURE( PrepareTransfer( false ) );
+	source->Segment();
+	EXPECT_FALSE( transferred->IsAlive() );
+	EXPECT_EQ( source->Size(), 1 );
+}
+
+TEST_P( InfantryCrewTransfer, WholeSquadCaptureRemainsInterruptible )
+{
+	constants->bDisableInfantryDuplication = true;
+	ASSERT_NO_FATAL_FAILURE( PrepareTransfer( true, false ) );
+	source->UnitCommand( move, false, false );
+	EXPECT_TRUE( source->IsCurCmdFinished() );
+	EXPECT_EQ( source->GetNextCommand(), move.GetPtr() );
+	EXPECT_EQ( source->Size(), 2 );
+}
+
+INSTANTIATE_TEST_SUITE_P( BothHumanViewpoints, InfantryCrewTransfer, testing::Values( 0, 1 ) );
 
 TEST( ArtilleryAnimation, PushAndRotateUseTheSameDurationInBothDirections )
 {

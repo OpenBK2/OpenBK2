@@ -2,6 +2,7 @@
 
 #include "Artillery.h"
 #include "ArtilleryPaths.h"
+#include "B2AI.h"
 #include "Bridge.h"
 #include "BridgeCreation.h"
 #include "Building.h"
@@ -9,6 +10,7 @@
 #include "Common_RTS_AI/PathFinder.h"
 #include "Common_RTS_AI/StandartDirPath.h"
 #include "Common_RTS_AI/StaticMapHeights.h"
+#include "DBAIConsts.h"
 #include "EntrenchmentCreation.h"
 #include "FeedbackSystem.h"
 #include "Formation.h"
@@ -3017,9 +3019,22 @@ CFormationCaptureArtilleryState::CFormationCaptureArtilleryState( class CFormati
 	}
 }
 
+bool CFormationCaptureArtilleryState::MustFinishCrewTransfer() const
+{
+	if ( usedSoldiers.empty() )
+	{
+		return false;
+	}
+
+	const IAILogic *pAI = Singleton<IAILogic>();
+	const NDb::SAIGameConsts *pConsts = pAI ? pAI->GetAIConsts() : nullptr;
+	return pConsts && pConsts->bDisableInfantryDuplication;
+}
+
 void CFormationCaptureArtilleryState::Segment()
 {
-	if ( !IsValidObj( pArtillery ) )
+	// The separate crew already exists, even if the gun was destroyed before this tick.
+	if ( !IsValidObj( pArtillery ) && !MustFinishCrewTransfer() )
 	{
 		pUnit->SetCommandFinished();
 		pUnit->SetSelectable( pUnit->GetPlayer() == theDipl.GetMyNumber(), true );
@@ -3075,6 +3090,12 @@ void CFormationCaptureArtilleryState::Segment()
 
 ETryStateInterruptResult CFormationCaptureArtilleryState::TryInterruptState( class CAICommand *pCommand )
 {
+	// Keep the next order queued until Segment removes the soldiers replaced by the new crew.
+	if ( MustFinishCrewTransfer() )
+	{
+		return TSIR_YES_WAIT;
+	}
+
 	pUnit->SetCommandFinished();
 	return TSIR_YES_IMMIDIATELY;
 }

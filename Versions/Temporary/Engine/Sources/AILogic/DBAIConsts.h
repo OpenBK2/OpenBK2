@@ -657,6 +657,7 @@ namespace NDb
 		bool bAutoEnableExactShot;
 		int nRotateTurretHoldTime;
 		bool bCutSetupTimes;
+		bool bDisableInfantryDuplication;
 
 		SAIGameConsts() :
 			__dwCheckSum( 0 ),
@@ -669,7 +670,8 @@ namespace NDb
 			eAreaDamageSystem( Legacy ),
 			bAutoEnableExactShot( false ),
 			nRotateTurretHoldTime( 500 ),
-			bCutSetupTimes( false )
+			bCutSetupTimes( false ),
+			bDisableInfantryDuplication( false )
 		{ }
 		//
 		int GetTypeID() const override { return typeID; }

@@ -1698,6 +1698,8 @@ class CFormationCaptureArtilleryState : public IUnitState, public CStatusUpdates
 		return 0;
 	}
 
+	bool MustFinishCrewTransfer() const;
+
 public:
 	static IUnitState *Instance( class CFormation *_pUnit, CArtillery *pArtillery, const bool bUseFormationPart );
 

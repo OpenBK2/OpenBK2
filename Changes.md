@@ -1,6 +1,8 @@
 
 # Changes to the game
 
+- Set `AIGameConsts.DisableInfantryDuplication` to `true` to prevent infantry duplication when taking a gun. Once a separate crew forms, the original squad removes the transferred soldiers before following its next order. The default is `false`, which keeps the original behavior.
+
 - Units can set `NighttimeModifier` and `BadWeatherModifier` independently on `UnitBaseRPGStats`. Each `UnitStatsModifier` replaces the entire global modifier for that condition, including sight and dispersion. Leave a field empty to keep the global setting, or link a neutral modifier to ignore that condition. Night and bad weather still stack. Units arriving as bad weather clears now lose the weather penalty at the same time as existing units.
 
 - Artillery packing and deployment animations for ordinary movement now use `UninstallRotate`, matching the simulation. Set `AIGameConsts.CutSetupTimes` to `true` to start the configured timers on the first eligible simulation tick and skip the random 1.5 to 2 second wait after moving or turning. The default is `false`. Towing times are unchanged.

@@ -62,6 +62,8 @@ protected:
 		std::filesystem::copy_file( AI_PROPERTIES_EXAMPLE_FILE, directory / "properties.xdb" );
 		std::ofstream( directory / "legacy.xdb" ) << "<AIGameConsts/>";
 		std::ofstream( directory / "fast-setup.xdb" ) << "<AIGameConsts><CutSetupTimes>true</CutSetupTimes></AIGameConsts>";
+		std::ofstream( directory / "crew.xdb" )
+				<< "<AIGameConsts><DisableInfantryDuplication>true</DisableInfantryDuplication></AIGameConsts>";
 		std::ofstream( directory / "auto-exact-shot.xdb" )
 				<< "<AIGameConsts><AutoEnableExactShot>true</AutoEnableExactShot></AIGameConsts>";
 		std::ofstream( directory / "partial.xdb" )
@@ -71,7 +73,7 @@ protected:
 		NVFS::SetMainFileCreator( NVFS::CreateWinFileCreator( root ) );
 		ASSERT_TRUE( NDb::OpenDatabase( NVFS::GetMainVFS(), NVFS::GetMainFileCreator(), NDb::DATABASE_MODE_EDITOR ) );
 		for ( const char *name :
-		      { "properties.xdb", "legacy.xdb", "partial.xdb", "auto-exact-shot.xdb", "fast-setup.xdb" } )
+		      { "properties.xdb", "legacy.xdb", "partial.xdb", "auto-exact-shot.xdb", "fast-setup.xdb", "crew.xdb" } )
 		{
 			ASSERT_TRUE( NDb::RegisterResourceFile( name ) );
 		}
@@ -192,6 +194,26 @@ TEST_F( AIPropertyConsts, CutSetupTimesIsOptInAndAffectsChecksum )
 	// Older packed records omit this chunk.
 	LoadFields( constants, []( IBinSaver & ) {} );
 	EXPECT_FALSE( constants->bCutSetupTimes );
+}
+
+TEST_F( AIPropertyConsts, DisableInfantryDuplicationIsOptInAndAffectsChecksum )
+{
+	const auto *legacy = NDb::Get<NDb::SAIGameConsts>( CDBID( "legacy.xdb" ) );
+	const auto *enabled = NDb::Get<NDb::SAIGameConsts>( CDBID( "crew.xdb" ) );
+	ASSERT_NE( legacy, nullptr );
+	ASSERT_NE( enabled, nullptr );
+	EXPECT_FALSE( legacy->bDisableInfantryDuplication );
+	EXPECT_TRUE( enabled->bDisableInfantryDuplication );
+	EXPECT_NE( legacy->CalcCheckSum(), enabled->CalcCheckSum() );
+
+	auto *constants = Record<NDb::SAIGameConsts>( "AIGameConsts" );
+	ASSERT_NE( constants, nullptr );
+	EXPECT_FALSE( constants->bDisableInfantryDuplication );
+	bool disableDuplication = true;
+	LoadFields( constants, [&]( IBinSaver &saver ) { saver.Add( 28, &disableDuplication ); } );
+	EXPECT_TRUE( constants->bDisableInfantryDuplication );
+	LoadFields( constants, []( IBinSaver & ) {} );
+	EXPECT_FALSE( constants->bDisableInfantryDuplication );
 }
 
 TEST_F( AIPropertyConsts, ExactShotAutocastDefaultsOffInOldXmlAndBinaryRecords )

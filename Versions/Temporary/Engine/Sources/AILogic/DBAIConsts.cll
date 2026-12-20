@@ -504,5 +504,7 @@ class SAIGameConsts
 	int _RotateTurretHoldTime = 500;
 	// Skip the random idle delay after artillery moves or turns. The unit's configured setup time still applies.
 	bool _CutSetupTimes = false;
+	// Prevent new orders from keeping infantry already transferred to a gun crew.
+	bool _DisableInfantryDuplication = false;
 };
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

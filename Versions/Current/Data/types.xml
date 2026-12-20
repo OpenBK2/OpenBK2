@@ -960,6 +960,21 @@
 						<Type>00000000</Type>
 					</ComplexDefaultValue>
 				</Item>
+				<Item>
+					<Type>d0010000</Type>
+					<Name>DisableInfantryDuplication</Name>
+					<ChunkID>28</ChunkID>
+					<Description>Prevent new orders from keeping infantry already transferred to a gun crew.</Description>
+					<Constraints />
+					<Attributes />
+					<DefaultValue>
+						<Type>04000000</Type>
+						<Data>false</Data>
+					</DefaultValue>
+					<ComplexDefaultValue>
+						<Type>00000000</Type>
+					</ComplexDefaultValue>
+				</Item>
 			</Fields>
 			<TypeID>285691072</TypeID>
 		</Item>
