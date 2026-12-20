@@ -12,6 +12,7 @@ class CUnitGuns;
 class CSoldier;
 class CFormation;
 class CArtillery;
+class CTrailer;
 class CEntrenchmentTankPit;
 class CSupportAAGun;
 
@@ -45,6 +46,8 @@ class CMilitaryCar : public CAIUnit
 	bool bCanUnload = {}; // if entrance point is locked - disable unload
 
 	CSupportAAGuns supportAAGuns;
+	// Permanent map/reinforcement link, separate from a deployable artillery load.
+	CPtr<CTrailer> pTrailer;
 
 public:
 	ZEND int operator&( IBinSaver &f ) override
@@ -62,11 +65,14 @@ public:
 		f.Add( 11, &boardOrder );
 		f.Add( 12, &bCanUnload );
 		f.Add( 13, &supportAAGuns );
+		f.Add( 14, &pTrailer );
 		return 0;
 	}
 
 private:
-	//
+	friend class CTrailer;
+	void UpdateTrailerAmmo();
+
 	// координаты пассажира n
 	const CVec2 GetPassengerCoordinates( const int n );
 
@@ -208,8 +214,13 @@ public:
 		return GetTowedArtillery() == 0 && GetMovementPlane() == PLANE_TERRAIN;
 	}
 
-	const CVec2 GetHookPoint() const;
-	const CVec3 GetHookPoint3D() const;
+	CTrailer *GetTrailer() const
+	{
+		return pTrailer;
+	}
+
+	bool AttachTrailer( CTrailer *pUnit );
+	void ChangePlayer( uint8_t cPlayer ) override;
 
 	// killed: this unit + all units inside
 	void SendNTotalKilledUnits( const int nPlayerOfShoot,
@@ -261,6 +272,97 @@ public:
 
 	const bool CanUnitTrampled( const CBasePathUnit *pTramplerUnit ) const override;
 	void GetPlacement( struct SAINotifyPlacement *pPlacement, const NTimer::STime timeDiff ) override;
+};
+
+// A trailer has its own damage and visibility, but no orders, crew or weapons.
+class CTrailer : public CMilitaryCar
+{
+	OBJECT_BASIC_METHODS( CTrailer );
+
+	void PrepareToDelete() override;
+
+public:
+	int operator&( IBinSaver &f ) override
+	{
+		f.Add( 1, (CMilitaryCar *)this );
+		return 0;
+	}
+
+	IStatesFactory *GetStatesFactory() const override;
+
+	CArtillery *GetTowedArtillery() const override
+	{
+		return nullptr;
+	}
+
+	void SetSelectable( bool, bool bSendToWorld ) override
+	{
+		CCommonUnit::SetSelectable( false, bSendToWorld );
+	}
+
+	bool CanCommandBeExecuted( CAICommand * ) override
+	{
+		return false;
+	}
+
+	bool CanCommandBeExecutedByStats( int ) const override
+	{
+		return false;
+	}
+
+	bool CanMoveAfterUserCommand() const override
+	{
+		return false;
+	}
+
+	const bool CanMove() const override
+	{
+		return false;
+	}
+
+	const bool CanRotate() const override
+	{
+		return false;
+	}
+
+	const float GetSightRadius() const override
+	{
+		return 0.0f;
+	}
+
+	float GetPriceMax() const override
+	{
+		return 0.0f;
+	}
+
+	const ECollidingType GetCollidingType( CBasePathUnit * ) const override
+	{
+		return ECT_NONE;
+	}
+
+	const bool IsIdle() const override;
+
+	const bool IsStaticUnit() const override
+	{
+		// Even a zero-speed trailer moves with its host.
+		return false;
+	}
+
+	const bool CanLockTiles() const override
+	{
+		// Its host must be able to reverse through the trailer's previous footprint.
+		return false;
+	}
+
+	const uint32_t GetNormale( const CVec2 & ) const override
+	{
+		return GetTowedNormal();
+	}
+
+	const uint32_t GetNormale() const override
+	{
+		return GetTowedNormal();
+	}
 };
 
 // может сидеть в TankPit. при любой команде, которая может привести к движению этого юнита

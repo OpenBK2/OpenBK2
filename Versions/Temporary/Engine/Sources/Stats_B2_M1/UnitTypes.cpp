@@ -127,6 +127,8 @@ enum EUnitRPGType ReMapRPGType( enum EDBUnitRPGType eType )
 			return RPG_TYPE_TRAIN_ARMOR;
 		case DB_RPG_TYPE_AVIA_STRAT_BOMBER:
 			return RPG_TYPE_AVIA_STRAT_BOMBER;
+		case DB_RPG_TYPE_TRAILER:
+			return RPG_TYPE_TRAILER;
 		case DB_RPG_TYPE_AVIA_HELICOPTER:
 			return RPG_TYPE_AVIA_HELICOPTER;
 		default:

@@ -102,6 +102,7 @@ bool InspectTransferUnit( int nID, int nSourcePlayer, std::vector<int> *pRelated
 		{
 			AddRelatedUnit( pCar->GetBoarded( i ), pRelated );
 		}
+		AddRelatedUnit( pCar->GetTrailer(), pRelated );
 		AddRelatedUnit( pCar->GetTowedArtillery(), pRelated );
 		AddRelatedUnit( pCar->GetTowedArtilleryCrew(), pRelated );
 	}

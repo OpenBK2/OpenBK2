@@ -33,7 +33,7 @@ REGISTER_SAVELOAD_CLASS( AILOGIC, 0x1108D4D7, CArtilleryRestState );
 REGISTER_SAVELOAD_CLASS( AILOGIC, 0x1108D4D8, CArtilleryAttackAviationState );
 REGISTER_SAVELOAD_CLASS( AILOGIC, 0x1108D4A2, CArtilleryInstallTransportState );
 REGISTER_SAVELOAD_CLASS( AILOGIC, 0x1108D4A4, CArtilleryUninstallTransportState );
-REGISTER_SAVELOAD_CLASS( AILOGIC, 0x1108D4A5, CArtilleryBeingTowedState );
+REGISTER_SAVELOAD_CLASS( AILOGIC, 0x1108D4A5, CBeingTowedState );
 REGISTER_SAVELOAD_CLASS( AILOGIC, 0x1108D4A6, CArtilleryStatesFactory );
 REGISTER_SAVELOAD_CLASS( AILOGIC, 0x1108D4A7, CArtilleryMoveToState );
 REGISTER_SAVELOAD_CLASS( AILOGIC, 0x1108D4A8, CArtilleryTurnToPointState );
@@ -212,7 +212,7 @@ IUnitState *CArtilleryStatesFactory::ProduceState( class CQueueUnit *pObj, CAICo
 		case ACTION_MOVE_BEING_TOWED:
 		{
 			CONVERT_OBJECT( CAITransportUnit, pTransport, GetObjectByCmd( cmd ), "Wrong unit to attach artillery" );
-			pResult = CArtilleryBeingTowedState::Instance( pArtillery, pTransport );
+			pResult = CBeingTowedState::Instance( pArtillery, pTransport );
 		}
 
 		break;
@@ -1626,54 +1626,75 @@ const CVec2 CArtilleryUninstallTransportState::GetPurposePoint() const
 }
 
 //*******************************************************************
-//*										CArtilleryBeingTowedState											*
+//*										CBeingTowedState											*
 //*******************************************************************
 
-IUnitState *CArtilleryBeingTowedState::Instance( class CArtillery *pArtillery, class CAITransportUnit *pTransport )
+IUnitState *CBeingTowedState::Instance( class CAIUnit *pTowedUnit, class CMilitaryCar *pTransport )
 {
-	return new CArtilleryBeingTowedState( pArtillery, pTransport );
+	return new CBeingTowedState( pTowedUnit, pTransport );
 }
 
-CArtilleryBeingTowedState::CArtilleryBeingTowedState( CArtillery *pArtillery, CAITransportUnit *_pTransport )
-	: pArtillery( pArtillery )
+CBeingTowedState::CBeingTowedState( CAIUnit *pTowedUnit, CMilitaryCar *_pTransport )
+	: pTowedUnit( pTowedUnit )
 	, pTransport( _pTransport )
-	, wLastTagDir( _pTransport->GetFrontDirection() )
-	, vLastTagCenter( _pTransport->GetCenterPlain() )
+	, wLastTagDir( _pTransport ? _pTransport->GetFrontDirection() : 0 )
+	, vLastTagCenter( _pTransport ? _pTransport->GetCenterPlain() : VNULL2 )
 	, bInterrupted( false )
 	, timeLastUpdate( curTime )
 {
-	pArtillery->SetSelectable( false, true );
+	// A trailer is created before InitLinks resolves the other end of the hitch.
+	if ( !pTransport )
+	{
+		return;
+	}
+	pTowedUnit->SetSelectable( false, true );
 
-	pPath = new CArtilleryBeingTowedPath( 0.0f, pArtillery->GetCenterPlain(), VNULL2 );
-	pPath->Init( 0.0f, pArtillery->GetCenterPlain(), VNULL2 );
-	pArtillery->SetSmoothPath( pPath );
+	pPath = new CArtilleryBeingTowedPath( 0.0f, pTowedUnit->GetCenterPlain(), VNULL2 );
+	pPath->Init( 0.0f, pTowedUnit->GetCenterPlain(), VNULL2 );
+	pTowedUnit->SetSmoothPath( pPath );
 	// SetDirectionVec below is the travel direction; this selects which end faces the truck.
-	pArtillery->SetGoForward( pArtillery->IsForwardTowed() );
+	const auto *pGun = dynamic_cast<CArtillery *>( pTowedUnit );
+	pTowedUnit->SetGoForward( !pGun || pGun->IsForwardTowed() );
 
-	updater.AddUpdate( 0, ACTION_NOTIFY_PLACEMENT, pArtillery, -1 );
+	updater.AddUpdate( 0, ACTION_NOTIFY_PLACEMENT, pTowedUnit, -1 );
 }
 
-void CArtilleryBeingTowedState::Segment()
+void CBeingTowedState::Segment()
 {
+	if ( !pPath )
+	{
+		return;
+	}
+	if ( !IsValidObj( pTransport ) && pTowedUnit->GetStats()->etype == RPG_TYPE_TRAILER )
+	{
+		pTowedUnit->Die( false, 0 );
+		return;
+	}
 	if ( !IsValidObj( pTransport ) )
 	{
-		pArtillery->ChangePlayer( theDipl.GetNeutralPlayer() );
+		pTowedUnit->ChangePlayer( theDipl.GetNeutralPlayer() );
 		TryInterruptState( 0 );
 	}
 	// изменилось положение буксира
 	else if ( wLastTagDir != pTransport->GetFrontDirection() || vLastTagCenter != pTransport->GetCenterPlain() )
 	{
-		CVec2 vFormerPos( pArtillery->GetCenterPlain() );
+		CVec2 vFormerPos( pTowedUnit->GetCenterPlain() );
 
 		const CVec2 tagUnitDir = GetVectorByDirection( pTransport->GetFrontDirection() );
 		const CVec2 hookPoint = pTransport->GetHookPoint();
 
 		// новое направление
-		CVec2 newDirVec = hookPoint - pArtillery->GetCenterPlain();
+		CVec2 newDirVec = hookPoint - pTowedUnit->GetCenterPlain();
 
 		// если начало движения и тягач не попал точкой прицепления в точку прицепления артиллерии (точка ближе, чем надо)
 		bool bZeroSpeed = false;
-		if ( newDirVec * tagUnitDir < 0 )
+		// Backing up pushes a trailer. Keep it aligned instead of letting the hitch fold through the tank.
+		if ( pTowedUnit->GetStats()->etype == RPG_TYPE_TRAILER &&
+		     ( !pTransport->IsGoForward() || newDirVec * tagUnitDir <= 0 ) )
+		{
+			newDirVec = tagUnitDir;
+		}
+		else if ( newDirVec * tagUnitDir < 0 )
 		{
 			bZeroSpeed = true;
 			const CVec2 perpVec( -tagUnitDir.y, tagUnitDir.x );
@@ -1688,60 +1709,72 @@ void CArtilleryBeingTowedState::Segment()
 			}
 		}
 
-		pArtillery->SetDirectionVec( newDirVec );
+		pTowedUnit->SetDirectionVec( newDirVec );
 
 		wLastTagDir = pTransport->GetFrontDirection();
 		vLastTagCenter = pTransport->GetCenterPlain();
 
-		const CVec2 vArtilleryHookPoint = pArtillery->GetHookPoint();
-		const CVec2 vShiftFromHookPointToArtillery = pArtillery->GetCenterPlain() - vArtilleryHookPoint;
+		const CVec2 vArtilleryHookPoint = pTowedUnit->GetHookPoint();
+		const CVec2 vShiftFromHookPointToArtillery = pTowedUnit->GetCenterPlain() - vArtilleryHookPoint;
 		const CVec2 coord = hookPoint + vShiftFromHookPointToArtillery;
 
-		pArtillery->SetCenter( CVec3( coord.x, coord.y, GetHeights()->GetZ( coord ) ) );
+		pTowedUnit->SetCenter( CVec3( coord.x, coord.y, GetHeights()->GetZ( coord ) ) );
 
-		const float fSpeed = ( bZeroSpeed ? 0 : fabs( coord - vFormerPos ) ) / ( curTime - timeLastUpdate );
-		pPath->Init( fSpeed, coord, ( coord - vFormerPos ) / ( curTime - timeLastUpdate ) );
-		pArtillery->SetSmoothPath( pPath );
-		pArtillery->UnlockTiles();
+		const auto elapsed = curTime - timeLastUpdate;
+		const float fSpeed = bZeroSpeed || !elapsed ? 0 : fabs( coord - vFormerPos ) / elapsed;
+		pPath->Init( fSpeed, coord, elapsed ? ( coord - vFormerPos ) / elapsed : VNULL2 );
+		pTowedUnit->SetSmoothPath( pPath );
+		pTowedUnit->UnlockTiles();
 	}
 	else
 	{
-		pPath->Init( 0.0f, pArtillery->GetCenterPlain(), VNULL2 );
-		pArtillery->LockTiles();
+		pPath->Init( 0.0f, pTowedUnit->GetCenterPlain(), VNULL2 );
+		pTowedUnit->LockTiles();
 	}
 
 	timeLastUpdate = curTime;
 }
 
-ETryStateInterruptResult CArtilleryBeingTowedState::TryInterruptState( CAICommand *pCommand )
+ETryStateInterruptResult CBeingTowedState::TryInterruptState( CAICommand *pCommand )
 {
+	// Only artillery can leave this state to deploy.
+	if ( pTowedUnit->GetStats()->etype == RPG_TYPE_TRAILER )
+	{
+		// Bridge deaths can remove the wreck through the normal disappearance command.
+		if ( pCommand && pCommand->ToUnitCmd().nCmdType == ACTION_COMMAND_DISAPPEAR )
+		{
+			pTowedUnit->SetCommandFinished();
+			return TSIR_YES_IMMIDIATELY;
+		}
+		return TSIR_NO_COMMAND_INCOMPATIBLE;
+	}
 	if ( pCommand == 0 )
 	{
 		if ( IsValidObj( pTransport ) )
 		{
-			pArtillery->SetSelectable( false, true );
+			pTowedUnit->SetSelectable( false, true );
 		}
 
-		pArtillery->SetGoForward( true );
+		pTowedUnit->SetGoForward( true );
 		bInterrupted = true;
-		pArtillery->SetCommandFinished();
-		pArtillery->RestoreSmoothPath();
-		pArtillery->Stop();
-		pArtillery->LockTiles();
+		pTowedUnit->SetCommandFinished();
+		pTowedUnit->RestoreSmoothPath();
+		pTowedUnit->Stop();
+		pTowedUnit->LockTiles();
 
-		updater.AddUpdate( 0, ACTION_NOTIFY_PLACEMENT, pArtillery, -1 );
+		updater.AddUpdate( 0, ACTION_NOTIFY_PLACEMENT, pTowedUnit, -1 );
 
 		return TSIR_YES_IMMIDIATELY;
 	}
 	return TSIR_NO_COMMAND_INCOMPATIBLE;
 }
 
-const CVec2 CArtilleryBeingTowedState::GetPurposePoint() const
+const CVec2 CBeingTowedState::GetPurposePoint() const
 {
-	return pArtillery->GetCenterPlain();
+	return pTowedUnit->GetCenterPlain();
 }
 
-CAITransportUnit *CArtilleryBeingTowedState::GetTowingTransport() const
+CMilitaryCar *CBeingTowedState::GetTowingTransport() const
 {
 	return pTransport;
 }

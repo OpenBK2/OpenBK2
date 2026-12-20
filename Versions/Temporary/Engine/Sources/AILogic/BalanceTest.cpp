@@ -185,8 +185,7 @@ void CBalanceTest::UnitDead( CAIUnit *pUnit )
 	{
 		for ( int i = 0; i < pUnit->GetNCommonGuns(); ++i )
 		{
-			const SBaseGunRPGStats &rStats = pUnit->GetCommonGunStats( i );
-			if ( rStats.nAmmo != pUnit->GetNAmmo( i ) )
+			if ( pUnit->GetMaxAmmo( i ) != pUnit->GetNAmmo( i ) )
 			{
 				shoot[nPlayer] = true;
 				break;
@@ -214,8 +213,7 @@ void CBalanceTest::CollectBalanceTestData( int nIteration )
 					{
 						for ( int i = 0; i < pUnit->GetNCommonGuns(); ++i )
 						{
-							const SBaseGunRPGStats &rStats = pUnit->GetCommonGunStats( i );
-							if ( rStats.nAmmo != pUnit->GetNAmmo( i ) )
+							if ( pUnit->GetMaxAmmo( i ) != pUnit->GetNAmmo( i ) )
 							{
 								shoot[nPlayer] = true;
 								break;

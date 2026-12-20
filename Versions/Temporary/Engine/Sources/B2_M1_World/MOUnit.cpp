@@ -247,6 +247,7 @@ CMOUnit::AIUpdateRPGStats( const SAINotifyRPGStats &stats, struct IClientAckMana
 			ammo.pWeapon = updateAmmo.pStats;
 			ammo.nWeaponCount = 1;
 			ammo.nAmmo = updateAmmo.nAmmo;
+			ammo.nTrailerAmmo = updateAmmo.nTrailerAmmo;
 			ammo.reloads.push_back( updateAmmo.reload );
 			ammos.push_back( ammo );
 		}
@@ -255,11 +256,13 @@ CMOUnit::AIUpdateRPGStats( const SAINotifyRPGStats &stats, struct IClientAckMana
 			SAmmo &ammo = *iAmmo;
 			++ammo.nWeaponCount;
 			ammo.nAmmo += updateAmmo.nAmmo;
+			ammo.nTrailerAmmo += updateAmmo.nTrailerAmmo;
 			ammo.reloads.push_back( updateAmmo.reload );
 		}
 	}
 
-	if ( pAckManager && nNewCurAmmo < nMaxAmmo / 3 && nCurAmmo >= nMaxAmmo / 3 )
+	const int nCapacity = GetAmmoCapacity();
+	if ( pAckManager && nNewCurAmmo < nCapacity / 3 && nCurAmmo >= nCapacity / 3 )
 	{
 		if ( NGlobal::GetVar( "m1", 0 ).GetFloat() == 0 )
 		{
@@ -375,6 +378,23 @@ int CMOUnit::GetWeaponAmmo( const NDb::SWeaponRPGStats *pWeapon ) const
 	std::vector<SAmmo>::const_iterator iAmmo = find_if( ammos.begin(), ammos.end(), SAmmoCompare( pWeapon ) );
 	NI_VERIFY( iAmmo != ammos.end(), "Wrong weapon", return 0 );
 	return iAmmo->nAmmo;
+}
+
+int CMOUnit::GetTrailerAmmo( const NDb::SWeaponRPGStats *pWeapon ) const
+{
+	const auto it = find_if( ammos.begin(), ammos.end(), SAmmoCompare( pWeapon ) );
+	return it == ammos.end() ? 0 : it->nTrailerAmmo;
+}
+
+int CMOUnit::GetAmmoCapacity() const
+{
+	// Base capacity is fixed at creation. Each RPG update replaces all live trailer bonuses.
+	int nCapacity = nMaxAmmo;
+	for ( const SAmmo &ammo : ammos )
+	{
+		nCapacity += ammo.nTrailerAmmo;
+	}
+	return nCapacity;
 }
 
 int CMOUnit::GetWeaponAmmoTotal() const

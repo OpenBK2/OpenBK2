@@ -349,7 +349,7 @@ bool CFormationRepairUnitState::CheckUnit( CAIUnit *pU,
 		}
 
 		if ( ( ::IsArmor( type ) || ::IsArtillery( type ) || ::IsTrain( type ) || ::IsTransport( type ) ||
-		       ::IsSPG( type ) ) &&
+		       ::IsSPG( type ) || type == RPG_TYPE_TRAILER ) &&
 		     pU->IsIdle() )
 		{
 			//CRAP{ OTKAZALSA OT PUTI, TORMOZILO
@@ -816,7 +816,7 @@ void CFormationResupplyUnitState::Segment()
 			bSayAck = false;
 			for ( int i = 0; i < pUnitInQuiestion->GetNCommonGuns(); ++i )
 			{
-				if ( pUnitInQuiestion->GetNAmmo( i ) == 0 )
+				if ( pUnitInQuiestion->GetMaxAmmo( i ) > 0 && pUnitInQuiestion->GetNAmmo( i ) == 0 )
 				{
 					bSayAck = true;
 					break;
@@ -843,8 +843,9 @@ void CFormationResupplyUnitState::Segment()
 				for ( int i = 0; i < pUnitInQuiestion->GetNCommonGuns(); ++i )
 				{
 					const SBaseGunRPGStats &rStats = pUnitInQuiestion->GetCommonGunStats( i );
-					int iAmmoNeeded = rStats.nAmmo - pUnitInQuiestion->GetNAmmo( i );
-					if ( 0 != iAmmoNeeded )
+					// The trailer can be destroyed while the engineers are working.
+					const int iAmmoNeeded = pUnitInQuiestion->GetMaxAmmo( i ) - pUnitInQuiestion->GetNAmmo( i );
+					if ( iAmmoNeeded > 0 )
 					{ //need resupply
 						min1AmmoCost =
 								( min1AmmoCost == 0 || rStats.fReloadCost < min1AmmoCost ) ? rStats.fReloadCost : min1AmmoCost;
@@ -921,8 +922,9 @@ bool CFormationResupplyUnitState::CheckUnit( CAIUnit *pU,
 				const SBaseGunRPGStats &rStats = pU->GetCommonGunStats( i );
 				int iAmmoPresent = pU->GetNAmmo( i );
 				fWorkPresent += iAmmoPresent * rStats.fReloadCost;
-				fWorkTotal += rStats.nAmmo * rStats.fReloadCost;
-				if ( iAmmoPresent != rStats.nAmmo )
+				const int nCapacity = pU->GetMaxAmmo( i );
+				fWorkTotal += nCapacity * rStats.fReloadCost;
+				if ( iAmmoPresent < nCapacity )
 				{
 					fMinReloadCost =
 							( ( fMinReloadCost == 0 || fMinReloadCost > rStats.fReloadCost ) ) ? rStats.fReloadCost : fMinReloadCost;

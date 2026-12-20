@@ -524,6 +524,10 @@ int CUnitCreation::AddNewUnit( const int nUniqueID,
 	{
 		pUnit = pStats->etype == RPG_TYPE_SNIPER ? MakeObject<CAIUnit>( AI_SNIPER ) : MakeObject<CAIUnit>( AI_INFANTRY );
 	}
+	else if ( pStats->etype == RPG_TYPE_TRAILER )
+	{
+		pUnit = MakeObject<CAIUnit>( AI_TRAILER );
+	}
 	else if ( pStats->etype == RPG_TYPE_AVIA_HELICOPTER )
 	{
 		// Helicopters stay in the aviation list, but need their own hovering movement and command states.

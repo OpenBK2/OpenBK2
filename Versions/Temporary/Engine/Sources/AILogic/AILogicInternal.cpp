@@ -725,7 +725,11 @@ void CAILogic::LoadUnits( const SMapInfo *pMapInfo, LinkInfo *linksInfo )
 
 void CAILogic::LinkArtilleryWithTransport( CArtillery *pArtillery, CAITransportUnit *pTransport )
 {
-	// переместить артиллерию к пушке
+	// A permanent link already occupies this hitch.
+	if ( pTransport->GetTrailer() )
+	{
+		return;
+	}
 	pTransport->SetTowedArtillery( pArtillery );
 	pArtillery->SetBeingHooked( pTransport );
 	CFormation *pCrew = pArtillery->GetCrew();
@@ -846,8 +850,22 @@ void CAILogic::InitLinks( LinkInfo &linksInfo )
 					CObjectBase *pObj = CLinkObject::GetObjectByLink( link.nLinkWith );
 					if ( pObj )
 					{
-						//линковка грузовичка с пушкой
-						if ( CAITransportUnit *pTransport = dynamic_cast<CAITransportUnit *>( pObj ) )
+						// Both maps and reinforcements can store the link on either end.
+						if ( auto *pTrailer = dynamic_cast<CTrailer *>( pUnit ) )
+						{
+							if ( auto *pHost = dynamic_cast<CMilitaryCar *>( pObj ) )
+							{
+								pHost->AttachTrailer( pTrailer );
+							}
+						}
+						else if ( auto *pLinkedTrailer = dynamic_cast<CTrailer *>( pObj ) )
+						{
+							if ( auto *pHost = dynamic_cast<CMilitaryCar *>( pUnit ) )
+							{
+								pHost->AttachTrailer( pLinkedTrailer );
+							}
+						}
+						else if ( CAITransportUnit *pTransport = dynamic_cast<CAITransportUnit *>( pObj ) )
 						{
 							if ( CArtillery *pArtillery = dynamic_cast<CArtillery *>( pUnit ) )
 							{

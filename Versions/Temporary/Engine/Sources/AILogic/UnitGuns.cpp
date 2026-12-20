@@ -10,6 +10,7 @@
 #include "AILogic_export.h"
 
 #include <cstdint>
+#include <limits>
 
 #include <fmt/format.h>
 
@@ -316,6 +317,42 @@ int CUnitGuns::GetNAmmo( const int nCommonGun ) const
 	NI_ASSERT( nCommonGun < nCommonGuns,
 	           fmt::format( "Wrong number of gun ({}), total number of guns ({})", nCommonGun, nCommonGuns ) );
 	return commonGunsInfo[nCommonGun]->nAmmo;
+}
+
+bool CUnitGuns::SetTrailerAmmo( const NDb::SMechUnitRPGStats &host, int nUnitID, const NDb::SExtendedStats *pTrailer )
+{
+	bool bChanged = false;
+	for ( int i = 0; i < nCommonGuns; ++i )
+	{
+		SCommonGunInfo &gun = *commonGunsInfo[i];
+		const int nBase = GetCommonGunStats( i ).nAmmo;
+		int nBonus = 0;
+		if ( pTrailer )
+		{
+			// Constructor variants can reorder platforms and omit guns. Index the authored slots.
+			int nPlatform, nSlot;
+			host.GetGunPlatformIndex( nUnitID, gun.nPlatform, gun.nGun, &nPlatform, &nSlot );
+			if ( nPlatform >= 0 && nPlatform < pTrailer->trailerAmmoBonuses.size() )
+			{
+				const auto &row = pTrailer->trailerAmmoBonuses[nPlatform].ammo;
+				if ( nSlot >= 0 && nSlot < row.size() && row[nSlot] > 0 && nBase >= 0 &&
+				     row[nSlot] <= ( std::numeric_limits<int>::max )() - nBase )
+				{
+					nBonus = row[nSlot];
+				}
+			}
+		}
+
+		if ( nBonus != gun.nTrailerAmmo )
+		{
+			// Grant only newly attached rounds. Losing the trailer cannot refill a partly empty gun.
+			const int nAdded = (std::max)( 0, nBonus - gun.nTrailerAmmo );
+			gun.nAmmo = (std::min)( nBase + nBonus - nAdded, gun.nAmmo ) + nAdded;
+			gun.nTrailerAmmo = nBonus;
+			bChanged = true;
+		}
+	}
+	return bChanged;
 }
 
 SWeaponReloadInfo CUnitGuns::GetReloadInfo( int nCommonGun ) const

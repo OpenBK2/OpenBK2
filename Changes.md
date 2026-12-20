@@ -1,6 +1,8 @@
 
 # Changes to the game
 
+- Tanks, SPGs and transports can pull a permanent, independently targetable `DB_RPG_TYPE_TRAILER` linked on a map or in a reinforcement. The vehicle can reverse. The trailer's `ExtendedStats.TrailerAmmoBonuses` adds ammunition and resupply capacity per platform and gun. Losing the trailer limits remaining ammunition to each gun's onboard capacity. Destroying the vehicle destroys its trailer. See [the Crocodile example](OBK2_Examples/Trailer/note.txt).
+
 - Set `AIGameConsts.DisableInfantryDuplication` to `true` to prevent infantry duplication when taking a gun. Once a separate crew forms, the original squad removes the transferred soldiers before following its next order. The default is `false`, which keeps the original behavior.
 
 - Units can set `NighttimeModifier` and `BadWeatherModifier` independently on `UnitBaseRPGStats`. Each `UnitStatsModifier` replaces the entire global modifier for that condition, including sight and dispersion. Leave a field empty to keep the global setting, or link a neutral modifier to ignore that condition. Night and bad weather still stack. Units arriving as bad weather clears now lose the weather penalty at the same time as existing units.

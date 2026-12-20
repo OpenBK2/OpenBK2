@@ -2001,7 +2001,8 @@ namespace NDb
 		DB_RPG_TYPE_TRAIN_ARMOR = 36,
 		DB_RPG_TYPE_AVIA_STRAT_BOMBER = 37,
 		DB_RPG_TYPE_AVIA_HELICOPTER = 38,
-		DB_RPG_TYPE_COUNT = 39,
+		DB_RPG_TYPE_TRAILER = 39,
+		DB_RPG_TYPE_COUNT = 40,
 	};
 
 	enum EUnitPoliticalSide : int
@@ -2449,12 +2450,31 @@ namespace NDb
 	private:
 		mutable uint32_t __dwCheckSum;
 	public:
+
+		struct STrailerAmmoBonus
+		{
+		private:
+			mutable uint32_t __dwCheckSum;
+		public:
+			std::vector< int > ammo;
+
+			STrailerAmmoBonus() :
+				__dwCheckSum( 0 )
+			{ }
+			//
+			void ReportMetaInfo( const std::string &szAddName, uint8_t *pThis ) const;
+			//
+			int operator&( IBinSaver &saver );
+			int operator&( IXmlSaver &saver );
+			uint32_t CalcCheckSum() const;
+		};
 		bool bForwardTowed;
 		float fVerticalOffsetAngleRad;
 		std::vector< SSpecialSight > specialSightsArray;
 		bool bAggressiveAttacker;
 		std::string szBinocularsPlatform;
 		bool bBlockLooseAirAttacks;
+		std::vector< STrailerAmmoBonus > trailerAmmoBonuses;
 
 		SExtendedStats() :
 			__dwCheckSum( 0 ),

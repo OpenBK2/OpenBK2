@@ -9,6 +9,7 @@
 class CAIUnit;
 class CStaticObject;
 class CAITransportUnit;
+class CMilitaryCar;
 class CArtillery;
 
 /////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -437,14 +438,14 @@ public:
 // пушка болтается за грузовиком
 class CArtilleryBeingTowedPath;
 
-class CArtilleryBeingTowedState : public IUnitState
+class CBeingTowedState : public IUnitState
 {
-	OBJECT_BASIC_METHODS( CArtilleryBeingTowedState );
+	OBJECT_BASIC_METHODS( CBeingTowedState );
 
 	ZDATA
-	CPtr<CArtillery> pArtillery;
+	CPtr<CAIUnit> pTowedUnit;
 
-	CPtr<CAITransportUnit> pTransport;
+	CPtr<CMilitaryCar> pTransport;
 	// буксировка
 	SAIAngle wLastTagDir;
 	CVec2 vLastTagCenter;
@@ -455,7 +456,7 @@ class CArtilleryBeingTowedState : public IUnitState
 
 	ZEND int operator&( IBinSaver &f ) override
 	{
-		f.Add( 2, &pArtillery );
+		f.Add( 2, &pTowedUnit );
 		f.Add( 3, &pTransport );
 		f.Add( 4, &wLastTagDir );
 		f.Add( 5, &vLastTagCenter );
@@ -466,14 +467,14 @@ class CArtilleryBeingTowedState : public IUnitState
 	}
 
 public:
-	static IUnitState *Instance( class CArtillery *pArtillery, class CAITransportUnit *pTransport );
+	static IUnitState *Instance( class CAIUnit *pTowedUnit, class CMilitaryCar *pTransport );
 
-	CArtilleryBeingTowedState()
-		: pArtillery( 0 )
+	CBeingTowedState()
+		: pTowedUnit( 0 )
 	{
 	}
 
-	CArtilleryBeingTowedState( class CArtillery *pArtillery, class CAITransportUnit *pTransport );
+	CBeingTowedState( class CAIUnit *pTowedUnit, class CMilitaryCar *pTransport );
 	void Segment() override;
 	ETryStateInterruptResult TryInterruptState( class CAICommand *pCommand ) override;
 
@@ -489,7 +490,7 @@ public:
 
 	const CVec2 GetPurposePoint() const override;
 
-	class CAITransportUnit *GetTowingTransport() const;
+	class CMilitaryCar *GetTowingTransport() const;
 };
 
 /////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

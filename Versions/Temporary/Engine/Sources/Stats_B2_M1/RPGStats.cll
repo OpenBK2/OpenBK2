@@ -1273,6 +1273,7 @@ enum EDBUnitRPGType
 	DB_RPG_TYPE_TRAIN_ARMOR,
 	DB_RPG_TYPE_AVIA_STRAT_BOMBER,
 	DB_RPG_TYPE_AVIA_HELICOPTER,
+	DB_RPG_TYPE_TRAILER,
 	DB_RPG_TYPE_COUNT,
 };
 
@@ -1561,6 +1562,12 @@ struct SSpecialSight
 [typeID = 0x1919A2D0; export]
 class SExtendedStats
 {
+	// One row per host platform, indexed by gun slot, including empty slots.
+	struct STrailerAmmoBonus
+	{
+		int _Ammo[];
+	};
+
 	// Tow artillery facing forward, using a front LTowingPoint authored in the model
 	bool _ForwardTowed = false;
 	// Radians added to ballistic launch elevation; speed adjusts to reach the target, positive raises the arc
@@ -1573,6 +1580,8 @@ class SExtendedStats
 	string _BinocularsPlatform = "";
 	// Autonomous aircraft attacks fire from the current position; explicit attack orders may still pursue
 	bool _BlockLooseAirAttacks = false;
+	// Extra capacity supplied to the linked vehicle by this trailer. Missing slots add nothing.
+	STrailerAmmoBonus _TrailerAmmoBonuses[];
 };
 
 [typeID = 0x11069B80; type_defs = "NDb::SJoggingParams;SJoggingParams"]

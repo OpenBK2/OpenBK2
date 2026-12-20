@@ -1085,83 +1085,14 @@ const CVec3 Multi( const SHMatrix &matrix, const CVec3 &vec )
 	return vResult;
 }
 
-const uint32_t CArtillery::GetNormale( const CVec2 &vArtCenter ) const
+const uint32_t CArtillery::GetNormale( const CVec2 & ) const
 {
-	if ( GetState() && GetState()->GetName() == EUSN_BEING_TOWED )
-	{
-		CAITransportUnit *pTransport = checked_cast<CArtilleryBeingTowedState *>( GetState() )->GetTowingTransport();
-		const CVec2 vTraCenter = pTransport->GetCenterPlain();
-		CVec3 vTraCenter3D( vTraCenter, GetHeights()->GetVisZ( vTraCenter.x, vTraCenter.y ) );
-
-		// This was called vArtCenter until 2026-10-25 and so shadowed the
-		// parameter, which is why the branch reads as though it used it. It
-		// does not: the towed normal is built from the gun's own centre and
-		// the transport's current hook point, both of this frame, so a caller
-		// asking for the normal at a past placement (CCommonUnit does, with
-		// vOldPlacement) gets the current one. Open question recorded rather
-		// than changed, the behaviour being what shipped.
-		const CVec2 vOwnCenter = GetCenterPlain();
-		const CVec3 vArtCenter3D( vOwnCenter, GetHeights()->GetVisZ( vOwnCenter.x, vOwnCenter.y ) );
-		const SMechUnitRPGStats *pArt = checked_cast<const SMechUnitRPGStats *>( GetStats() );
-		NI_VERIFY( std::fabs( pArt->vTowPoint.y ) >= FP_EPSILON,
-		           fmt::format( "DESIGNERS BUG: invalid tow point for unit {}", NDb::GetResName( pArt ) ),
-		           return CAIUnit::GetNormale() );
-
-		const CVec3 vTraHookPoint3D = pTransport->GetHookPoint3D();
-
-		const CVec3 vArtNormale = DWORDToVec3( CAIUnit::GetNormale() );
-		const CVec2 vArtDir = GetVectorByDirection( GetFrontDirection() );
-		CVec3 vArtDir3D;
-		vArtDir3D.x = vArtDir.x;
-		vArtDir3D.y = vArtDir.y;
-		vArtDir3D.z = ( -vArtDir3D.x * vArtNormale.x - vArtDir3D.y * vArtNormale.y ) / vArtNormale.z;
-		Normalize( &vArtDir3D );
-
-		const CVec3 vArtHookPointDir = vArtDir3D * pArt->vTowPoint.y;
-		const CVec3 vAxisOfYaw = vArtNormale ^ vArtHookPointDir;
-
-		const CVec3 vArtNewHookPointDir = vTraHookPoint3D - vArtCenter3D;
-		CVec3 vNewArtNormale = vArtNewHookPointDir ^ vAxisOfYaw;
-
-		Normalize( &vNewArtNormale );
-		if ( vNewArtNormale.z < 0 )
-		{
-			vNewArtNormale.z = -vNewArtNormale.z;
-		}
-
-		return Vec3ToDWORD( vNewArtNormale );
-	}
-	else
-	{
-		return CAIUnit::GetNormale();
-	}
+	return GetTowedNormal();
 }
 
 const uint32_t CArtillery::GetNormale() const
 {
-	return GetNormale( GetCenterPlain() );
-}
-
-const CVec3 CArtillery::GetHookPoint3D() const
-{
-	const CVec3 vArtNormale = DWORDToVec3( GetNormale() );
-	const CVec2 vArtDir = GetVectorByDirection( GetFrontDirection() );
-	CVec3 vArtDir3D;
-	vArtDir3D.x = vArtDir.x;
-	vArtDir3D.y = vArtDir.y;
-	vArtDir3D.z = ( -vArtDir3D.x * vArtNormale.x - vArtDir3D.y * vArtNormale.y ) / vArtNormale.z;
-	Normalize( &vArtDir3D );
-
-	const CVec2 vArtCenter( GetCenterPlain() );
-	const CVec3 vArtCenter3D( vArtCenter.x, vArtCenter.y, GetHeights()->GetVisZ( vArtCenter.x, vArtCenter.y ) );
-
-	return vArtCenter3D + vArtDir3D * checked_cast<const SMechUnitRPGStats *>( GetStats() )->vTowPoint.y;
-}
-
-const CVec2 CArtillery::GetHookPoint() const
-{
-	const CVec3 vHookPoint3D( GetHookPoint3D() );
-	return CVec2( vHookPoint3D.x, vHookPoint3D.y );
+	return GetTowedNormal();
 }
 
 void CArtillery::LookForTarget( CAIUnit *pCurTarget,

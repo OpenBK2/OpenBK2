@@ -27,6 +27,9 @@ void InitReinforcementTypes( const NDb::SAIGameConsts *_pConsts )
 				_pConsts->reinforcementTypes[i].eReinfType;
 	}
 
+	// Map-placed trailers have no independent reinforcement category.
+	reinfTypes[NDb::RPG_TYPE_TRAILER] = NDb::_RT_NONE;
+
 	// Helicopters use the first extra air reinforcement slot unless the DB remaps them elsewhere.
 	if ( reinfTypes.find( NDb::RPG_TYPE_AVIA_HELICOPTER ) == reinfTypes.end() )
 	{

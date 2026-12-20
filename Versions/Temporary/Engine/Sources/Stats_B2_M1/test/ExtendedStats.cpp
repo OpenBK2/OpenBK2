@@ -44,6 +44,13 @@ protected:
 		directory = std::filesystem::temp_directory_path() / ( "obk2-extended-stats-" + std::to_string( stamp ) );
 		ASSERT_TRUE( std::filesystem::create_directory( directory ) );
 		std::filesystem::copy_file( EXTENDED_STATS_TYPES_FILE, directory / "types.xml" );
+		// Read the actual mod example through the generated database bindings.
+		const std::filesystem::path trailerDir = TRAILER_EXAMPLE_DIR;
+		std::filesystem::copy_file( trailerDir / "ExtendedStats.xdb", directory / "fuel.xdb" );
+		std::filesystem::copy_file( trailerDir / "UnitActions.xdb", directory / "passive.xdb" );
+		std::ofstream( directory / "trailer.xdb" )
+				<< "<MechUnitRPGStats><DBtype>DB_RPG_TYPE_TRAILER</DBtype>"
+					 "<Actions href=\"passive.xdb\"/><ExtendedStats href=\"fuel.xdb\"/></MechUnitRPGStats>";
 		std::ofstream( directory / "legacy.xdb" ) << "<MechUnitRPGStats/>";
 		std::ofstream( directory / "defaults.xdb" ) << "<ExtendedStats/>";
 		std::ofstream( directory / "extended.xdb" )
@@ -55,7 +62,8 @@ protected:
 		NVFS::SetMainVFS( NVFS::CreateWinVFS( path ) );
 		NVFS::SetMainFileCreator( NVFS::CreateWinFileCreator( path ) );
 		ASSERT_TRUE( NDb::OpenDatabase( NVFS::GetMainVFS(), NVFS::GetMainFileCreator(), NDb::DATABASE_MODE_EDITOR ) );
-		for ( const char *file : { "legacy.xdb", "defaults.xdb", "extended.xdb", "unit.xdb" } )
+		for ( const char *file :
+		      { "legacy.xdb", "defaults.xdb", "extended.xdb", "unit.xdb", "passive.xdb", "fuel.xdb", "trailer.xdb" } )
 		{
 			ASSERT_TRUE( NDb::RegisterResourceFile( file ) );
 		}
@@ -79,10 +87,24 @@ TEST_F( ExtendedStats, MissingRecordAndFieldsKeepLegacyDefaults )
 	const NDb::SExtendedStats *defaults = NDb::Get<NDb::SExtendedStats>( CDBID( "defaults.xdb" ) );
 	ASSERT_NE( defaults, nullptr );
 	EXPECT_FALSE( defaults->bForwardTowed );
+	EXPECT_TRUE( defaults->trailerAmmoBonuses.empty() );
 	EXPECT_FLOAT_EQ( defaults->fVerticalOffsetAngleRad, 0.0f );
 	CObj<NDb::SExtendedStats> constructed = new NDb::SExtendedStats;
 	EXPECT_FALSE( constructed->bForwardTowed );
 	EXPECT_FLOAT_EQ( constructed->fVerticalOffsetAngleRad, 0.0f );
+}
+
+TEST_F( ExtendedStats, TrailerExampleLoadsHullBonusAndPassiveActions )
+{
+	const auto *unit = NDb::Get<NDb::SMechUnitRPGStats>( CDBID( "trailer.xdb" ) );
+	ASSERT_NE( unit, nullptr );
+	EXPECT_EQ( unit->eDBtype, NDb::DB_RPG_TYPE_TRAILER );
+	ASSERT_TRUE( unit->pActions != nullptr );
+	ASSERT_TRUE( unit->pExtendedStats != nullptr );
+	const auto &rows = unit->pExtendedStats->trailerAmmoBonuses;
+	ASSERT_EQ( rows.size(), 1 );
+	ASSERT_EQ( rows[0].ammo.size(), 1 );
+	EXPECT_EQ( rows[0].ammo[0], 70 );
 }
 
 TEST_F( ExtendedStats, UnitLoadsReferencedSettingsFromXml )
@@ -94,7 +116,7 @@ TEST_F( ExtendedStats, UnitLoadsReferencedSettingsFromXml )
 	EXPECT_FLOAT_EQ( unit->pExtendedStats->fVerticalOffsetAngleRad, -0.5f );
 }
 
-TEST_F( ExtendedStats, BothFieldsAffectTheOwningUnitsChecksum )
+TEST_F( ExtendedStats, SettingsAffectTheOwningUnitsChecksum )
 {
 	CObj<NDb::IObjMan> unitRecord = NDb::CreateNewObject( "MechUnitRPGStats" );
 	CObj<NDb::IObjMan> extendedRecord = NDb::CreateNewObject( "ExtendedStats" );
@@ -119,6 +141,12 @@ TEST_F( ExtendedStats, BothFieldsAffectTheOwningUnitsChecksum )
 	}
 	extended->fVerticalOffsetAngleRad = 0.0f;
 	EXPECT_EQ( resource->CalcCheckSum(), original );
+	extended->trailerAmmoBonuses.resize( 2 );
+	extended->trailerAmmoBonuses[1].ammo = { 0, 70 };
+	const auto withFuel = resource->CalcCheckSum();
+	EXPECT_NE( withFuel, original );
+	extended->trailerAmmoBonuses[1].ammo[1] = 71;
+	EXPECT_NE( resource->CalcCheckSum(), withFuel );
 }
 
 TEST_F( ExtendedStats, BinarySerializationPreservesBothSettings )

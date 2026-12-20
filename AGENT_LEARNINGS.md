@@ -883,3 +883,7 @@ context. Read `git diff` of every touched file before building.
 - My first temporary water test constructed a database record directly,
   which failed to link on Windows. The game can create it through
   `MakeObject` with its type ID. `NDb::CreateNewObject` is editor-only.
+- I called `Die` on a partially restored mechanical test unit and hit a
+  null owner during rest state interruption. When constructing these fixtures,
+  restore both the general's unit info (AI unit chunk 32) and the owner
+  (mechanical rest state chunk 2) before exercising death and cleanup.

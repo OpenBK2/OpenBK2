@@ -502,6 +502,8 @@ void CMOUnitMechanical::GetStatus( SObjectStatus *pStatus ) const
 		SObjectStatus::SWeapon &weapon = pStatus->weapons[i];
 
 		weapon.nAmmo = GetWeaponAmmo( weapon.pWeaponID );
+		// Identical weapons are already grouped, so add their combined bonus once.
+		weapon.nMaxAmmo += GetTrailerAmmo( weapon.pWeaponID );
 		weapon.reloads = GetWeaponReloads( weapon.pWeaponID );
 		weapon.reloads.resize( weapon.nCount );
 	}
@@ -591,28 +593,7 @@ void CMOUnitMechanical::GetActions( CUserActions *pActions, EActionsType eAction
 		{
 			pActions->RemoveAction( NDb::USER_ACTION_ENGINEER_REPAIR );
 		}
-		// count ammo for guns
-		bool bResupply = false;
-		if ( pStats && !pStats->IsAviation() )
-		{
-			int nAmmo = 0;
-			const int nID = GetID();
-			if ( pStats )
-			{
-				for ( int i = 0; i < pStats->GetPlatformsSize( nID ); ++i )
-				{
-					for ( int j = 0; j < pStats->GetGunsSize( nID, i ); ++j )
-					{
-						const NDb::SBaseGunRPGStats &gun = pStats->GetGun( nID, i, j );
-						nAmmo += gun.nAmmo;
-					}
-				}
-				if ( GetWeaponAmmoTotal() < nAmmo )
-				{
-					bResupply = true;
-				}
-			}
-		}
+		const bool bResupply = pStats && !pStats->IsAviation() && GetWeaponAmmoTotal() < GetAmmoCapacity();
 		if ( bResupply )
 		{
 			pActions->SetAction( NDb::USER_ACTION_SUPPORT_RESUPPLY );

@@ -32,6 +32,8 @@ public:
 	int nPlatform = {};
 	// Remember which shell supplied the cooldown; alternate shells share lastShoot.
 	int nLastShellType = 0;
+	// Shared by all shell types in this gun. Loading restores the bonus without granting rounds again.
+	int nTrailerAmmo = 0;
 
 	ZEND int operator&( IBinSaver &f ) override
 	{
@@ -41,6 +43,7 @@ public:
 		f.Add( 5, &nGun );
 		f.Add( 6, &nPlatform );
 		f.Add( 7, &nLastShellType );
+		f.Add( 8, &nTrailerAmmo );
 		return 0;
 	}
 

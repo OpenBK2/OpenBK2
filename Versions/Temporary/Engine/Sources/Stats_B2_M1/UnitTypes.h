@@ -71,7 +71,9 @@ enum EUnitRPGType : int
 	RPG_TYPE_TRAIN_CARGO = 0x00400002,
 	RPG_TYPE_TRAIN_CARRIER = 0x00400003,
 	RPG_TYPE_TRAIN_SUPER = 0x00400004,
-	RPG_TYPE_TRAIN_ARMOR = 0x00400005
+	RPG_TYPE_TRAIN_ARMOR = 0x00400005,
+	// Independently damageable trailers have no transport or artillery commands.
+	RPG_TYPE_TRAILER = 0x00800001
 };
 
 STATS_B2_M1_EXPORT enum EUnitRPGType ReMapRPGType( enum EDBUnitRPGType eType );

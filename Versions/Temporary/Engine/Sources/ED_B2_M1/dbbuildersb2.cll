@@ -115,6 +115,7 @@ forward class SMechUnitRPGStats;
 		DB_RPG_TYPE_TRAIN_CARRIER,
 		DB_RPG_TYPE_TRAIN_SUPER,
 		DB_RPG_TYPE_TRAIN_ARMOR,
+		DB_RPG_TYPE_TRAILER,
 	};
 	SVisObj *_VisualObject;
 	// Type of this mech unit (see enum above for possible types)

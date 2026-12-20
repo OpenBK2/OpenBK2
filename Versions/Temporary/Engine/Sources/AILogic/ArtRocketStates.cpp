@@ -153,7 +153,7 @@ IUnitState *CArtRocketStatesFactory::ProduceState( class CQueueUnit *pObj, CAICo
 		case ACTION_MOVE_BEING_TOWED:
 		{
 			CONVERT_OBJECT( CAITransportUnit, pTransportUnit, GetObjectByCmd( cmd ), "Wrong unit to attach artillery" );
-			pResult = CArtilleryBeingTowedState::Instance( pArtillery, pTransportUnit );
+			pResult = CBeingTowedState::Instance( pArtillery, pTransportUnit );
 		}
 
 		break;

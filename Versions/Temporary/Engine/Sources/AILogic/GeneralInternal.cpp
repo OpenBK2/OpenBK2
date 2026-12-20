@@ -130,6 +130,12 @@ void CGeneral::Give( CCommonUnit *pWorker, bool bFromReinforcement )
 		return;
 	}
 
+	// A trailer remains a target for the other side, but cannot take independent orders.
+	if ( dynamic_cast<CTrailer *>( pWorker ) )
+	{
+		return;
+	}
+
 	const int nScriptID = dynamic_cast<CAILogic *>( Singleton<IAILogic>() )->GetScriptID( pWorker );
 	if ( IsMobileReinforcement( nScriptID ) || ( bFromReinforcement && nScriptID == -1 ) )
 	{

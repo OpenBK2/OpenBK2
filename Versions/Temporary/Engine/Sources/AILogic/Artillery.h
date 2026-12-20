@@ -251,9 +251,6 @@ public:
 	const uint32_t GetNormale( const CVec2 &vCenter ) const override;
 	const uint32_t GetNormale() const override;
 
-	const CVec2 GetHookPoint() const;
-	const CVec3 GetHookPoint3D() const;
-
 	// The artillery's authored towing point determines the attachment position.
 	bool IsForwardTowed() const
 	{

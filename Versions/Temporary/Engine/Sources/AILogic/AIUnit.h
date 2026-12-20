@@ -294,6 +294,11 @@ public:
 	const uint32_t GetNormale( const CVec2 &vCenter ) const override;
 	virtual const uint32_t GetNormale() const;
 
+	// Mechanical units share the same terrain-relative tow point on both ends of a hitch.
+	AILOGIC_EXPORT const CVec2 GetHookPoint() const;
+	const CVec3 GetHookPoint3D() const;
+	uint32_t GetTowedNormal() const;
+
 	// CBasePathUnit
 	const float GetTurnSpeed() const override;
 
@@ -548,6 +553,7 @@ public:
 	int GetCommonGunIndex( const CBasicGun *pGun ) const;
 	const SBaseGunRPGStats &GetCommonGunStats( const int nCommonGun ) const;
 	virtual int GetNAmmo( const int nCommonGun ) const;
+	AILOGIC_EXPORT int GetMaxAmmo( int nCommonGun ) const;
 	// nAmmo со знаком
 	virtual void ChangeAmmo( const int nCommonGun, const int nAmmo );
 	virtual bool IsCommonGunFiring( const int nCommonGun ) const;

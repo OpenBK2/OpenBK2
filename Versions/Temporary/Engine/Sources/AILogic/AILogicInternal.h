@@ -5,6 +5,8 @@
 #include "Scripts.h"
 #include "System/det_map.h"
 
+#include "AILogic_export.h"
+
 #include <cstdint>
 
 namespace NDb
@@ -188,7 +190,7 @@ public:
 	                        const SHPObjectRPGStats *pPassedStats,
 	                        NDb::EReinforcementType eType = _RT_NONE );
 
-	void InitLinks( LinkInfo &linksInfo );
+	AILOGIC_EXPORT void InitLinks( LinkInfo &linksInfo );
 	void LoadEntrenchments( const std::vector<struct SEntrenchmentInfo> &entrenchments );
 	void LoadBridges( const std::vector<NDb::SIntArray> &bridgesInfo );
 

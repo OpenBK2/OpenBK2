@@ -171,6 +171,11 @@ void CGeneral::BalanceUpdate( EBalanceAction eAction, CCommonUnit *_pUnit )
 
 	CAIUnit *pUnit = dynamic_cast<CAIUnit *>( _pUnit );
 	NI_VERIFY( pUnit, "Invalid unit (not AIUnit)", return );
+	// The host already accounts for this reinforcement's value.
+	if ( pUnit->GetStats() && pUnit->GetStats()->etype == NDb::RPG_TYPE_TRAILER )
+	{
+		return;
+	}
 	const int nUnitPlayer = pUnit->GetPlayer();
 	if ( nUnitPlayer < 0 || nUnitPlayer >= theReinfArray.size() )
 	{

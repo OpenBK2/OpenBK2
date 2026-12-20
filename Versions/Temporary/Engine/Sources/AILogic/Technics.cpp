@@ -1,5 +1,6 @@
 #include "stdafx.h"
 
+#include "AIClassesID.h"
 #include "Artillery.h"
 #include "ArtilleryStates.h"
 #include "Cheats.h"
@@ -10,6 +11,7 @@
 #include "ExecutorTransportHealInfantry.h"
 #include "ExecutorWatchForEnemyUnloadPassangers.h"
 #include "Formation.h"
+#include "General.h"
 #include "GroupLogic.h"
 #include "Misc/Checker.h"
 #include "NewUpdater.h"
@@ -40,6 +42,36 @@
 
 #include <fmt/format.h>
 
+// A trailer waits for its LinkID to resolve. Its only persistent state follows the host.
+class CTrailerStatesFactory : public IStatesFactory
+{
+	OBJECT_BASIC_METHODS( CTrailerStatesFactory );
+
+public:
+	int operator&( IBinSaver & ) override
+	{
+		return 0;
+	}
+
+	bool CanCommandBeExecuted( CAICommand * ) override
+	{
+		return false;
+	}
+
+	IUnitState *ProduceState( CQueueUnit *, CAICommand * ) override
+	{
+		return nullptr;
+	}
+
+	IUnitState *ProduceRestState( CQueueUnit *pUnit ) override
+	{
+		auto *pTrailer = checked_cast<CTrailer *>( pUnit );
+		return CBeingTowedState::Instance( pTrailer, dynamic_cast<CMilitaryCar *>( pTrailer->GetTruck() ) );
+	}
+};
+
+REGISTER_SAVELOAD_CLASS( AILOGIC, AI_TRAILER, CTrailer );
+REGISTER_SAVELOAD_CLASS( AILOGIC, 0x1919A2D2, CTrailerStatesFactory );
 REGISTER_SAVELOAD_CLASS( AILOGIC, 0x1108D444, CTank );
 REGISTER_SAVELOAD_CLASS( AILOGIC, 0x1108D445, CAITransportUnit );
 
@@ -47,6 +79,7 @@ extern CFeedBackSystem theFeedBackSystem;
 extern CGroupLogic theGroupLogic;
 extern CUnitCreation theUnitCreation;
 extern CStatistics theStatistics;
+extern CSupremeBeing theSupremeBeing;
 extern NTimer::STime curTime;
 extern CEventUpdater updater;
 extern CStaticObjects theStatObjs;
@@ -247,7 +280,7 @@ const CVec3 CMilitaryCar::GetBoardedPosition( CAIUnit *pUnit, const NTimer::STim
 
 void CMilitaryCar::InitGuns()
 {
-	if ( pStats->GetPlatformsSize( GetUniqueId() ) > 1 )
+	if ( pStats->etype != RPG_TYPE_TRAILER && pStats->GetPlatformsSize( GetUniqueId() ) > 1 )
 	{
 		const int nTurrets = pStats->GetPlatformsSize( GetUniqueId() ) - 1;
 		turrets.resize( nTurrets );
@@ -274,7 +307,10 @@ void CMilitaryCar::InitGuns()
 	}
 
 	pGuns = new CMechUnitGuns;
-	pGuns->Init( this );
+	if ( pStats->etype != RPG_TYPE_TRAILER )
+	{
+		pGuns->Init( this );
+	}
 
 	SetShootEstimator( new CTankShootEstimator( this ) );
 }
@@ -324,8 +360,99 @@ void CMilitaryCar::AddPassenger( CSoldier *pUnit )
 	pUnit->SetStatsModifier( NStatsModifierSource::Transport, pStats->pInnerUnitBonus );
 }
 
+IStatesFactory *CTrailer::GetStatesFactory() const
+{
+	static CPtr<CTrailerStatesFactory> pFactory = new CTrailerStatesFactory();
+	return pFactory;
+}
+
+bool CMilitaryCar::AttachTrailer( CTrailer *pUnit )
+{
+	// A reciprocal link must not grant a second load of ammunition.
+	if ( !IsValidObj( pUnit ) || !IsAlive() || pTrailer || pUnit->GetTruck() || GetTowedArtillery() ||
+	     pUnit->GetPlayer() != GetPlayer() || !( pStats->IsArmor() || pStats->IsSPG() || pStats->IsTransport() ) )
+	{
+		return false;
+	}
+
+	// Trailer models face forward, with the drawbar at the front. Snap both ends together before the first tick.
+	pUnit->UnlockTiles();
+	pUnit->SetDirection( GetFrontDirection() );
+	const CVec2 center = GetHookPoint() + ( pUnit->GetCenterPlain() - pUnit->GetHookPoint() );
+	pUnit->SetCenter( CVec3( center, GetHeights()->GetZ( center ) ) );
+	pTrailer = pUnit;
+	pUnit->SetTruck( this );
+	pUnit->SetCurState( CBeingTowedState::Instance( pUnit, this ) );
+	UpdateTrailerAmmo();
+	return true;
+}
+
+void CMilitaryCar::UpdateTrailerAmmo()
+{
+	const auto *pTrailerStats = pTrailer ? checked_cast<const SMechUnitRPGStats *>( pTrailer->GetStats() ) : nullptr;
+	if ( pGuns->SetTrailerAmmo(
+					 *pStats, GetUniqueId(), pTrailerStats ? pTrailerStats->pExtendedStats.GetPtr() : nullptr ) )
+	{
+		updater.AddUpdate( 0, ACTION_NOTIFY_RPG_CHANGED, this, -1 );
+		CheckAmmoStatus();
+		// Dropping the extra capacity can also finish an outstanding supply request.
+		bool bNeedsAmmo = false;
+		bool bEmpty = false;
+		for ( int i = 0; i < GetNCommonGuns(); ++i )
+		{
+			const int nCapacity = GetMaxAmmo( i );
+			bNeedsAmmo |= GetNAmmo( i ) < nCapacity / 3;
+			bEmpty |= nCapacity > 0 && GetNAmmo( i ) == 0;
+		}
+		theSupremeBeing.UnitAskedForResupply( this, ERT_RESUPPLY, bNeedsAmmo || bEmpty );
+		if ( !bEmpty )
+		{
+			theFeedBackSystem.RemoveFeedback( GetUniqueID(), EFB_NO_AMMO );
+		}
+	}
+}
+
+void CMilitaryCar::ChangePlayer( uint8_t cPlayer )
+{
+	// Scripts can change ownership without passing through the multiplayer transfer command.
+	if ( GetTruck() && GetStats()->etype == RPG_TYPE_TRAILER && GetTruck()->GetPlayer() != cPlayer )
+	{
+		return;
+	}
+	CAIUnit::ChangePlayer( cPlayer );
+	if ( IsValidObj( pTrailer ) && pTrailer->GetPlayer() != cPlayer )
+	{
+		pTrailer->ChangePlayer( cPlayer );
+	}
+}
+
+const bool CTrailer::IsIdle() const
+{
+	// Engineers may repair the trailer when its host stops.
+	return !GetTruck() || GetTruck()->IsIdle();
+}
+
+void CTrailer::PrepareToDelete()
+{
+	auto *pHost = dynamic_cast<CMilitaryCar *>( GetTruck() );
+	SetTruck( nullptr );
+	if ( pHost && pHost->pTrailer == this )
+	{
+		pHost->pTrailer = nullptr;
+		pHost->UpdateTrailerAmmo();
+	}
+	CMilitaryCar::PrepareToDelete();
+}
+
 void CMilitaryCar::PrepareToDelete()
 {
+	if ( IsValidObj( pTrailer ) )
+	{
+		// Break the host end first so the dying trailer cannot resupply a dying vehicle.
+		CTrailer *pUnit = pTrailer;
+		pTrailer = nullptr;
+		pUnit->Die( false, 0 );
+	}
 	// всех сидящих внутри - убить.
 	while ( GetNPassengers() )
 	{
@@ -365,7 +492,12 @@ void CMilitaryCar::SendNTotalKilledUnits( const int nPlayerOfShoot,
 				nPlayerOfShoot, pUnit->GetPlayer(), pUnit->GetStats()->fExpPrice, eKillerType, eDeadType, true );
 	}
 
-	theStatistics.UnitKilled( nPlayerOfShoot, GetPlayer(), GetStats()->fExpPrice, eKillerType, eDeadType, false );
+	theStatistics.UnitKilled( nPlayerOfShoot,
+	                          GetPlayer(),
+	                          GetStats()->etype == RPG_TYPE_TRAILER ? 0.0f : GetStats()->fExpPrice,
+	                          eKillerType,
+	                          eDeadType,
+	                          false );
 }
 
 const CVec2 CMilitaryCar::GetPassengerCoordinates( const int n )
@@ -547,7 +679,48 @@ void CMilitaryCar::GetRangeArea( SShootAreas *pRangeArea ) const
 	}
 }
 
-const CVec3 CMilitaryCar::GetHookPoint3D() const
+uint32_t CAIUnit::GetTowedNormal() const
+{
+	// Both hitch points use this frame's positions, even during placement interpolation.
+	const auto *pTow = dynamic_cast<const CBeingTowedState *>( GetState() );
+	const CMilitaryCar *pTransport = pTow ? pTow->GetTowingTransport() : nullptr;
+	if ( !pTransport )
+	{
+		return CAIUnit::GetNormale();
+	}
+	const CVec2 vOwnCenter = GetCenterPlain();
+	const CVec3 vArtCenter3D( vOwnCenter, GetHeights()->GetVisZ( vOwnCenter.x, vOwnCenter.y ) );
+	const SMechUnitRPGStats *pArt = checked_cast<const SMechUnitRPGStats *>( GetStats() );
+	NI_VERIFY( std::fabs( pArt->vTowPoint.y ) >= FP_EPSILON,
+	           fmt::format( "DESIGNERS BUG: invalid tow point for unit {}", NDb::GetResName( pArt ) ),
+	           return CAIUnit::GetNormale() );
+
+	const CVec3 vTraHookPoint3D = pTransport->GetHookPoint3D();
+
+	const CVec3 vArtNormale = DWORDToVec3( CAIUnit::GetNormale() );
+	const CVec2 vArtDir = GetVectorByDirection( GetFrontDirection() );
+	CVec3 vArtDir3D;
+	vArtDir3D.x = vArtDir.x;
+	vArtDir3D.y = vArtDir.y;
+	vArtDir3D.z = ( -vArtDir3D.x * vArtNormale.x - vArtDir3D.y * vArtNormale.y ) / vArtNormale.z;
+	Normalize( &vArtDir3D );
+
+	const CVec3 vArtHookPointDir = vArtDir3D * pArt->vTowPoint.y;
+	const CVec3 vAxisOfYaw = vArtNormale ^ vArtHookPointDir;
+
+	const CVec3 vArtNewHookPointDir = vTraHookPoint3D - vArtCenter3D;
+	CVec3 vNewArtNormale = vArtNewHookPointDir ^ vAxisOfYaw;
+
+	Normalize( &vNewArtNormale );
+	if ( vNewArtNormale.z < 0 )
+	{
+		vNewArtNormale.z = -vNewArtNormale.z;
+	}
+
+	return Vec3ToDWORD( vNewArtNormale );
+}
+
+const CVec3 CAIUnit::GetHookPoint3D() const
 {
 	const CVec3 vTraNormale = DWORDToVec3( GetNormale() );
 	const CVec2 vTraDir = GetVectorByDirection( GetFrontDirection() );
@@ -563,7 +736,7 @@ const CVec3 CMilitaryCar::GetHookPoint3D() const
 	return vTraCenter3D + vTraDir3D * checked_cast<const SMechUnitRPGStats *>( GetStats() )->vTowPoint.y;
 }
 
-const CVec2 CMilitaryCar::GetHookPoint() const
+const CVec2 CAIUnit::GetHookPoint() const
 {
 	const CVec3 vHookPoint3D( GetHookPoint3D() );
 	return CVec2( vHookPoint3D.x, vHookPoint3D.y );
@@ -859,8 +1032,11 @@ bool CAITransportUnit::IsMustTow() const
 
 bool CAITransportUnit::CanCommandBeExecuted( CAICommand *pCommand )
 {
+	if ( GetTrailer() && pCommand->ToUnitCmd().nCmdType == ACTION_COMMAND_TAKE_ARTILLERY )
+	{
+		return false;
+	}
 	return CMilitaryCar::CanCommandBeExecuted( pCommand ) &&
-
 	       ( !IsValidObj( pTowedArtillery ) || pCommand->ToUnitCmd().nCmdType != ACTION_COMMAND_TAKE_ARTILLERY ||
 	         pCommand->ToUnitCmd().nCmdType != ACTION_COMMAND_UNLOAD );
 }
@@ -1018,7 +1194,7 @@ void CAITransportUnit::AddExternLoaders( CFormation *pLoaders )
 
 bool CAITransportUnit::CanHookUnit( CAIUnit *pUnitToHook ) const
 {
-	if ( CanCommandBeExecutedByStats( ACTION_COMMAND_TAKE_ARTILLERY ) )
+	if ( !GetTrailer() && CanCommandBeExecutedByStats( ACTION_COMMAND_TAKE_ARTILLERY ) )
 	{
 		const float fWeight = pUnitToHook->GetStats()->fWeight;
 		const float fTowForce = checked_cast<const SMechUnitRPGStats *>( GetStats() )->fTowingForce;

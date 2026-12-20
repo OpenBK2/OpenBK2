@@ -35,7 +35,7 @@ public:
 
 	void SetUniqueIdForObjects();
 	void SetUniqueIdForUnits( const int nUniqueID );
-	void SetLink( const int _nLink );
+	AILOGIC_EXPORT void SetLink( const int _nLink );
 
 	const int GetLink() const
 	{

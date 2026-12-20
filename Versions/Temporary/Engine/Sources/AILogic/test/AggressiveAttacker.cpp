@@ -1,6 +1,8 @@
 #include "../stdafx.h"
 
 #include "../AIClassesID.h"
+#include "../AILogicInternal.h"
+#include "../AIUnitInfoForGeneral.h"
 #include "../AnimUnit.h"
 #include "../Artillery.h"
 #include "../Aviation.h"
@@ -26,6 +28,7 @@
 #include "../UnitGuns.h"
 #include "../Units.h"
 #include "../UnitStates.h"
+#include "../UnitTransfer.h"
 #include "Common_RTS_AI/AIMap.h"
 #include "Common_RTS_AI/CommonPathFinder.h"
 #include "Common_RTS_AI/PathFinder.h"
@@ -34,6 +37,7 @@
 #include "libdb/Db.h"
 #include "libdb/EditorDb.h"
 #include "libdb/ObjMan.h"
+#include "Stats_B2_M1/Actions.h"
 #include "System/VFSOperations.h"
 #include "System/WinVFS.h"
 
@@ -214,7 +218,8 @@ protected:
 	                uint8_t player = 1,
 	                CAICommand *command = nullptr,
 	                bool entrenched = false,
-	                const NDb::SMechUnitRPGStats *customStats = nullptr )
+	                const NDb::SMechUnitRPGStats *customStats = nullptr,
+	                CAIUnitInfoForGeneral *generalInfo = nullptr )
 	{
 		// Load real units without starting movement, graphics or mission scripts.
 		const bool aircraft = dynamic_cast<CAviation *>( unit ) != nullptr;
@@ -259,6 +264,11 @@ protected:
 									saver.Add( 1, &common );
 									saver.Add( 6, &player );
 									saver.Add( 15, &hp );
+									if ( generalInfo )
+									{
+										CObj<CAIUnitInfoForGeneral> info = generalInfo;
+										saver.Add( 32, &info );
+									}
 									saver.Add( 41, &animation );
 									saver.Add( 51, &visibility );
 									saver.Add( 52, &visibilityIndex );
@@ -580,6 +590,184 @@ protected:
 };
 
 std::filesystem::path AggressiveAttacker::directory;
+
+// Use real mechanical gun construction, LinkID lookup and the saved towing state.
+class LinkedTrailer : public AggressiveAttacker
+{
+protected:
+	CPtr<CTrailer> trailer;
+	NDb::SExtendedStats *fuel = nullptr;
+	LinkInfo links;
+
+	void SetUp() override
+	{
+		AggressiveAttacker::SetUp();
+		theWarFog.Init( 256, 256, 32, 2.0f );
+		theGroupLogic.Init( nullptr );
+		auto *tank =
+				const_cast<NDb::SMechUnitRPGStats *>( static_cast<const NDb::SMechUnitRPGStats *>( owner->GetStats() ) );
+		tank->vTowPoint = CVec2( 0, -6 );
+		tank->nAIPassabilityClass = EAC_TRACK;
+		tank->platforms.resize( 2 );
+		tank->platforms[1].guns.resize( 1 );
+		tank->platforms[1].guns[0].pWeapon = weapon;
+		tank->platforms[1].guns[0].nAmmo = 82;
+		CPtr<CTurret> turret = MakeObject<CTurret>( 0x1108D4B3 );
+		int platform = 1;
+		LoadFields( turret,
+		            [&]( IBinSaver &saver )
+		            {
+									saver.Add( 2, &owner );
+									saver.Add( 3, &platform );
+								} );
+		ownerTurrets.push_back( turret.GetPtr() );
+		auto &slots = tank->platforms[0].guns;
+		slots.resize( 4 );
+		slots[0].nAmmo = 10;
+		// Slot 1 is empty. The later guns share the weapon record but have independent magazines.
+		slots[2].pWeapon = weapon;
+		slots[2].nAmmo = 0;
+		slots[3].pWeapon = weapon;
+		slots[3].nAmmo = 30;
+		weapon->shells.resize( 2, weapon->shells.front() );
+		InitializeAuthoredGuns();
+
+		auto *stats = MakeRecord<NDb::SMechUnitRPGStats>( "MechUnitRPGStats" );
+		stats->eDBtype = NDb::DB_RPG_TYPE_TRAILER;
+		stats->etype = NDb::ReMapRPGType( stats->eDBtype );
+		ASSERT_EQ( stats->etype, NDb::RPG_TYPE_TRAILER );
+		stats->vTowPoint = CVec2( 0, 5 );
+		stats->fMaxHP = 100;
+		stats->nAIPassabilityClass = EAC_TRACK;
+		stats->vAABBHalfSize = CVec2( 2, 4 );
+		stats->pActions = tank->pActions;
+		fuel = MakeRecord<NDb::SExtendedStats>( "ExtendedStats" );
+		ASSERT_TRUE( fuel->trailerAmmoBonuses.empty() );
+		fuel->trailerAmmoBonuses.resize( 1 );
+		fuel->trailerAmmoBonuses[0].ammo = { 70, 99, 12, -1 };
+		stats->pExtendedStats = fuel;
+		trailer = MakeObject<CTrailer>( AI_TRAILER );
+		PlaceUnit( trailer, 0, true, 0, nullptr, false, stats, MakeObject<CAIUnitInfoForGeneral>( 0x1508D4AC ) );
+		PlaceUnit( owner, 0, true, 0, nullptr, false, tank, MakeObject<CAIUnitInfoForGeneral>( 0x1508D4AC ) );
+		for ( CAIUnit *unit : { owner.GetPtr(), static_cast<CAIUnit *>( trailer.GetPtr() ) } )
+		{
+			const int id = unit == owner ? 1 : 2;
+			unit->nUniqueID = id;
+			unit->Mem2UniqueIdObjs();
+			unit->SetLink( 40 + id );
+			links[id].nLinkID = 40 + id;
+			unit->CBasePathUnit::Init( CVec3( 80, 80, 0 ), 0, GetAIMap(), nullptr, Singleton<CCommonPathFinder>() );
+		}
+		// The tank interrupts its real rest state on death.
+		LoadFields( rest, [&]( IBinSaver &saver ) { saver.Add( 2, &owner ); } );
+		trailer->SetCurState( trailer->GetStatesFactory()->ProduceRestState( trailer ) );
+	}
+
+	void Link()
+	{
+		dynamic_cast<CAILogic *>( Singleton<IAILogic>() )->InitLinks( links );
+	}
+
+	void TearDown() override
+	{
+		NGlobalObjects::Clear();
+		theWarFog.Clear();
+		AggressiveAttacker::TearDown();
+	}
+};
+
+TEST_F( AggressiveAttacker, AnUnselectableEnemyTrailerIsStillATarget )
+{
+	auto *stats = MakeRecord<NDb::SMechUnitRPGStats>( "MechUnitRPGStats" );
+	stats->etype = NDb::RPG_TYPE_TRAILER;
+	stats->fMaxHP = 100;
+	stats->fPrice = 0;
+	stats->vAABBHalfSize = CVec2( 4, 8 );
+	stats->armors.resize( 6 );
+	enemy = MakeObject<CAIUnit>( AI_TRAILER );
+	PlaceUnit( enemy, 100, true, 1, nullptr, false, stats );
+	enemy->SetSelectable( true, false );
+	EXPECT_FALSE( enemy->IsSelectable() );
+	ExpectTarget( enemy );
+}
+
+TEST_F( LinkedTrailer, TrailerLinksToTankAndSuppliesOnlyAuthoredSlots )
+{
+	EXPECT_EQ( owner->GetNAmmo( 0 ), 10 );
+	links[2].nLinkWith = 41;
+	Link();
+	ASSERT_EQ( static_cast<CTank *>( owner.GetPtr() )->GetTrailer(), trailer.GetPtr() );
+	EXPECT_EQ( owner->GetMaxAmmo( 0 ), 80 );
+	EXPECT_EQ( owner->GetNAmmo( 0 ), 80 );
+	EXPECT_EQ( owner->GetNAmmo( 1 ), 12 );
+	EXPECT_EQ( owner->GetNAmmo( 2 ), 30 );
+	EXPECT_EQ( owner->GetGun( 1 )->GetNAmmo(), 80 );
+	owner->ChangeAmmo( 0, -15 );
+	links[1].nLinkWith = 42;
+	Link();
+	RoundTrip( owner->GetGuns() );
+	RoundTrip( trailer->GetState() );
+	EXPECT_EQ( owner->GetMaxAmmo( 0 ), 80 );
+	EXPECT_EQ( owner->GetNAmmo( 0 ), 65 );
+	SAINotifyRPGStats update;
+	owner->GetRPGStats( &update );
+	ASSERT_EQ( update.ammo.size(), 4 );
+	EXPECT_EQ( update.ammo[0].nTrailerAmmo, 70 );
+	EXPECT_EQ( update.ammo[1].nTrailerAmmo, 12 );
+	EXPECT_EQ( update.ammo[2].nTrailerAmmo, 0 );
+	EXPECT_EQ( update.ammo[3].nTrailerAmmo, 0 );
+	EXPECT_EQ( owner->GetMaxAmmo( 3 ), 82 );
+	trailer->Die( false, 0 );
+	EXPECT_FALSE( trailer->IsAlive() );
+	EXPECT_TRUE( owner->IsAlive() );
+	EXPECT_EQ( owner->GetNAmmo( 0 ), 10 );
+	EXPECT_EQ( owner->GetMaxAmmo( 0 ), 10 );
+	EXPECT_EQ( owner->GetNAmmo( 1 ), 0 );
+	EXPECT_EQ( owner->GetMaxAmmo( 1 ), 0 );
+}
+
+TEST_F( LinkedTrailer, ReverseLinkFollowsTankAndCannotBeCommandedOrTransferredAlone )
+{
+	links[1].nLinkWith = 42;
+	Link();
+	EXPECT_EQ( trailer->GetState()->GetName(), EUSN_BEING_TOWED );
+	EXPECT_FALSE( trailer->IsSelectable() );
+	EXPECT_FALSE( trailer->CanCommandBeExecutedByStats( ACTION_COMMAND_MOVE_TO ) );
+	EXPECT_EQ( trailer->GetNGuns(), 0 );
+	EXPECT_TRUE( owner->CanGoBackward() );
+	EXPECT_TRUE( CollectTransferableUnits( { 2 }, 0 ).empty() );
+	EXPECT_EQ( CollectTransferableUnits( { 1 }, 0 ), ( std::vector<int>{ 1, 2 } ) );
+	EXPECT_NEAR( fabs( owner->GetHookPoint() - trailer->GetHookPoint() ), 0, 0.01f );
+	owner->SetGoForward( false );
+	owner->SetCenter( CVec3( owner->GetCenterPlain() - owner->GetFrontDirectionVector() * 3, 0 ) );
+	trailer->GetState()->Segment();
+	EXPECT_NEAR( fabs( owner->GetHookPoint() - trailer->GetHookPoint() ), 0, 0.01f );
+	owner->Die( false, 0 );
+	EXPECT_FALSE( trailer->IsAlive() );
+}
+
+TEST_F( LinkedTrailer, BonusesCanSkipTheHullAndSupplyOnlyTheTurret )
+{
+	fuel->trailerAmmoBonuses[0].ammo.clear();
+	fuel->trailerAmmoBonuses.resize( 2 );
+	fuel->trailerAmmoBonuses[1].ammo = { 8 };
+	links[2].nLinkWith = 41;
+	Link();
+	EXPECT_EQ( owner->GetNAmmo( 0 ), 10 );
+	EXPECT_EQ( owner->GetNAmmo( 3 ), 90 );
+	EXPECT_EQ( owner->GetMaxAmmo( 3 ), 90 );
+	trailer->Die( false, 0 );
+	EXPECT_EQ( owner->GetNAmmo( 3 ), 82 );
+}
+
+TEST_F( LinkedTrailer, LosingTrailerDoesNotRefillPartlyEmptyBaseMagazine )
+{
+	links[2].nLinkWith = 41;
+	Link();
+	owner->ChangeAmmo( 0, -77 );
+	trailer->Die( false, 0 );
+	EXPECT_EQ( owner->GetNAmmo( 0 ), 3 );
+}
 
 class TankBuildingAttack : public AggressiveAttacker
 {

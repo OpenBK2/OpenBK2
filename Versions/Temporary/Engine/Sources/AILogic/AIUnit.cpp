@@ -451,7 +451,9 @@ void CAIUnit::Init( const CVec2 &center,
 		const SUnitBaseRPGStats *pStats = GetStats();
 		if ( pStats->GetTypeID() == SMechUnitRPGStats::typeID )
 		{
-			SetPrice( checked_cast<const SMechUnitRPGStats *>( pStats )->fReinforcementPrice );
+			SetPrice( pStats->etype == RPG_TYPE_TRAILER
+			              ? 0.0f
+			              : checked_cast<const SMechUnitRPGStats *>( pStats )->fReinforcementPrice );
 		}
 	}
 
@@ -796,8 +798,7 @@ void CAIUnit::Die( const bool fromExplosion, const float fDamage )
 			{
 				for ( int i = 0; i < GetNCommonGuns(); ++i )
 				{
-					const SBaseGunRPGStats &rStats = GetCommonGunStats( i );
-					if ( rStats.nAmmo != GetNAmmo( i ) )
+					if ( GetMaxAmmo( i ) != GetNAmmo( i ) )
 					{
 						theBalanceTest.SetShoot( GetPlayer() );
 						break;
@@ -876,7 +877,7 @@ void CAIUnit::UpdateCrewAndTruckVisibility( uint8_t party, bool bNewVisibility )
 		}
 		if ( GetState()->GetName() == EUSN_BEING_TOWED )
 		{
-			CAIUnit *pTransport = checked_cast<CArtilleryBeingTowedState *>( GetState() )->GetTowingTransport();
+			CAIUnit *pTransport = checked_cast<CBeingTowedState *>( GetState() )->GetTowingTransport();
 			if ( pTransport )
 			{
 				pTransport->SetVisibility( party, bNewVisibility );
@@ -1161,6 +1162,7 @@ void CAIUnit::GetRPGStats( SAINotifyRPGStats *pStats )
 		SAINotifyRPGStats::SWeaponAmmo ammo;
 		ammo.pStats = pGunStats.pWeapon;
 		ammo.nAmmo = GetNAmmo( i );
+		ammo.nTrailerAmmo = GetGuns()->GetTrailerAmmo( i );
 		ammo.reload = GetGuns()->GetReloadInfo( i );
 		pStats->ammo.push_back( ammo );
 	}
@@ -1370,7 +1372,7 @@ void CAIUnit::Fired( const float fGunRadius, const int nGun )
 	if ( !GetStats()->IsAviation() )
 	{
 		const int nAmmo = GetNAmmo( nGun );
-		const int nMaxAmmo = GetCommonGunStats( nGun ).nAmmo;
+		const int nMaxAmmo = GetMaxAmmo( nGun );
 		if ( nAmmo < nMaxAmmo / 3 && ( nAmmo + 1 ) >= nMaxAmmo / 3 )
 		{
 			theSupremeBeing.UnitAskedForResupply( this, ERT_RESUPPLY, true );
@@ -1407,7 +1409,7 @@ void CAIUnit::UpdateUnitsRequestsForResupply()
 				for ( int i = 0; i < nCommonGuns; ++i )
 				{
 					const int nAmmo = GetNAmmo( i );
-					const int nMaxAmmo = GetCommonGunStats( i ).nAmmo;
+					const int nMaxAmmo = GetMaxAmmo( i );
 					if ( nAmmo < nMaxAmmo / 3 )
 					{
 						theSupremeBeing.UnitAskedForResupply( this, ERT_RESUPPLY, true );
@@ -1454,8 +1456,7 @@ void CAIUnit::ChangePlayer( const uint8_t cPlayer )
 	{
 		for ( int i = 0; i < GetNCommonGuns(); ++i )
 		{
-			const SBaseGunRPGStats &rStats = GetCommonGunStats( i );
-			if ( rStats.nAmmo != GetNAmmo( i ) )
+			if ( GetMaxAmmo( i ) != GetNAmmo( i ) )
 			{
 				theBalanceTest.SetShoot( GetPlayer() );
 				break;
@@ -1564,7 +1565,12 @@ void CAIUnit::CheckAmmoStatus()
 	for ( int i = 0; i < nCommonGuns; ++i )
 	{
 		const int nAmmo = GetNAmmo( i );
-		const int nMaxAmmo = GetCommonGunStats( i ).nAmmo;
+		const int nMaxAmmo = GetMaxAmmo( i );
+		// A gun with no onboard capacity stays disabled after its trailer is destroyed.
+		if ( nMaxAmmo == 0 )
+		{
+			continue;
+		}
 		if ( nAmmo == 0 )
 		{
 			eStats = EUS_NO_AMMO;
@@ -2338,6 +2344,11 @@ void CAIUnit::GetFogInfo( SWarFogUnitInfo *pInfo ) const
 	pInfo->nRadius = IsInSolidPlace() ? 0 : GetSightRadius() / SConsts::TILE_SIZE / AI_TILES_IN_VIS_TILE;
 	pInfo->sector = SSector();
 	pInfo->specialSights.clear();
+	if ( GetStats()->etype == RPG_TYPE_TRAILER )
+	{
+		pInfo->fSpyDiscoveryRange = 0;
+		return;
+	}
 	if ( IsInSolidPlace() )
 	{
 		return;
@@ -3012,6 +3023,11 @@ const SBaseGunRPGStats &CAIUnit::GetCommonGunStats( const int nCommonGun ) const
 	return GetGuns()->GetCommonGunStats( nCommonGun );
 }
 
+int CAIUnit::GetMaxAmmo( int nCommonGun ) const
+{
+	return GetCommonGunStats( nCommonGun ).nAmmo + GetGuns()->GetTrailerAmmo( nCommonGun );
+}
+
 int CAIUnit::GetNAmmo( const int nCommonGun ) const
 {
 	return GetGuns()->GetNAmmo( nCommonGun );
@@ -3235,6 +3251,10 @@ const int CAIUnit::GetAbilityLevel()
 
 void CAIUnit::InitSpecialAbilities( int nFromLevel )
 {
+	if ( GetStats()->etype == RPG_TYPE_TRAILER )
+	{
+		return;
+	}
 	NI_ASSERT( GetStats()->GetActions() != 0,
 	           fmt::format( "Empty actions set for unit \"{}\" of type \"{}\"",
 	                        NDb::GetResName( GetStats() ),

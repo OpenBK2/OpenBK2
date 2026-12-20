@@ -120,12 +120,15 @@ struct SAINotifyRPGStats : public SSuspendedUpdate
 		CDBPtr<NDb::SWeaponRPGStats> pStats;
 		int nAmmo = {};
 		SWeaponReloadInfo reload;
+		// Current ammo includes trailer rounds. Report the capacity increase separately for the HUD.
+		int nTrailerAmmo = 0;
 
 		ZEND int operator&( IBinSaver &f )
 		{
 			f.Add( 2, &pStats );
 			f.Add( 3, &nAmmo );
 			f.Add( 4, &reload );
+			f.Add( 5, &nTrailerAmmo );
 			return 0;
 		}
 	};

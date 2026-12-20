@@ -1,0 +1,83 @@
+Churchill Crocodile fuel trailer
+
+The OBK2-GBC Crocodile has a hull flamethrower at platform 0, gun 0.
+Its 10 onboard rounds plus the example trailer's 70 give it 80 rounds.
+The 75 mm gun and BESA on platform 1 keep their original capacities.
+Check the indices when using other variants. The older Churchill_Croc
+record in this repository has the flamethrower at platform 1, gun 0.
+
+Create a separate MechUnitRPGStats record with the trailer model, damage
+model, hit points, six armor sides, collision bounds and passability.
+Put the two example files next to that record. Use these fields on the
+trailer, keeping the rest of the model's exported data.
+
+    <DBtype>DB_RPG_TYPE_TRAILER</DBtype>
+    <Actions href="UnitActions.xdb#xpointer(/UnitActions)" />
+    <ExtendedStats href="ExtendedStats.xdb#xpointer(/ExtendedStats)" />
+    <platforms />
+    <Crew>0</Crew>
+    <Passangers>0</Passangers>
+    <Sight>0</Sight>
+    <Price>0</Price>
+    <ExpPrice>0</ExpPrice>
+    <ReinforcementPrice>0</ReinforcementPrice>
+
+Place LTowingPoint at the rear of the tank and at the front of the trailer
+drawbar. Re-export both models' stats. Check that the tank's TowPoint.y
+is negative and the trailer's is positive. The GBC tank has a zero tow
+point in the inspected data, which would place the hitch at its center.
+Trailers face forward automatically. Leave the tank's ExtendedStats and
+unit actions alone. Neither a hook command nor TowingForce is required.
+
+Map placement
+
+Place both objects for the same player. Use an unused positive LinkID
+for each. These are the Link fields on the tank and trailer respectively.
+
+    <Link>
+        <LinkID>41</LinkID>
+        <LinkWith>-1</LinkWith>
+    </Link>
+
+    <Link>
+        <LinkID>42</LinkID>
+        <LinkWith>41</LinkWith>
+    </Link>
+
+Reinforcements
+
+Include both entries and give the deploy template a position for each.
+Replace the trailer path with your record. LinkIndex is local to the
+reinforcement and becomes a fresh LinkID each time it spawns.
+
+    <Entries>
+        <Item>
+            <MechUnit href="/Units/Technics/GB/Tanks/Churchill_Croc/MechUnitRPGStats.xdb#xpointer(/MechUnitRPGStats)" />
+            <LinkIndex>1</LinkIndex>
+            <LinkWith>-1</LinkWith>
+        </Item>
+        <Item>
+            <MechUnit href="/Units/Technics/GB/Tanks/FuelTrailer/MechUnitRPGStats.xdb#xpointer(/MechUnitRPGStats)" />
+            <LinkIndex>2</LinkIndex>
+            <LinkWith>1</LinkWith>
+        </Item>
+    </Entries>
+
+Either end can point to the other. Use one trailer per host. A tank,
+SPG or transport can pull a trailer. A trailer has no independent orders.
+It can be targeted, damaged and repaired. The vehicle can reverse and
+cannot detach its trailer. Losing the vehicle destroys its trailer too.
+
+Ammo rules
+
+Each outer Item corresponds to a host platform, starting with the hull.
+Each Ammo Item corresponds to an authored gun slot on that platform.
+Count empty slots and count a gun with several shell types only once.
+Use <Item><Ammo /></Item> to skip a platform, or 0 to skip a gun.
+Omitted, negative and out-of-range entries give no bonus. Leaving out
+TrailerAmmoBonuses creates an ordinary trailer with no extra ammo.
+
+The bonus increases both starting ammo and resupply capacity. On trailer
+loss, a gun with 10 onboard capacity keeps at most 10 rounds. If it has
+only 3 left, it keeps 3. Set the host gun's Ammo to 0 if destroying the
+trailer should disable that weapon completely.

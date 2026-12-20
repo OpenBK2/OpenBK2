@@ -19,6 +19,7 @@ class CMOUnit : public IMOUnit
 		CDBPtr<NDb::SWeaponRPGStats> pWeapon;
 		int nWeaponCount = 0;
 		int nAmmo = 0;
+		int nTrailerAmmo = 0;
 		std::vector<SWeaponReloadInfo> reloads;
 
 		ZEND int operator&( IBinSaver &f )
@@ -27,6 +28,7 @@ class CMOUnit : public IMOUnit
 			f.Add( 3, &nWeaponCount );
 			f.Add( 4, &nAmmo );
 			f.Add( 5, &reloads );
+			f.Add( 6, &nTrailerAmmo );
 			return 0;
 		}
 	};
@@ -109,6 +111,8 @@ protected:
 
 	int GetWeaponAmmo( const NDb::SWeaponRPGStats *pWeapon ) const;
 	int GetWeaponAmmoTotal() const;
+	int GetTrailerAmmo( const NDb::SWeaponRPGStats *pWeapon ) const;
+	int GetAmmoCapacity() const;
 	void FillIconsInfo( SSceneObjIconInfo &iconInfo ) override;
 
 public:

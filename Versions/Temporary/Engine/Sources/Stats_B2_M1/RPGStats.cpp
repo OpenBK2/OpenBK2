@@ -4112,6 +4112,8 @@ std::string EnumToString( NDb::EDBUnitRPGType eValue )
 		return "DB_RPG_TYPE_AVIA_STRAT_BOMBER";
 	case NDb::DB_RPG_TYPE_AVIA_HELICOPTER:
 		return "DB_RPG_TYPE_AVIA_HELICOPTER";
+	case NDb::DB_RPG_TYPE_TRAILER:
+		return "DB_RPG_TYPE_TRAILER";
 	case NDb::DB_RPG_TYPE_COUNT:
 		return "DB_RPG_TYPE_COUNT";
 	default:
@@ -4199,6 +4201,8 @@ NDb::EDBUnitRPGType StringToEnum_NDb_EDBUnitRPGType( const std::string &szValue 
 		return NDb::DB_RPG_TYPE_AVIA_STRAT_BOMBER;
 	if ( szValue == "DB_RPG_TYPE_AVIA_HELICOPTER" )
 		return NDb::DB_RPG_TYPE_AVIA_HELICOPTER;
+	if ( szValue == "DB_RPG_TYPE_TRAILER" )
+		return NDb::DB_RPG_TYPE_TRAILER;
 	if ( szValue == "DB_RPG_TYPE_COUNT" )
 		return NDb::DB_RPG_TYPE_COUNT;
 	return NDb::DB_RPG_TYPE_SOLDIER;
@@ -5132,6 +5136,43 @@ uint32_t SSpecialSight::CalcCheckSum() const
 
 
 
+void SExtendedStats::STrailerAmmoBonus::ReportMetaInfo( const std::string &szAddName, uint8_t *pThis ) const
+{
+	NMetaInfo::ReportSimpleArrayMetaInfo( szAddName + "Ammo", &ammo, pThis );
+}
+
+int SExtendedStats::STrailerAmmoBonus::operator&( IXmlSaver &saver )
+{
+	saver.Add( "Ammo", &ammo );
+
+	return 0;
+}
+
+int SExtendedStats::STrailerAmmoBonus::operator&( IBinSaver &saver )
+{
+	saver.Add( 2, &ammo );
+
+	return 0;
+}
+
+uint32_t SExtendedStats::STrailerAmmoBonus::CalcCheckSum() const
+{
+	CCheckSumScope scope( __dwCheckSum );
+	if ( __dwCheckSum != 0 )
+		return __dwCheckSum;
+	__dwCheckSum = 1;
+
+	CCheckSum checkSum;
+	checkSum << ammo;
+	__dwCheckSum = checkSum.GetCheckSum();
+	if ( __dwCheckSum == 0 )
+		__dwCheckSum = 1;
+
+	return __dwCheckSum;
+}
+
+
+
 void SExtendedStats::ReportMetaInfo() const
 {
 	NMetaInfo::StartMetaInfoReport( "ExtendedStats", typeID, sizeof(*this) );
@@ -5143,6 +5184,7 @@ void SExtendedStats::ReportMetaInfo() const
 	NMetaInfo::ReportMetaInfo( "AggressiveAttacker", (uint8_t*)&bAggressiveAttacker - pThis, sizeof(bAggressiveAttacker), NTypeDef::TYPE_TYPE_BOOL );
 	NMetaInfo::ReportMetaInfo( "BinocularsPlatform", (uint8_t*)&szBinocularsPlatform - pThis, sizeof(szBinocularsPlatform), NTypeDef::TYPE_TYPE_STRING );
 	NMetaInfo::ReportMetaInfo( "BlockLooseAirAttacks", (uint8_t*)&bBlockLooseAirAttacks - pThis, sizeof(bBlockLooseAirAttacks), NTypeDef::TYPE_TYPE_BOOL );
+	NMetaInfo::ReportStructArrayMetaInfo( "TrailerAmmoBonuses", &trailerAmmoBonuses, pThis );
 	NMetaInfo::FinishMetaInfoReport();
 }
 
@@ -5155,6 +5197,7 @@ int SExtendedStats::operator&( IXmlSaver &saver )
 	saver.Add( "AggressiveAttacker", &bAggressiveAttacker );
 	saver.Add( "BinocularsPlatform", &szBinocularsPlatform );
 	saver.Add( "BlockLooseAirAttacks", &bBlockLooseAirAttacks );
+	saver.Add( "TrailerAmmoBonuses", &trailerAmmoBonuses );
 
 	return 0;
 }
@@ -5167,6 +5210,7 @@ int SExtendedStats::operator&( IBinSaver &saver )
 	saver.Add( 5, &bAggressiveAttacker );
 	saver.Add( 6, &szBinocularsPlatform );
 	saver.Add( 7, &bBlockLooseAirAttacks );
+	saver.Add( 8, &trailerAmmoBonuses );
 
 	return 0;
 }
@@ -5179,7 +5223,7 @@ uint32_t SExtendedStats::CalcCheckSum() const
 	__dwCheckSum = 1;
 
 	CCheckSum checkSum;
-	checkSum << bForwardTowed << fVerticalOffsetAngleRad << specialSightsArray << bAggressiveAttacker << szBinocularsPlatform << bBlockLooseAirAttacks;
+	checkSum << bForwardTowed << fVerticalOffsetAngleRad << specialSightsArray << bAggressiveAttacker << szBinocularsPlatform << bBlockLooseAirAttacks << trailerAmmoBonuses;
 	__dwCheckSum = checkSum.GetCheckSum();
 	if ( __dwCheckSum == 0 )
 		__dwCheckSum = 1;

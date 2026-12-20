@@ -116,6 +116,13 @@ public:
 	int GetCommonGunIndex( const CBasicGun *pGun ) const;
 	const SBaseGunRPGStats &GetCommonGunStats( const int nCommonGun ) const;
 	int GetNAmmo( const int nCommonGun ) const;
+
+	int GetTrailerAmmo( int nCommonGun ) const
+	{
+		return commonGunsInfo[nCommonGun]->nTrailerAmmo;
+	}
+
+	bool SetTrailerAmmo( const NDb::SMechUnitRPGStats &host, int nUnitID, const NDb::SExtendedStats *pTrailer );
 	AILOGIC_EXPORT SWeaponReloadInfo GetReloadInfo( int nCommonGun ) const;
 	// nAmmo со знаком
 	void ChangeAmmo( const int nCommonGun, const int nAmmo );
