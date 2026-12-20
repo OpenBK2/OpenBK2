@@ -67,7 +67,8 @@ jobs:
           submodules: recursive
           filter: blob:none
           sparse-checkout: |
-            .giwke
+            .github
+            cmake
             scripts/iconrender
             third_party
             Versions/Temporary/Engine/Sources
