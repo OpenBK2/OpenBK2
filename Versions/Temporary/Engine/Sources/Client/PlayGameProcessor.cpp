@@ -100,15 +100,15 @@ bool CPlayGameProcessor::ProcessConnectGame( CConnectGamePacket *pPacket )
 
 bool CPlayGameProcessor::ProcessAnswerConnectGame( CAnswerConnectGame *pPacket )
 {
-	/*	if ( pPacket->clients.empty() )
+	// The lobby sends the game ID first. Ignore a cancelled join's trailing roster.
+	if ( nOurGameID < 0 || pConnectGamePacket || bAwaitingGameID )
 	{
-		CPtr<CNetPacket> pPacket = new CConnectGameFailed();
-		PushPacket( pPacket );
-		Clear();
+		return true;
 	}
-	else
-	{
-*/
+
+	// GameX needs these identities too. The host can have assigned fewer slots
+	// than the number of people already admitted by the lobby.
+	PushPacket( pPacket );
 	for ( std::list<int>::iterator iter = pPacket->clients.begin(); iter != pPacket->clients.end(); ++iter )
 	{
 		joiningPeers.insert( *iter );
@@ -121,7 +121,6 @@ bool CPlayGameProcessor::ProcessAnswerConnectGame( CAnswerConnectGame *pPacket )
 				nMyServerID, *iter, pNet, szServerIP, nServerPort, nNetGameVersion, nTimeOut, nOurGameID, setup.nSetupID );
 		CreateConnectionEffort( setup.pClientEffort, *iter );
 	}
-	//	}
 	dwJoinStartTime = GetCurrentTimeMilliseconds();
 
 	return true;
@@ -129,6 +128,10 @@ bool CPlayGameProcessor::ProcessAnswerConnectGame( CAnswerConnectGame *pPacket )
 
 bool CPlayGameProcessor::ProcessConnectGameFailed( CConnectGameFailed *pPacket )
 {
+	if ( !bAwaitingGameID )
+	{
+		return true;
+	}
 	PushPacket( pPacket );
 	Clear();
 
@@ -138,8 +141,8 @@ bool CPlayGameProcessor::ProcessConnectGameFailed( CConnectGameFailed *pPacket )
 bool CPlayGameProcessor::ProcessClientWantToConnect( CClientWantToConnect *pPacket )
 {
 	const int nClientID = pPacket->nWantedClient;
-	if ( pPacket->nClientID != 0 || connections.count( nClientID ) || peerSessions.count( nClientID ) ||
-	     joiningPeers.count( nClientID ) )
+	if ( nOurGameID < 0 || pConnectGamePacket || bAwaitingGameID || pPacket->nClientID != 0 ||
+	     connections.count( nClientID ) || peerSessions.count( nClientID ) || joiningPeers.count( nClientID ) )
 	{
 		return true;
 	}
@@ -911,14 +914,25 @@ void CPlayGameProcessor::ProcessConnectServerPacket( CConnectServerPacket *pPack
 	{
 		TRACE_UDP_LOG( "accepting socket registration login failed, reason={}",
 		               static_cast<int>( pPacket->eRejectReason ) );
+		Clear();
 		PushPacket( new CConnectGameFailed() );
-		pConnectServerProcessor = 0;
 	}
 }
 
 bool CPlayGameProcessor::ProcessGameConnectingClientAccepted( CGameConnectingClientAccepted *pPacket )
 {
+	// Only the accepting socket registers as connection zero. Late replies to
+	// cancelled per-peer efforts must never submit another room request.
+	if ( pPacket->nConnection != 0 || !pConnectGamePacket || pConnectServerProcessor )
+	{
+		return true;
+	}
 	pNet->SendPacket( pConnectGamePacket );
+	pConnectGamePacket = nullptr;
+	// This acknowledgement comes over the ordered lobby connection, after
+	// any reply to the previous request, even on an immediate retry.
+	bCancelledCreate = false;
+	bAwaitingGameID = true;
 
 	pAcceptGamersNet = 0;
 	pLinksManager->BanAddress( *( serverAddress.GetSockAddr() ) );
@@ -996,14 +1010,26 @@ void CPlayGameProcessor::Clear()
 	pendingServerRemovals.clear();
 	connectionEfforts.clear();
 	pConnectGamePacket = 0;
+	bAwaitingGameID = false;
+	nOurGameID = -1;
 	pConnectServerProcessor = 0;
 	waitingPackets.clear();
 }
 
 bool CPlayGameProcessor::ProcessLeaveGame( CLeaveGamePacket *pPacket )
 {
+	if ( pPacket->nGameID < 0 )
+	{
+		// The host cancelled before it learned the room ID. Keep the cleanup
+		// pending across Clear() until the lobby replies or accepts a new registration.
+		bCancelledCreate = bAwaitingGameID && nOurGameID < 0;
+		Clear();
+		return true;
+	}
+	// Cancelling during socket registration has no lobby membership to release.
+	const bool bUnsent = pConnectGamePacket != nullptr;
 	Clear();
-	return false;
+	return bUnsent;
 }
 
 bool CPlayGameProcessor::ProcessPacket( CNetPacket *pPacket )
@@ -1083,6 +1109,17 @@ bool CPlayGameProcessor::ProcessGameKilled( CGameKilled *pPacket )
 
 bool CPlayGameProcessor::ProcessConnectedGameID( CConnectedGameID *pPacket )
 {
+	if ( bCancelledCreate )
+	{
+		bCancelledCreate = false;
+		pNet->SendPacket( new CKillGamePacket( 0, pPacket->nGameID ) );
+		return true;
+	}
+	if ( !bAwaitingGameID || ( nOurGameID >= 0 && nOurGameID != pPacket->nGameID ) )
+	{
+		return true;
+	}
+	bAwaitingGameID = false;
 	nOurGameID = pPacket->nGameID;
 	PushPacket( pPacket );
 

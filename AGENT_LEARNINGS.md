@@ -1,6 +1,10 @@
 
 # AGENT LEARNINGS
 
+- For Custom Missions, the lobby admits members before the host assigns slots.
+  Exercise both orders of peer connection and local slot assignment. Matching
+  connectivity masks alone can describe the same incomplete roster.
+
 - Weather has two different end times. `CWeather::IsActive()` includes fade-out
   for flight restrictions, while `IsModifierActive()` ends when fade-out starts.
   Check reinforcements against units already on the map during both fades.

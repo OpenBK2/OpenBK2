@@ -17,6 +17,7 @@
 #include "MPTransceiver.h"
 #include "MultiplayerNetPackets.h"
 #include "MultiplayerTestNet.h"
+#include "port/time.h"
 #include "ScenarioTracker.h"
 #include "Server_Client_Common/CommonPackets.h"
 #include "Server_Client_Common/GameInfo.h"
@@ -35,6 +36,9 @@
 
 #define HEARTBEAT_PERIOD 5000
 #define GAMES_REFRESH_PERIOD 5000
+// Include registration and roster exchange around the client's 70-second peer setup budget.
+static constexpr uint32_t ROOM_JOIN_TIMEOUT = 90000;
+
 REGISTER_SAVELOAD_CLASS( GAMEX, 0x192444C0, CMPManagerModeNivalNet );
 START_REGISTER( NivalNetGVars )
 // Only the user's preference is a regular setting. Credentials live in the OS store.
@@ -77,6 +81,7 @@ CMPManagerModeNivalNet::CMPManagerModeNivalNet()
 	REGISTER_PACKET_PROCESSOR( &CMPManagerModeNivalNet::OnConnectServerPacket );
 	REGISTER_PACKET_PROCESSOR( &CMPManagerModeNivalNet::OnConnectGameFailed );
 	REGISTER_PACKET_PROCESSOR( &CMPManagerModeNivalNet::OnConnectedGameIDPacket );
+	REGISTER_PACKET_PROCESSOR( &CMPManagerModeNivalNet::OnAnswerConnectGame );
 	REGISTER_PACKET_PROCESSOR( &CMPManagerModeNivalNet::OnNewGameClientPacket );
 	REGISTER_PACKET_PROCESSOR( &CMPManagerModeNivalNet::OnEnterLobbyPacket );
 	REGISTER_PACKET_PROCESSOR( &CMPManagerModeNivalNet::OnChatChannelsListPacket );
@@ -115,6 +120,7 @@ void CMPManagerModeNivalNet::UpdateGameList()
 
 void CMPManagerModeNivalNet::TryToCreateGame()
 {
+	dwJoinStartTime = GetCurrentTimeMilliseconds();
 	eState = EGS_JOINING;
 	bHost = true;
 	nGameID = -1;
@@ -128,6 +134,10 @@ void CMPManagerModeNivalNet::TryToCreateGame()
 
 void CMPManagerModeNivalNet::TryToJoinGame( const SNetGameInfo &game )
 {
+	dwJoinStartTime = GetCurrentTimeMilliseconds();
+	nRequestedGameID = game.nGameID;
+	requiredRoomClients.clear();
+	nHostClientID = -1;
 	nGameID = -1;
 	gameDesc.pMPMap = 0;
 	CPtr<CConnectGamePacket> pConnectPkt = new CConnectGamePacket( 0, game.nGameID, szPassword );
@@ -146,7 +156,7 @@ void CMPManagerModeNivalNet::OnSetMySlotNumber()
 
 void CMPManagerModeNivalNet::CheckJoinGameConditions()
 {
-	if ( eState != EGS_JOINING )
+	if ( eState != EGS_JOINING || bHost )
 	{
 		return;
 	}
@@ -182,9 +192,24 @@ void CMPManagerModeNivalNet::CheckJoinGameConditions()
 			OnLeaveGame();
 			return;
 		}
-		const int nHostSlot = GetSlotByClientID( nHostClientID );
-		if ( nHostSlot >= 0 && slots[nHostSlot].wConnectedTo == slots[nOwnSlot].wConnectedTo )
+		// Two partial rosters can have identical masks. Each earlier lobby member
+		// must have delivered its own slot via a confirmed peer connection.
+		if ( !requiredRoomClients.count( nHostClientID ) )
 		{
+			return;
+		}
+		for ( int nClientID : requiredRoomClients )
+		{
+			if ( !IsPlayerPresent( GetSlotByClientID( nClientID ) ) )
+			{
+				return;
+			}
+		}
+		const int nHostSlot = GetSlotByClientID( nHostClientID );
+		const uint32_t present = GetPresentMask();
+		if ( slots[nHostSlot].wConnectedTo == present && slots[nOwnSlot].wConnectedTo == present )
+		{
+			requiredRoomClients.clear();
 			eState = EGS_GAME_ROOM;
 			SendGameRoomInitMessages();
 		}
@@ -198,15 +223,19 @@ void CMPManagerModeNivalNet::CheckJoinGameConditions()
 
 void CMPManagerModeNivalNet::OnLeaveGame()
 {
-	// Send LeaveGame
-	if ( IsInGameRoom() && nGameID != -1 )
+	// A cancellation can precede the game ID reply. Guests know which room
+	// to leave. For a pending creation, the client handles -1 locally.
+	const int gameID = eState == EGS_JOINING && !bHost && nGameID < 0 ? nRequestedGameID : nGameID;
+	if ( IsInGameRoom() && ( gameID >= 0 || eState == EGS_JOINING ) )
 	{
-		pClient->SendPacket( new CLeaveGamePacket( 0, nGameID ) );
+		pClient->SendPacket( new CLeaveGamePacket( 0, gameID ) );
 		if ( IsGameHost() )
 		{
 			pClient->SendPacket( new CKillGamePacket( 0, nGameID ) );
 		}
 	}
+	requiredRoomClients.clear();
+	pendingClients.clear();
 	eState = EGS_CUSTOM_GAME;
 }
 
@@ -289,7 +318,15 @@ bool CMPManagerModeNivalNet::Segment()
 		ProcessLadderWaitForClients();
 	}
 
-	return CMPManagerMode::Segment();
+	const bool result = CMPManagerMode::Segment();
+	// Drain this frame's replies first. Peer setup can already have finished
+	// while a missing slot or a stale host mask still prevents room admission.
+	if ( eState == EGS_JOINING && GetCurrentTimeMilliseconds() - dwJoinStartTime >= ROOM_JOIN_TIMEOUT )
+	{
+		PushMessage( new SMPUIGameRoomInitMessage( SMPUIGameRoomInitMessage::ERR_CONNECT_FAILED ) );
+		OnLeaveGame();
+	}
+	return result;
 }
 
 void CMPManagerModeNivalNet::OnGameSpecificInfo()
@@ -946,18 +983,25 @@ bool CMPManagerModeNivalNet::OnMyIDPacket( class CMyIDPacket *pPacket )
 
 bool CMPManagerModeNivalNet::OnConnectGameFailed( class CConnectGameFailed *pPacket )
 {
-	//DebugTrace( "+++ ConnectGameFailed packet from client %d, reason %d", pPacket->nClientID, pPacket->eReason );
-	if ( eState != EGS_JOINING && eState != EGS_LOBBY_WAIT_LADDER )
-	{
-		return true;
-	}
-
-	if ( eState == EGS_JOINING )
+	// A locally failed peer setup tears down every connection, including the
+	// host. Never leave an already opened guest room on screen after that.
+	const bool bLostRoom = eState == EGS_GAME_ROOM && !bHost && !bLadderGame && pPacket->nClientID == 0;
+	if ( eState == EGS_JOINING || bLostRoom )
 	{
 		PushMessage( new SMPUIGameRoomInitMessage( SMPUIGameRoomInitMessage::ERR_CONNECT_FAILED ) );
-		eState = EGS_CUSTOM_GAME;
+		if ( pPacket->nClientID != 0 )
+		{
+			// A refusal forwarded by the host bypasses the client's lobby cleanup.
+			OnLeaveGame();
+		}
+		else
+		{
+			requiredRoomClients.clear();
+			pendingClients.clear();
+			eState = EGS_CUSTOM_GAME;
+		}
 	}
-	else
+	else if ( eState == EGS_LOBBY_WAIT_LADDER )
 	{
 		PushMessage( new SMPUILadderStatusChangeMessage( SMPUILadderStatusChangeMessage::ELS_CANCELLED ) );
 		eState = EGS_LOBBY;
@@ -995,6 +1039,16 @@ bool CMPManagerModeNivalNet::OnConnectedGameIDPacket( class CConnectedGameID *pP
 	return true;
 }
 
+bool CMPManagerModeNivalNet::OnAnswerConnectGame( CAnswerConnectGame *pPacket )
+{
+	if ( eState == EGS_JOINING && !bHost && pPacket->nClientID == 0 )
+	{
+		requiredRoomClients.insert( pPacket->clients.begin(), pPacket->clients.end() );
+		CheckJoinGameConditions();
+	}
+	return true;
+}
+
 bool CMPManagerModeNivalNet::OnNewGameClientPacket( class CNewGameClient *pPacket )
 {
 	if ( IsGameHost() )
@@ -1004,7 +1058,10 @@ bool CMPManagerModeNivalNet::OnNewGameClientPacket( class CNewGameClient *pPacke
 			return true;
 		}
 	}
-	else if ( eState == EGS_GAME_ROOM && !bHost || eState == EGS_LADDER_WAIT_CLIENTS )
+	// A later peer can finish connecting after our slot assignment but before
+	// the room opens. The pre-assignment queue has already been drained then.
+	else if ( ( eState == EGS_GAME_ROOM && !bHost ) || eState == EGS_LADDER_WAIT_CLIENTS ||
+	          ( eState == EGS_JOINING && !bHost && nOwnSlot >= 0 ) )
 	{
 		DebugTrace( "+++ NewGameClient packet from client %d, ClientAssign", pPacket->nClientID );
 		ClientAssignNewClient( pPacket->nClientID );
@@ -1046,6 +1103,10 @@ bool CMPManagerModeNivalNet::OnGameClientWasKicked( class CGameClientWasKicked *
 			NGameX::MatchPacketTrace_Flush( "kicked" );
 			PushMessage( new SMPUIGameRoomInitMessage( SMPUIGameRoomInitMessage::ERR_KICKED ) );
 			OnLeaveGame();
+		}
+		else if ( eState == EGS_JOINING )
+		{
+			RemoveClient( pPacket->nKicked, true );
 		}
 		else
 		{

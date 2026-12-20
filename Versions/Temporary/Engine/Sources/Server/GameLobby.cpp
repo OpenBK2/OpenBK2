@@ -284,6 +284,11 @@ bool CGameLobby::ProcessConnectGamePacket( CConnectGamePacket *pPacket )
 			SetClientGameID( pPacket->nClientID, pPacket->nGameID );
 		}
 	}
+	else
+	{
+		// The room can close after the last list refresh. Only its members received CGameKilled.
+		PushPacket( new CConnectGameFailed( pPacket->nClientID, CConnectGameFailed::ER_GAME_CLOSE_TO_CONNECT ) );
+	}
 
 	return true;
 }

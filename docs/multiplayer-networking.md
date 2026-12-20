@@ -17,9 +17,22 @@ public-address hairpin when two instances run on one PC or a reachable LAN. Loca
 address discovery has a one-second collection window. A normally responsive lobby
 therefore reaches relay after roughly 31 seconds of unsuccessful peer setup,
 plus relay testing and confirmation. Registration has its separate existing
-20-second allowance, relay confirmation has 15 seconds, and a 70-second overall
-join bound prevents an indefinite joining screen. A failed join leaves the server
-room and emits `CConnectGameFailed`.
+20-second allowance and relay confirmation has 15 seconds. The 70-second peer
+setup timer starts when the lobby returns the existing members in
+`CAnswerConnectGame`.
+
+Online Custom Missions also have a **90-second deadline** from the request to
+create or join a room. It covers initial socket registration, the lobby reply,
+peer setup and slot exchange. On timeout the game cancels the request, releases
+any room membership and reports a connection failure. If a host cancels before
+learning the new room ID, the client closes the room when that reply arrives.
+
+The joining client waits for a slot from each earlier lobby member, including
+the host. Both its own connectivity mask and the host's must match the occupied
+slots. This keeps two matching partial rosters from opening the room early.
+Peers exchange their slots as soon as both the link and their own assignment
+are ready, in either order. Later arrivals can therefore finish joining even
+while an earlier guest is still waiting for the rest of the roster.
 
 Only the joining side selects a pair's route. `CPeerSetupPacket` carries the room,
 setup token and attempt number inside the server's existing forwarding envelope.

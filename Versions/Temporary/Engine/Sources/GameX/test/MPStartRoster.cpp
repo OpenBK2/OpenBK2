@@ -1,6 +1,8 @@
 #include "../stdafx.h"
 
+#include "AILogic/DBAIConsts.h"
 #include "Client/ServerClientInterface.h"
+#include "GameX/DBConsts.h"
 #include "GameX/DBMPConsts.h"
 #include "GameX/InterfaceState.h"
 #include "GameX/MPCoopRules.h"
@@ -10,6 +12,9 @@
 #include "libdb/Db.h"
 #include "libdb/EditorDb.h"
 #include "libdb/ObjMan.h"
+#include "Main/DBNetConsts.h"
+#include "Main/GameTimer.h"
+#include "port/time.h"
 #include "Server_Client_Common/GamePackets.h"
 #include "Server_Client_Common/NetSaver.h"
 #include "Stats_B2_M1/DBMapInfo.h"
@@ -20,6 +25,7 @@
 
 #include <chrono>
 #include <filesystem>
+#include <initializer_list>
 
 #include <gtest/gtest.h>
 
@@ -286,6 +292,26 @@ public:
 		return manager->eState == CMPManagerModeNivalNet::EGS_GAME_STARTED;
 	}
 
+	static void EnterLobby( CMPManagerModeNivalNet *manager, IServerClient *client, int id )
+	{
+		manager->pClient = client;
+		manager->nMyClientID = id;
+		manager->eState = CMPManagerModeNivalNet::EGS_CUSTOM_GAME;
+		manager->nGameID = -1;
+		manager->nHostClientID = -1;
+	}
+
+	static bool Joined( const CMPManagerModeNivalNet *manager )
+	{
+		return manager->eState == CMPManagerModeNivalNet::EGS_GAME_ROOM;
+	}
+
+	static void ExpireJoin( CMPManagerModeNivalNet *manager )
+	{
+		// Move the request just past the 90 second deadline without sleeping.
+		manager->dwJoinStartTime = GetCurrentTimeMilliseconds() - 90001u;
+	}
+
 	static void WaitForLadderStart( CMPManagerModeNivalNet *manager )
 	{
 		manager->eState = CMPManagerModeNivalNet::EGS_LADDER_WAIT_CLIENTS;
@@ -462,6 +488,321 @@ protected:
 		return nullptr;
 	}
 };
+
+TEST_F( MPStartRoster, HostTeamChangeBroadcastsCurrentConnectivityDespiteStaleScreenState )
+{
+	hostSlots[0].wConnectedTo = 0b111;
+	CMPPlayerDropTestAccess::Initialize( manager, client, game, hostSlots, 0, true );
+	// The screen's copy predates both guests. Its team choice must not roll the roster back.
+	CObj<SMPUIUpdateSlotMessage> update = new SMPUIUpdateSlotMessage;
+	update->nSlot = 0;
+	update->info = hostSlots[0];
+	update->info.nTeam = 1;
+	update->info.wConnectedTo = 0;
+	CMPUIMessageTranslator *translator = manager;
+	ASSERT_TRUE( translator->HandleMessage( update ) );
+	ASSERT_EQ( client->sent.size(), 1u );
+	auto *packet = dynamic_cast<CB2SlotInfoPacket *>( client->sent.front().GetPtr() );
+	ASSERT_NE( packet, nullptr );
+	EXPECT_EQ( packet->info.nTeam, 1 );
+	EXPECT_EQ( packet->info.wConnectedTo, 0b111 );
+	EXPECT_EQ( CMPPlayerDropTestAccess::GetSlots( manager )[0].wConnectedTo, 0b111 );
+}
+
+class MPGameRoomJoin : public MPStartRoster
+{
+protected:
+	using Access = CMPPlayerDropTestAccess;
+	static constexpr int ROOM_ID = 123;
+	CObj<IGameTimer> timer;
+	uint32_t checksum = 0;
+
+	void SetUp() override
+	{
+		ASSERT_NO_FATAL_FAILURE( MPStartRoster::SetUp() );
+		timer = dynamic_cast<IGameTimer *>( NObjectFactory::MakeObject( 0x10075C05 ) );
+		ASSERT_NE( timer, nullptr );
+		NSingleton::RegisterSingleton( timer, IGameTimer::tidTypeID );
+
+		// Run the same compatibility check as a real join, using the fixture's map and rules.
+		auto *data = CreateRecord<NDb::SGameConsts>( "GameConsts" );
+		ASSERT_NE( data, nullptr );
+		const std::string name = directory.filename().string() + ".xdb";
+		ASSERT_TRUE( NDb::AddNewObject( name, CDBID( name ), records.back() ) );
+		NGlobal::SetVar( "game_consts", name );
+		data->pNet = CreateRecord<NDb::SNetGameConsts>( "NetGameConsts" );
+		data->pAI = CreateRecord<NDb::SAIGameConsts>( "AIGameConsts" );
+		ASSERT_TRUE( data->pNet && data->pAI );
+		data->pMultiplayer = constants;
+
+		game.nPlayers = map->nPlayers = 8;
+		mission->players.resize( game.nPlayers + 1 );
+		hostSlots.resize( game.nPlayers );
+		for ( int i = 0; i < game.nPlayers; ++i )
+		{
+			mission->players[i].pPartyInfo = party;
+			mission->players[i].nDiplomacySide = 0;
+			mission->players[i].vMPStartPos = CVec2( 128.0f * ( i + 1 ), 1024.0f );
+			hostSlots[i].bPresent = true;
+			hostSlots[i].bAccept = false;
+			hostSlots[i].nClientID = 10 * ( i + 1 );
+			hostSlots[i].szName = "Player " + std::to_string( i );
+		}
+		mission->players.back().nDiplomacySide = 2;
+		ASSERT_TRUE( NGameX::ResolveMultiplayerMapRules( &game, &error, constants ) ) << error;
+		checksum = data->GetMPDataVersionChecksumWithMap( map );
+		Access::EnterLobby( manager, client, LOCAL_ID );
+	}
+
+	void TearDown() override
+	{
+		NSingleton::UnRegisterSingleton( IGameTimer::tidTypeID );
+		NGlobal::RemoveVar( "game_consts" );
+		MPStartRoster::TearDown();
+	}
+
+	void Receive( CMPManagerModeNivalNet *target, CNetPacket *raw )
+	{
+		CPtr<CNetPacket> packet = raw;
+		CPacketProcessorBase *processor = target;
+		ASSERT_TRUE( processor->ProcessPacket( packet ) );
+	}
+
+	void RequestJoin( CMPManagerModeNivalNet *target )
+	{
+		auto *listing = new CLobbyGamesPacket( 0 );
+		auto &room = listing->added.emplace_back( ROOM_ID );
+		room.nPlayers = 1;
+		room.nMaxPlayers = game.nPlayers;
+		Receive( target, listing );
+		CPtr<SMPUIMessage> message = target->GetMessage();
+		ASSERT_NE( dynamic_cast<SMPUIGameListMessage *>( message.GetPtr() ), nullptr );
+		CMPUIMessageTranslator *translator = target;
+		CObj<SMPUIJoinGameMessage> join = new SMPUIJoinGameMessage( ROOM_ID );
+		ASSERT_TRUE( translator->HandleMessage( join ) );
+	}
+
+	void HostMask( CMPManagerModeNivalNet *target, uint16_t mask )
+	{
+		SMPSlot host = hostSlots[0];
+		host.wConnectedTo = mask;
+		Receive( target, new CB2SlotInfoPacket( HOST_ID, 0, host ) );
+	}
+
+	void AdmitToLobbyGame( CMPManagerModeNivalNet *target, std::initializer_list<int> existing )
+	{
+		RequestJoin( target );
+		Receive( target, new CConnectedGameID( 0, ROOM_ID ) );
+		auto *answer = new CAnswerConnectGame( 0 );
+		answer->clients = existing;
+		Receive( target, answer );
+	}
+
+	void ReceiveHostAssignment( CMPManagerModeNivalNet *target, int slot, uint16_t mask )
+	{
+		Receive( target, new CNewGameClient( HOST_ID ) );
+		Receive( target, new CSlotNumberPacket( HOST_ID, slot, checksum ) );
+		HostMask( target, mask );
+		auto *description = new CB2GameSpecificInfoPacket;
+		description->nClientID = HOST_ID;
+		description->info = game;
+		Receive( target, description );
+		ASSERT_EQ( Access::GetOwnSlot( target ), slot );
+	}
+
+	void Assign( CMPManagerModeNivalNet *target, int slot, uint16_t mask, std::initializer_list<int> existing )
+	{
+		AdmitToLobbyGame( target, existing );
+		ReceiveHostAssignment( target, slot, mask );
+	}
+
+	void ExpectFailure()
+	{
+		EXPECT_FALSE( Access::Joined( manager ) );
+		CPtr<SMPUIMessage> message = manager->GetMessage();
+		auto *result = dynamic_cast<SMPUIGameRoomInitMessage *>( message.GetPtr() );
+		ASSERT_NE( result, nullptr );
+		EXPECT_EQ( result->eResult, SMPUIGameRoomInitMessage::ERR_CONNECT_FAILED );
+		EXPECT_EQ( manager->PeekMessage(), nullptr );
+	}
+
+	void ExpectTimeout( int expectedRoom = ROOM_ID )
+	{
+		client->sent.clear();
+		Access::ExpireJoin( manager );
+		CPacketProcessorBase *processor = manager;
+		ASSERT_TRUE( processor->Segment() );
+		ASSERT_TRUE( processor->Segment() );
+		ExpectFailure();
+		int leaves = 0;
+		for ( const auto &packet : client->sent )
+		{
+			if ( auto *leave = dynamic_cast<CLeaveGamePacket *>( packet.GetPtr() ) )
+			{
+				EXPECT_EQ( leave->nGameID, expectedRoom );
+				++leaves;
+			}
+		}
+		EXPECT_EQ( leaves, 1 );
+	}
+};
+
+TEST_F( MPGameRoomJoin, BothJoiningPeersAnnounceTheirSlotsWhenTheirLinkFinishesLate )
+{
+	CObj<CMPManagerModeNivalNet> second =
+			dynamic_cast<CMPManagerModeNivalNet *>( NObjectFactory::MakeObject( 0x192444C0 ) );
+	ASSERT_NE( second, nullptr );
+	CObj<CRecordingClient> other = new CRecordingClient;
+	Access::EnterLobby( second, other, OTHER_ID );
+
+	// A fourth player registered first, but neither guest has received that player's slot yet.
+	const int earlier = hostSlots[3].nClientID;
+	Assign( manager, 1, 0b1011, { HOST_ID, earlier } );
+	Assign( second, 2, 0b1111, { HOST_ID, earlier, LOCAL_ID } );
+	HostMask( manager, 0b1111 );
+	ASSERT_FALSE( Access::Joined( manager ) );
+	ASSERT_FALSE( Access::Joined( second ) );
+	client->sent.clear();
+	other->sent.clear();
+	Receive( manager, new CNewGameClient( OTHER_ID ) );
+	Receive( second, new CNewGameClient( LOCAL_ID ) );
+
+	// Deliver only what the two guests actually sent, stamping the sender as the transport would.
+	ASSERT_EQ( client->sent.size(), 1u );
+	ASSERT_EQ( other->sent.size(), 1u );
+	auto *firstSlot = dynamic_cast<CB2SlotInfoPacket *>( client->sent.front().GetPtr() );
+	auto *secondSlot = dynamic_cast<CB2SlotInfoPacket *>( other->sent.front().GetPtr() );
+	ASSERT_NE( firstSlot, nullptr );
+	ASSERT_NE( secondSlot, nullptr );
+	EXPECT_EQ( firstSlot->nClientID, OTHER_ID );
+	EXPECT_EQ( secondSlot->nClientID, LOCAL_ID );
+	firstSlot->nClientID = LOCAL_ID;
+	secondSlot->nClientID = OTHER_ID;
+	Receive( second, firstSlot );
+	Receive( manager, secondSlot );
+	for ( auto *peer : { manager.GetPtr(), second.GetPtr() } )
+	{
+		EXPECT_EQ( peer->PeekMessage(), nullptr );
+		Receive( peer, new CNewGameClient( earlier ) );
+		Receive( peer, new CB2SlotInfoPacket( earlier, 3, hostSlots[3] ) );
+		EXPECT_TRUE( Access::Joined( peer ) );
+		EXPECT_EQ( Access::GetPlayerCount( peer ), 4 );
+	}
+}
+
+TEST_F( MPGameRoomJoin, PeerLeavingBeforeOwnAssignmentDoesNotPublishAnUninitializedSlotOrBlockAdmission )
+{
+	AdmitToLobbyGame( manager, { HOST_ID, OTHER_ID } );
+	// The peer's connection and departure both overtake the host's slot assignment.
+	Receive( manager, new CNewGameClient( OTHER_ID ) );
+	Receive( manager, new CB2SlotInfoPacket( OTHER_ID, 2, hostSlots[2] ) );
+	ASSERT_EQ( Access::GetOwnSlot( manager ), -1 );
+	ASSERT_EQ( Access::GetPlayerCount( manager ), 1 );
+	Receive( manager, new CGameClientRemoved( OTHER_ID ) );
+	EXPECT_EQ( Access::GetPlayerCount( manager ), 0 );
+	EXPECT_EQ( manager->PeekMessage(), nullptr );
+
+	ReceiveHostAssignment( manager, 1, 0b11 );
+	EXPECT_TRUE( Access::Joined( manager ) );
+	EXPECT_EQ( Access::GetPlayerCount( manager ), 2 );
+	for ( const auto &packet : client->sent )
+	{
+		EXPECT_NE( packet->nClientID, OTHER_ID );
+	}
+}
+
+TEST_F( MPGameRoomJoin, MatchingMasksCannotSubstituteAnotherPlayerForAnExpectedPeer )
+{
+	Assign( manager, 1, 0b11, { HOST_ID, OTHER_ID } );
+	ASSERT_FALSE( Access::Joined( manager ) );
+	EXPECT_EQ( manager->PeekMessage(), nullptr );
+	// A later arrival now satisfies both the mask and the expected count, but not the missing ID.
+	HostMask( manager, 0b111 );
+	const int later = hostSlots[3].nClientID;
+	Receive( manager, new CNewGameClient( later ) );
+	Receive( manager, new CB2SlotInfoPacket( later, 2, hostSlots[3] ) );
+	EXPECT_FALSE( Access::Joined( manager ) );
+	EXPECT_EQ( manager->PeekMessage(), nullptr );
+	Receive( manager, new CConnectGameFailed() );
+	ExpectFailure();
+}
+
+TEST_F( MPGameRoomJoin, SixPlayersAppearTogetherAfterTheLastSlotArrives )
+{
+	Assign( manager, 1, 0b111111, { HOST_ID, OTHER_ID, 40, 50, 60 } );
+	for ( int i = 2; i < 6; ++i )
+	{
+		EXPECT_EQ( manager->PeekMessage(), nullptr );
+		const int id = hostSlots[i].nClientID;
+		Receive( manager, new CNewGameClient( id ) );
+		Receive( manager, new CB2SlotInfoPacket( id, i, hostSlots[i] ) );
+	}
+	ASSERT_TRUE( Access::Joined( manager ) );
+	CPtr<SMPUIMessage> message = manager->GetMessage();
+	auto *init = dynamic_cast<SMPUIGameRoomInitMessage *>( message.GetPtr() );
+	ASSERT_NE( init, nullptr );
+	EXPECT_EQ( init->eResult, SMPUIGameRoomInitMessage::ERR_SUCCESS );
+	EXPECT_EQ( init->nOwnSlot, 1 );
+	for ( int i = 0; i < game.nPlayers; ++i )
+	{
+		message = manager->GetMessage();
+		auto *slot = dynamic_cast<SMPUIUpdateSlotMessage *>( message.GetPtr() );
+		ASSERT_NE( slot, nullptr );
+		EXPECT_EQ( slot->nSlot, i );
+		EXPECT_EQ( slot->info.bPresent, i < 6 );
+	}
+}
+
+TEST_F( MPGameRoomJoin, TransportFailureClosesAnAlreadyDisplayedGuestRoom )
+{
+	Assign( manager, 1, 0b11, { HOST_ID } );
+	ASSERT_TRUE( Access::Joined( manager ) );
+	while ( CPtr<SMPUIMessage> message = manager->GetMessage() )
+	{
+		// The room screen already consumed the initial roster.
+	}
+	Receive( manager, new CConnectGameFailed() );
+	ExpectFailure();
+}
+
+TEST_F( MPGameRoomJoin, HostRefusalReleasesTheLobbySeat )
+{
+	AdmitToLobbyGame( manager, { HOST_ID } );
+	client->sent.clear();
+	Receive( manager, new CConnectGameFailed( HOST_ID, CConnectGameFailed::ER_MAX_PLAYERS_REACHED ) );
+	ExpectFailure();
+	ASSERT_EQ( client->sent.size(), 1u );
+	auto *leave = dynamic_cast<CLeaveGamePacket *>( client->sent.front().GetPtr() );
+	ASSERT_NE( leave, nullptr );
+	EXPECT_EQ( leave->nGameID, ROOM_ID );
+}
+
+TEST_F( MPGameRoomJoin, TimeoutWhileCreatingCancelsThePendingHostRequest )
+{
+	CMPUIMessageTranslator *translator = manager;
+	CObj<SMPUICreateGameMessage> create = new SMPUICreateGameMessage;
+	create->info.nPlayersMax = game.nPlayers;
+	create->specificInfo = game;
+	ASSERT_TRUE( translator->HandleMessage( create ) );
+	ASSERT_EQ( client->sent.size(), 1u );
+	ASSERT_NE( dynamic_cast<CCreateGamePacket *>( client->sent.front().GetPtr() ), nullptr );
+	// No game ID is known yet. The client must consume this cancellation locally.
+	ExpectTimeout( -1 );
+}
+
+TEST_F( MPGameRoomJoin, TimeoutBeforeServerConfirmationLeavesTheRequestedRoomOnce )
+{
+	RequestJoin( manager );
+	ExpectTimeout();
+}
+
+TEST_F( MPGameRoomJoin, TimeoutAfterAllLinksConnectStillBoundsTheWaitForSlotInformation )
+{
+	Assign( manager, 1, 0b111, { HOST_ID, OTHER_ID } );
+	Receive( manager, new CNewGameClient( OTHER_ID ) );
+	ASSERT_EQ( manager->PeekMessage(), nullptr );
+	ExpectTimeout();
+}
 
 TEST_F( MPStartRoster, WireSnapshotPreservesEveryStartFieldAndClientIdentity )
 {

@@ -118,6 +118,22 @@ struct CPlayGameProcessorTestAccess
 		client.pPlayGameProcessor->nServerPort = port;
 	}
 
+	static void StageRoomRequest( CServerClient &client, bool sent, bool create = false )
+	{
+		// Isolate the gap between socket registration and the lobby's reply.
+		auto &processor = *client.pPlayGameProcessor;
+		processor.nOurGameID = create ? -1 : 968;
+		processor.bAwaitingGameID = sent;
+		if ( !sent && create )
+		{
+			processor.pConnectGamePacket = new CCreateGamePacket( 0 );
+		}
+		else if ( !sent )
+		{
+			processor.pConnectGamePacket = new CConnectGamePacket( 0, 968, "" );
+		}
+	}
+
 	static void SetAcceptingNet( CServerClient &client, CNet *net )
 	{
 		client.pPlayGameProcessor->pAcceptGamersNet = net;
@@ -911,6 +927,78 @@ TEST( ClientDirectConnections, AcceptingTimeoutDoesNotCreateRelay )
 	EXPECT_TRUE( driver->sent.empty() );
 }
 
+TEST( ClientDirectConnections, CancellingBeforeRoomConfirmationDiscardsLateReplies )
+{
+	for ( const bool sent : { false, true } )
+	{
+		SCOPED_TRACE( sent );
+		CPtr<CRecordingDriver> lobby = new CRecordingDriver();
+		CServerClient client;
+		CPlayGameProcessorTestAccess::InitServerClient( client, lobby );
+		CPlayGameProcessorTestAccess::StageRoomRequest( client, sent );
+		client.SendPacket( new CLeaveGamePacket( 0, 968 ) );
+
+		// Cancellation can race with the socket registration or the actual join.
+		lobby->received.push_back( Serialize( new CGameConnectingClientAccepted( 0, 0 ) ) );
+		lobby->received.push_back( Serialize( new CConnectedGameID( 0, 968 ) ) );
+		lobby->received.push_back( Serialize( new CAnswerConnectGame( 0 ) ) );
+		client.Segment();
+		EXPECT_EQ( client.GetPacket(), nullptr );
+		ASSERT_EQ( lobby->sent.size(), sent ? 1u : 0u );
+		if ( sent )
+		{
+			CPtr<CNetPacket> packet = Deserialize( lobby->sent.front() );
+			auto *leave = dynamic_cast<CLeaveGamePacket *>( packet.GetPtr() );
+			ASSERT_NE( leave, nullptr );
+			EXPECT_EQ( leave->nGameID, 968 );
+		}
+	}
+}
+
+TEST( ClientDirectConnections, CancelledCreationClosesOnlyTheRoomAlreadyRequestedFromTheLobby )
+{
+	for ( const bool sent : { false, true } )
+	{
+		SCOPED_TRACE( sent );
+		CPtr<CRecordingDriver> lobby = new CRecordingDriver();
+		CServerClient client;
+		CPlayGameProcessorTestAccess::InitServerClient( client, lobby );
+		CPlayGameProcessorTestAccess::StageRoomRequest( client, sent, true );
+		client.SendPacket( new CLeaveGamePacket( 0, -1 ) );
+		EXPECT_TRUE( lobby->sent.empty() );
+
+		// A pending create can finish while the next room's socket is registering.
+		CPlayGameProcessorTestAccess::StageRoomRequest( client, false );
+		lobby->received.push_back( Serialize( new CConnectedGameID( 0, 123 ) ) );
+		client.Segment();
+		EXPECT_EQ( client.GetPacket(), nullptr );
+		ASSERT_EQ( lobby->sent.size(), sent ? 1u : 0u );
+		if ( sent )
+		{
+			CPtr<CNetPacket> packet = Deserialize( lobby->sent.front() );
+			auto *kill = dynamic_cast<CKillGamePacket *>( packet.GetPtr() );
+			ASSERT_NE( kill, nullptr );
+			EXPECT_EQ( kill->nGameID, 123 );
+		}
+	}
+}
+
+TEST( ClientDirectConnections, ClosedRoomRejectionReachesTheJoiningClientOnce )
+{
+	CPtr<CRecordingDriver> lobby = new CRecordingDriver();
+	CServerClient client;
+	CPlayGameProcessorTestAccess::InitServerClient( client, lobby );
+	CPlayGameProcessorTestAccess::StageRoomRequest( client, true );
+	lobby->received.push_back( Serialize( new CConnectGameFailed( 0, CConnectGameFailed::ER_GAME_CLOSE_TO_CONNECT ) ) );
+	client.Segment();
+	CPtr<CNetPacket> result = client.GetPacket();
+	auto *failure = dynamic_cast<CConnectGameFailed *>( result.GetPtr() );
+	ASSERT_NE( failure, nullptr );
+	EXPECT_EQ( failure->eReason, CConnectGameFailed::ER_GAME_CLOSE_TO_CONNECT );
+	EXPECT_EQ( client.GetPacket(), nullptr );
+	EXPECT_TRUE( lobby->sent.empty() );
+}
+
 TEST( ClientDirectConnections, FailedOutgoingJoinLeavesRoomAndReportsJoinFailure )
 {
 	CPtr<CRecordingDriver> driver = new CRecordingDriver();
@@ -989,7 +1077,10 @@ static void CheckSocketHandshake( bool bPublicReachable,
 	CPlayGameProcessorTestAccess::SetServerPort( joining, serverAddress.GetPort() );
 	CPtr<CAnswerConnectGame> answer = new CAnswerConnectGame();
 	answer->clients.push_back( hostID );
+	CPlayGameProcessorTestAccess::StageRoomRequest( joining, true );
+	joiningLobby->received.push_back( Serialize( new CConnectedGameID( 0, 968 ) ) );
 	joiningLobby->received.push_back( Serialize( answer ) );
+	bool receivedRoster = false;
 	bool hostConnected = false;
 	bool joiningConnected = false;
 	bool sentBeforeConfirmation = false;
@@ -1193,8 +1284,15 @@ static void CheckSocketHandshake( bool bPublicReachable,
 		}
 		while ( CPtr<CNetPacket> packet = joining.GetPacket() )
 		{
+			if ( auto *roster = dynamic_cast<CAnswerConnectGame *>( packet.GetPtr() ) )
+			{
+				EXPECT_FALSE( receivedRoster );
+				EXPECT_EQ( roster->clients, answer->clients );
+				receivedRoster = true;
+			}
 			if ( dynamic_cast<CNewGameClient *>( packet.GetPtr() ) )
 			{
+				EXPECT_TRUE( receivedRoster );
 				EXPECT_FALSE( joiningConnected );
 				EXPECT_EQ( packet->nClientID, hostID );
 				joiningConnected = true;

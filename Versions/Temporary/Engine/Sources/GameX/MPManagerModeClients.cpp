@@ -501,6 +501,13 @@ void CMPManagerMode::RemoveClient( int nClientID, bool bKicked )
 		OnLeaveGame();
 		return;
 	}
+	// A confirmed departure can precede both the peer's first slot packet and
+	// our own assignment. Stop expecting it even if there is no slot to clear.
+	const bool bRequired = requiredRoomClients.erase( nClientID ) != 0;
+	if ( IsInGameRoom() )
+	{
+		pendingClients.remove( nClientID );
+	}
 	// Otherwise, remove client from slot
 	for ( int i = 0; i < slots.size(); ++i )
 	{
@@ -595,19 +602,29 @@ void CMPManagerMode::RemoveClient( int nClientID, bool bKicked )
 			slots[i].nClientID = -1;
 			--nSlotsUsed;
 
-			SMPUIUpdateSlotMessage *pUpdateMsg = new SMPUIUpdateSlotMessage;
-			pUpdateMsg->nSlot = i;
-			pUpdateMsg->info = emptySlot;
-			PushMessage( pUpdateMsg );
+			if ( bGameRoomInit )
+			{
+				SMPUIUpdateSlotMessage *pUpdateMsg = new SMPUIUpdateSlotMessage;
+				pUpdateMsg->nSlot = i;
+				pUpdateMsg->info = emptySlot;
+				PushMessage( pUpdateMsg );
+			}
 			if ( pLanTester )
 			{
 				pLanTester->ClientRemoved( nClientID );
 			}
 
 			OnGameRoomClientRemoved();
-			UpdateMyConnectivityMask();
+			if ( nOwnSlot >= 0 )
+			{
+				UpdateMyConnectivityMask();
+			}
 		}
 		return;
+	}
+	if ( bRequired )
+	{
+		CheckJoinGameConditions();
 	}
 }
 

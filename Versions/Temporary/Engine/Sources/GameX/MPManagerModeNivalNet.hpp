@@ -26,6 +26,8 @@ class CMPManagerModeNivalNet : public CMPManagerMode
 	EGameState eState;
 	int nMyClientID;
 	bool bHost;
+	int nRequestedGameID = -1;
+	uint32_t dwJoinStartTime = 0;
 	NTimer::STime timeNextGameHeartbeat;
 	SAutoUpdate updateChannels;
 	std::unordered_set<std::string> chatChannels;
@@ -126,6 +128,7 @@ class CMPManagerModeNivalNet : public CMPManagerMode
 	bool OnLobbyGamesPacket( class CLobbyGamesPacket *pPacket );
 	bool OnConnectGameFailed( class CConnectGameFailed *pPacket );
 	bool OnConnectedGameIDPacket( class CConnectedGameID *pPacket );
+	bool OnAnswerConnectGame( class CAnswerConnectGame *pPacket );
 	bool OnNewGameClientPacket( class CNewGameClient *pPacket );
 	bool OnEnterLobbyPacket( class CEnterLobbyPacket *pPacket );
 	bool OnChatChannelsListPacket( class CChatChannelsListPacket *pPacket );

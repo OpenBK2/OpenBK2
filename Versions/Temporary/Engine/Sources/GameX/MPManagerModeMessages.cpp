@@ -246,7 +246,9 @@ bool CMPManagerMode::OnUpdateSlotMessage( SMPUIUpdateSlotMessage *pMsg )
 			pUpdate->info = oldSlot;
 			PushMessage( pUpdate );
 		}
-		pClient->SendGamePacket( new CB2SlotInfoPacket( 0, pMsg->nSlot, newSlot ), true );
+		// The UI copy predates peers joining or leaving. Broadcast the live mask
+		// restored above so a team or colour change cannot block a pending join.
+		pClient->SendGamePacket( new CB2SlotInfoPacket( 0, pMsg->nSlot, oldSlot ), true );
 	}
 	else
 	{

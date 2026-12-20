@@ -11,6 +11,7 @@
 
 #include <array>
 #include <cstdint>
+#include <set>
 #include <vector>
 
 struct IServerClient;
@@ -154,6 +155,8 @@ protected:
 	CPtr<class CB2DepartureRecoveryPacket> pRecoveryCommit;
 
 	std::list<int> pendingClients; // NEW_CLIENT-s that are received when we do not have our slot number yet
+	// Online room members listed at admission, minus confirmed departures during the join.
+	std::set<int> requiredRoomClients;
 
 	// (Custom) Games List
 	SAutoUpdate gamesUpdate;

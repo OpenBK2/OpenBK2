@@ -131,6 +131,8 @@ class CPlayGameProcessor : public CPacketProcessor
 	int nServerPort;
 
 	CPtr<CNetPacket> pConnectGamePacket;
+	bool bAwaitingGameID = false;
+	bool bCancelledCreate = false;
 	CPtr<CConnectServerProcessor> pConnectServerProcessor;
 
 	struct SWaitingPacket
@@ -154,7 +156,7 @@ class CPlayGameProcessor : public CPacketProcessor
 
 	CPtr<NNet::CGameLinksManager> pLinksManager;
 	NNet::CNodeAddress serverAddress;
-	int nOurGameID;
+	int nOurGameID = -1;
 	int nTimeOut;
 
 	//
