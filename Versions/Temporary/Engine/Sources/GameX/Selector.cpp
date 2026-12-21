@@ -65,6 +65,16 @@ static bool IsAquatic( CMapObj *pMO )
 
 // CSelector
 
+// A replay viewer selects nothing: whatever is selected is the recording
+// player's selection, which NGameX::CReplayCameraView applies with
+// SetApplyingReplay set. Everything else that would change the selection,
+// keys, panel slots and special-group buttons alike, is refused while a replay
+// plays, or it would fight the recording.
+bool CSelector::IsLockedByReplay() const
+{
+	return !bApplyingReplay && NGlobal::GetVar( "History.Playing", 0 ) != 0;
+}
+
 CUserActions CSelector::MakeCommonActions()
 {
 	CUserActions actions;
@@ -143,6 +153,13 @@ bool CSelector::SelectPrivate( CMapObj *_pMO, bool bSelect, bool bDeath )
 {
 	CDynamicCast<CMOSelectable> pMO( _pMO );
 	if ( !pMO )
+	{
+		return false;
+	}
+
+	// In a replay only the recording selects; deselecting stays open, because a
+	// unit that dies has to leave the selection whoever made it.
+	if ( bSelect && IsLockedByReplay() )
 	{
 		return false;
 	}
@@ -229,7 +246,7 @@ bool CSelector::SelectPrivate( CMapObj *_pMO, bool bSelect, bool bDeath )
 
 void CSelector::AddObj( CMOSelectable *pSO )
 {
-	if ( NGlobal::GetVar( "History.Playing", 0 ) )
+	if ( IsLockedByReplay() )
 	{
 		return;
 	}
@@ -347,6 +364,10 @@ void CSelector::SendUpdateSelectionInterior()
 
 void CSelector::Empty()
 {
+	if ( IsLockedByReplay() )
+	{
+		return;
+	}
 	newObjList.clear();
 	for ( CMapObjectsVector::iterator it = objList.begin(); it != objList.end(); ++it )
 	{
@@ -360,6 +381,10 @@ void CSelector::Empty()
 
 void CSelector::DoneSelection( const bool bPreserveGroup, bool bKeepNumbers )
 {
+	if ( IsLockedByReplay() )
+	{
+		return;
+	}
 	NInput::PostEvent( "close_reinforcement", 0, 0 );
 	NInput::PostEvent( "mission_close_reinforcement", 0, 0 );
 
@@ -744,6 +769,10 @@ void CSelector::Segment()
 
 void CSelector::AssignSelectionToGroup( int nIndex )
 {
+	if ( IsLockedByReplay() )
+	{
+		return;
+	}
 	while ( !groups[nIndex].GetList().empty() )
 	{
 		RemoveObjectFromGroup( groups[nIndex].GetList().front(), nIndex );
@@ -759,6 +788,10 @@ void CSelector::AssignSelectionToGroup( int nIndex )
 
 void CSelector::AssignGroupToSelection( int nIndex, bool bAddToCurrent )
 {
+	if ( IsLockedByReplay() )
+	{
+		return;
+	}
 	if ( groups[nIndex].GetList().empty() )
 	{
 		return; // выбор группы без юнитов не должен делать ничего, просто игнорируется
@@ -1330,6 +1363,10 @@ void CSelector::SetSelectionGroup( const int nIndex )
 
 void CSelector::SelectSameSlots( const int nSlot )
 {
+	if ( IsLockedByReplay() )
+	{
+		return;
+	}
 	int nAbilityGroup = -1;
 	for ( int i = 0; i < vAbilityGroups.size(); ++i )
 	{
@@ -1367,6 +1404,10 @@ void CSelector::SelectSameSlots( const int nSlot )
 
 void CSelector::SelectSameType( int nSlot )
 {
+	if ( IsLockedByReplay() )
+	{
+		return;
+	}
 	if ( nSlot < 0 || nSlot >= slots.size() )
 	{
 		return;
@@ -1399,6 +1440,10 @@ void CSelector::SelectSameType( int nSlot )
 
 void CSelector::SelectNextGroup()
 {
+	if ( IsLockedByReplay() )
+	{
+		return;
+	}
 	if ( vAbilityGroups.empty() || vAbilityGroups.size() == 1 )
 	{
 		return;
@@ -1410,6 +1455,10 @@ void CSelector::SelectNextGroup()
 
 void CSelector::SelectPrevGroup()
 {
+	if ( IsLockedByReplay() )
+	{
+		return;
+	}
 	if ( vAbilityGroups.empty() || vAbilityGroups.size() == 1 )
 	{
 		return;
@@ -1421,6 +1470,10 @@ void CSelector::SelectPrevGroup()
 
 void CSelector::UnselectSlot( int nSlot )
 {
+	if ( IsLockedByReplay() )
+	{
+		return;
+	}
 	if ( nSlot >= 0 && nSlot < slots.size() )
 	{
 		std::vector<CPtr<CMOSelectable>> objects = slots[nSlot].objects;

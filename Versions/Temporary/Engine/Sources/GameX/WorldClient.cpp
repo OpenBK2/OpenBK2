@@ -825,6 +825,140 @@ void CWorldClient::Select( CMapObj *pMapObj )
 	}
 }
 
+void CWorldClient::RecordReplayUIEvent(
+		const int nType, const int nParam, const CVec2 &v1, const CVec2 &v2, const CVec2 &v3 )
+{
+	NGameX::SReplayUIEvent event;
+	event.nType = nType;
+	event.nParam = nParam;
+	event.fX1 = v1.x;
+	event.fY1 = v1.y;
+	event.fX2 = v2.x;
+	event.fY2 = v2.y;
+	event.fX3 = v3.x;
+	event.fY3 = v3.y;
+	QueueReplayUIEvent( event );
+}
+
+void CWorldClient::QueueReplayUIEvent( const NGameX::SReplayUIEvent &event )
+{
+	// Playback reuses the drawing functions but must never record their output.
+	if ( !NGlobal::GetVar( "History.Playing", 0 ) )
+	{
+		replayUIEvents.push_back( event );
+	}
+}
+
+void CWorldClient::ClearReplayMarkers()
+{
+	// A direction drag can outlive F9. Its release will be skipped in free view.
+	ClearSelectionDst();
+	for ( SMapCommandAck *pAck : { &mapCommandAck, &mapCommandAckDir } )
+	{
+		if ( pAck->bPlaced )
+		{
+			Scene()->RemoveObject( pAck->nUniqueID );
+			pAck->bPlaced = false;
+		}
+	}
+}
+
+void CWorldClient::TakeReplayUIEvents( std::vector<NGameX::SReplayUIEvent> *pEvents )
+{
+	pEvents->swap( replayUIEvents );
+	replayUIEvents.clear();
+}
+
+void CWorldClient::PlayReplayUIEvent( const NGameX::SReplayUIEvent &event )
+{
+	const CVec2 v1( event.fX1, event.fY1 );
+	const CVec2 v2( event.fX2, event.fY2 );
+	const CVec2 v3( event.fX3, event.fY3 );
+	// File coordinates bypass terrain picking. Check them before looking up
+	// heights or calculating a formation. Clearing needs no coordinates.
+	if ( event.nType != NGameX::RUIE_SELECTION_DST_CLEAR && !IsInsideAIMap( v1 ) )
+	{
+		return;
+	}
+	switch ( event.nType )
+	{
+		case NGameX::RUIE_MAP_ACK:
+			PlaceMapCommandAck( v1 );
+			break;
+		case NGameX::RUIE_MAP_ACK_DIR:
+			// A viewer can reattach halfway through a drag, after the initial click.
+			if ( IsInsideAIMap( v2 ) )
+			{
+				mapCommandAckDir.Place( CVec3( v1.x, v1.y, pAI->GetZ( v1 ) ), CVec3( v2.x, v2.y, 0.0f ) );
+			}
+			break;
+		case NGameX::RUIE_SELECTION_DST:
+			ShowSelectionDst( v1 );
+			break;
+		case NGameX::RUIE_SELECTION_DST_DIR:
+		{
+			if ( IsInsideAIMap( v2 ) && IsInsideAIMap( v3 ) )
+			{
+				SUISelection uiSelection;
+				ShowSelectionDst( &uiSelection, v1, v2, v3, event.nParam != 0 );
+			}
+			break;
+		}
+		case NGameX::RUIE_SELECTION_DST_CLEAR:
+			ClearSelectionDst();
+			break;
+		default:
+			break;
+	}
+}
+
+void CWorldClient::GetSelectionIDs( std::vector<int> *pIDs ) const
+{
+	pIDs->clear();
+	std::vector<CMOSelectable *> selection;
+	pSelector->GetSelection( &selection );
+	for ( const CMOSelectable *pMO : selection )
+	{
+		pIDs->push_back( pMO->GetID() );
+	}
+	std::sort( pIDs->begin(), pIDs->end() );
+}
+
+void CWorldClient::ApplyReplaySelection( const std::vector<int> &ids )
+{
+	std::vector<int> current;
+	GetSelectionIDs( &current );
+	if ( current == ids )
+	{
+		return;
+	}
+
+	pSelector->SetApplyingReplay( true );
+	bool bChanged = false;
+	for ( const int nID : current )
+	{
+		if ( !std::binary_search( ids.begin(), ids.end(), nID ) )
+		{
+			bChanged |= pSelector->Select( GetMapObj( nID ), false );
+		}
+	}
+	for ( const int nID : ids )
+	{
+		CMapObj *pMO = GetMapObj( nID );
+		if ( pMO && pSelector->CanSelect( pMO ) && !std::binary_search( current.begin(), current.end(), nID ) )
+		{
+			bChanged |= pSelector->Select( pMO, true );
+		}
+	}
+	if ( bChanged )
+	{
+		// As Select does, not DoneSelection, which would also close the
+		// reinforcement panel and reset the cursor's action.
+		pSelector->UpdateSelection( true, false );
+	}
+	pSelector->SetApplyingReplay( false );
+}
+
 void CWorldClient::DeSelect( CMapObj *pMapObj )
 {
 	if ( pSelector->CanSelect( pMapObj ) )
@@ -1306,6 +1440,7 @@ void CWorldClient::DoAction( USER_ACTION pfnAction,
 
 void CWorldClient::ShowSelectionDst( const CVec2 &vTarget )
 {
+	RecordReplayUIEvent( NGameX::RUIE_SELECTION_DST, 0, vTarget );
 	std::vector<CMOSelectable *> selection;
 	pSelector->GetSelection( &selection );
 
@@ -1333,6 +1468,7 @@ void CWorldClient::ShowSelectionDst( SUISelection *pUISelection,
                                      const CVec2 &vFinishDirPos,
                                      bool bFadeOut )
 {
+	RecordReplayUIEvent( NGameX::RUIE_SELECTION_DST_DIR, bFadeOut ? 1 : 0, vMovePos, vStartDirPos, vFinishDirPos );
 	std::vector<CMOSelectable *> selection;
 	pSelector->GetSelection( &selection );
 
@@ -1355,6 +1491,7 @@ void CWorldClient::ShowSelectionDst( SUISelection *pUISelection,
 
 void CWorldClient::ClearSelectionDst()
 {
+	RecordReplayUIEvent( NGameX::RUIE_SELECTION_DST_CLEAR, 0, VNULL2 );
 	for ( int i = 0; i < uiVisSelections.size(); ++i )
 	{
 		Scene()->RemoveSelection( uiVisSelections[i] );
@@ -2458,12 +2595,14 @@ void CWorldClient::SetMinimapColors( const std::vector<CVec4> &_minimapColors )
 
 void CWorldClient::PlaceMapCommandAck( const CVec2 &vTarget )
 {
+	RecordReplayUIEvent( NGameX::RUIE_MAP_ACK, 0, vTarget );
 	CVec3 vPos( vTarget.x, vTarget.y, pAI->GetZ( vTarget ) );
 	mapCommandAck.Place( vPos );
 }
 
 void CWorldClient::PlaceMapCommandAckDir( const CVec2 &vTarget )
 {
+	RecordReplayUIEvent( NGameX::RUIE_MAP_ACK_DIR, 0, vTarget, vUISelectionMovePos );
 	CVec3 vPos( vTarget.x, vTarget.y, pAI->GetZ( vTarget ) );
 	mapCommandAckDir.Place( vPos, mapCommandAck.vPos );
 }

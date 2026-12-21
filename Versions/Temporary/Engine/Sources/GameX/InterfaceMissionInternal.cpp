@@ -401,6 +401,7 @@ CInterfaceMission::CInterfaceMission()
 	AddObserver( "inc_game_speed", &MsgChangeGameSpeed, +1 );
 	AddObserver( "dec_game_speed", &MsgChangeGameSpeed, -1 );
 	AddObserver( "toggle_war_fog", &CInterfaceMission::MsgToggleWarFog );
+	AddObserver( "replay_camera_toggle", &CInterfaceMission::MsgReplayCameraToggle );
 
 	// new reinf system
 	AddObserver( "new_update_reinf_avail", &CInterfaceMission::MsgNewUpdateReinfAvail );
@@ -468,6 +469,8 @@ CInterfaceMission::CInterfaceMission()
 
 CInterfaceMission::~CInterfaceMission()
 {
+	// The camera outlives the mission; a replay must not leave it locked.
+	replayCamera.Release();
 	pReinf = 0;
 	pUnitFullInfo = 0;
 	//	if ( pScreen )
@@ -1601,6 +1604,14 @@ void CInterfaceMission::MsgToggleWarFog( const SGameMessage &msg )
 	SetWarForVisibility( !bShowWarFog );
 }
 
+void CInterfaceMission::MsgReplayCameraToggle( const SGameMessage &msg )
+{
+	if ( IsValid( pTransceiver ) )
+	{
+		replayCamera.Toggle( dynamic_cast<const CCommandsHistory *>( pTransceiver->GetCheckSumLogger() ) );
+	}
+}
+
 void CInterfaceMission::MsgUpdateMinimapPos( const SGameMessage &msg )
 {
 	NI_ASSERT( IsPacked2DCoords( msg.nParam1 ), "param is not a packed 2D coords!" );
@@ -1675,7 +1686,7 @@ void CInterfaceMission::MsgUserAbilitySlot( const SGameMessage &msg, int nParam 
 
 		if ( bEnabled )
 		{
-			OnNewActionButtonClick( pWnd->GetName(), 0 );
+			NewActionButtonClick( eAction, true );
 		}
 	}
 }
@@ -2305,6 +2316,114 @@ void CInterfaceMission::UpdateWarFog( NTimer::STime nGameTime, bool bFirst, bool
 	}
 }
 
+void CInterfaceMission::RecordReplayPanels()
+{
+	if ( pReinf )
+	{
+		// -1 denotes a closed panel. An open one can have no type selected.
+		const int nReinf = pReinf->IsOpen() ? int( pReinf->GetSelected() ) : -1;
+		if ( nReinf != nRecordedReinf )
+		{
+			pWorld->QueueReplayUIEvent( { NGameX::RUIE_REINF_PANEL, nReinf, pReinf->IsOpen() ? 1.0f : 0.0f } );
+			nRecordedReinf = nReinf;
+		}
+	}
+	if ( pActionTab && pActionTab->GetActive() != nRecordedTab )
+	{
+		nRecordedTab = pActionTab->GetActive();
+		pWorld->QueueReplayUIEvent( { NGameX::RUIE_ACTION_TAB, nRecordedTab } );
+	}
+}
+
+void CInterfaceMission::PlayReplayInterface( const NGameX::SReplayUIEvent &event )
+{
+	switch ( event.nType )
+	{
+		case NGameX::RUIE_ACTION_BUTTON:
+		case NGameX::RUIE_REINF_BUTTON:
+		{
+			IButton *pButton = nullptr;
+			if ( event.nType == NGameX::RUIE_ACTION_BUTTON )
+			{
+				const auto it = newActionButtons.find( static_cast<NDb::EUserAction>( event.nParam ) );
+				if ( it != newActionButtons.end() )
+				{
+					pButton = it->second.pBtn;
+				}
+			}
+			else if ( pReinf )
+			{
+				pButton = pReinf->GetReplayButton( static_cast<NDb::EReinforcementType>( event.nParam ) );
+			}
+			if ( pButton && pScreen )
+			{
+				// This sequence only depresses the button. Calling the normal
+				// click handler here would also activate the command.
+				pScreen->RunStateCommandSequience( "PressActionButtonTemplate", pButton, 0, true );
+				if ( event.fX1 == 0.0f )
+				{
+					PlayButtonClickSound( pButton );
+				}
+			}
+			break;
+		}
+		case NGameX::RUIE_ACTION_TAB:
+			if ( pActionTab && event.nParam >= 0 && event.nParam < pActionTab->GetNTabs() )
+			{
+				nReplayTab = event.nParam;
+			}
+			break;
+		case NGameX::RUIE_REINF_PANEL:
+			if ( pReinf )
+			{
+				bReplayReinf = true;
+				pReinf->ApplyReplayPanel( event.fX1 != 0.0f, static_cast<NDb::EReinforcementType>( event.nParam ) );
+			}
+			break;
+		default:
+			pWorld->PlayReplayUIEvent( event );
+			break;
+	}
+}
+
+void CInterfaceMission::StepReplayView()
+{
+	auto *pHistory = dynamic_cast<CCommandsHistory *>( pTransceiver->GetCheckSumLogger() );
+	if ( !pHistory || !pWorld )
+	{
+		return;
+	}
+	if ( !pHistory->IsPlayingReplay() )
+	{
+		RecordReplayPanels();
+	}
+
+	std::vector<NGameX::SReplayUIEvent> events;
+	replayCamera.Step( pHistory, pWorld.GetPtr(), &events );
+	for ( const auto &event : events )
+	{
+		PlayReplayInterface( event );
+	}
+	if ( !replayCamera.IsFollowing() )
+	{
+		if ( bReplayReinf && pReinf )
+		{
+			pReinf->ApplyReplayPanel( false, NDb::_RT_NONE );
+			bReplayReinf = false;
+		}
+		if ( nReplayTab >= 0 && pActionTab )
+		{
+			pActionTab->SetActive( ACTION_TAB_SELECT );
+			nReplayTab = -1;
+		}
+	}
+	else if ( pActionTab && nReplayTab >= 0 && pActionTab->GetActive() != nReplayTab )
+	{
+		// Selection refreshes can reset the visible tab between recorded changes.
+		pActionTab->SetActive( nReplayTab );
+	}
+}
+
 bool CInterfaceMission::StepLocal( bool bAppActive )
 {
 	// This was Nival's Sleep( 1 ), uncommented, on every mission frame. Nothing in
@@ -2540,6 +2659,14 @@ bool CInterfaceMission::StepLocal( bool bAppActive )
 	if ( pReinf )
 	{
 		pReinf->Step();
+	}
+
+	// After everything above that may move the camera, so a playback has the
+	// last word before the frame is drawn, and a recording takes the camera the
+	// frame will show. Both transceivers hand out their commands history here.
+	if ( IsValid( pTransceiver ) )
+	{
+		StepReplayView();
 	}
 
 	CInterfaceScreenBase::StepLocal( bAppActive );
@@ -4005,7 +4132,11 @@ bool CInterfaceMission::MsgActionCmd( const SGameMessage &msg, int nAction )
 
 		if ( action.pBtn && action.pBtn->IsVisible() && action.bEnabled )
 		{
-			NewActionButtonClick( eAction );
+			if ( NGlobal::GetVar( "History.Playing", 0 ) )
+			{
+				return true;
+			}
+			NewActionButtonClick( eAction, true );
 
 			if ( action.bPressEffect )
 			{
@@ -4221,7 +4352,14 @@ void CInterfaceMission::EndScriptMovieSequence()
 
 bool CInterfaceMission::OnReinfSelect( const std::string &szSender )
 {
-	pReinf->Select( szSender );
+	if ( !bReplayReinf )
+	{
+		pReinf->Select( szSender );
+		if ( pReinf->GetSelected() != NDb::_RT_NONE )
+		{
+			pWorld->QueueReplayUIEvent( { NGameX::RUIE_REINF_BUTTON, pReinf->GetSelected() } );
+		}
+	}
 
 	return true;
 }
@@ -4238,6 +4376,11 @@ bool CInterfaceMission::OnReinfSelectDblClick( const std::string &szSender )
 
 bool CInterfaceMission::OnToggleReinf( const std::string &szSender )
 {
+	if ( bReplayReinf )
+	{
+		return true;
+	}
+	pWorld->QueueReplayUIEvent( { NGameX::RUIE_REINF_BUTTON, NDb::_RT_NONE } );
 	if ( !pReinf->IsOpen() )
 	{
 		pReinf->Show();
@@ -4252,7 +4395,10 @@ bool CInterfaceMission::OnToggleReinf( const std::string &szSender )
 
 bool CInterfaceMission::OnReinfUnitInfo( const std::string &szSender )
 {
-	pReinf->ShowUnitInfo( szSender );
+	if ( !bReplayReinf )
+	{
+		pReinf->ShowUnitInfo( szSender );
+	}
 	return true;
 }
 
@@ -4276,14 +4422,20 @@ bool CInterfaceMission::OnReinfMouseOverBackward( const std::string &szSender )
 
 bool CInterfaceMission::OnReinfCallMode( const std::string &szSender )
 {
-	pReinf->OnReinfCallMode();
+	if ( !bReplayReinf )
+	{
+		pReinf->OnReinfCallMode();
+	}
 
 	return true;
 }
 
 bool CInterfaceMission::OnReinfAutoShowReinf( const std::string &szSender, bool bOn )
 {
-	pReinf->OnReinfAutoShowReinf( bOn );
+	if ( !bReplayReinf )
+	{
+		pReinf->OnReinfAutoShowReinf( bOn );
+	}
 	return true;
 }
 
@@ -4349,17 +4501,25 @@ bool CInterfaceMission::OnNewActionButtonClick( const std::string &szSender, uin
 {
 	NDb::EUserAction eAction = GetActionByButtonName( szSender );
 
-	NewActionButtonClick( eAction );
+	NewActionButtonClick( eAction, false );
 
 	return true;
 }
 
-void CInterfaceMission::NewActionButtonClick( NDb::EUserAction eAction )
+void CInterfaceMission::NewActionButtonClick( NDb::EUserAction eAction, bool bHotkey )
 {
+	// A replay shows the recording player's selection and its command panel, but
+	// the viewer gives no orders: the buttons and their hotkeys do nothing.
+	if ( NGlobal::GetVar( "History.Playing", 0 ) != 0 )
+	{
+		return;
+	}
 	CNewActionButtons::iterator it = newActionButtons.find( eAction );
 	if ( it != newActionButtons.end() )
 	{
 		SNewActionButton &action = it->second;
+		// Record the visible response separately from any order this triggers.
+		pWorld->QueueReplayUIEvent( { NGameX::RUIE_ACTION_BUTTON, eAction, bHotkey ? 1.0f : 0.0f } );
 		eActivePanel = action.eTargetPanel;
 		eActiveAction = eAction;
 		UpdateActionPanel();
@@ -4394,6 +4554,10 @@ void CInterfaceMission::NewActionButtonClick( NDb::EUserAction eAction )
 
 bool CInterfaceMission::OnNewActionButtonRightClick( const std::string &szSender, uint16_t wKeyboardFlags )
 {
+	if ( NGlobal::GetVar( "History.Playing", 0 ) )
+	{
+		return true;
+	}
 	NDb::EUserAction eAction = GetActionByButtonName( szSender );
 	CNewActionButtons::iterator it = newActionButtons.find( eAction );
 	if ( it != newActionButtons.end() )
@@ -4402,6 +4566,7 @@ bool CInterfaceMission::OnNewActionButtonRightClick( const std::string &szSender
 
 		if ( action.bAutocast )
 		{
+			pWorld->QueueReplayUIEvent( { NGameX::RUIE_ACTION_BUTTON, eAction, 1.0f } );
 			action.curState.bAutocast = !action.curState.bAutocast;
 			NInput::PostEvent( "set_special_ability",
 			                   eAction,

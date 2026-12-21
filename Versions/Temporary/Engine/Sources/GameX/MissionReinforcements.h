@@ -234,6 +234,15 @@ public:
 		return bIsOpen;
 	}
 
+	NDb::EReinforcementType GetSelected() const
+	{
+		return eSelected;
+	}
+
+	// Presentation only. Never invoke the input handlers to replay a click.
+	void ApplyReplayPanel( bool bOpen, NDb::EReinforcementType eType );
+	IButton *GetReplayButton( NDb::EReinforcementType eType ) const;
+
 	void Show();
 	void Select( const std::string &szSender );
 	void SelectDblClick( const std::string &szSender );

@@ -6,11 +6,23 @@
 #include "ButtonGroup.h"
 #include "ForegroundTextString.h"
 #include "System/Text.h"
+#include "UI.h"
 #include "WindowMSButton.h"
 
 #include <fmt/format.h>
 
 REGISTER_SAVELOAD_CLASS( UI, 0x11075B87, CWindowMSButton )
+
+// Keep the export explicit even when the precompiled UI header predates this function.
+UI_EXPORT void PlayButtonClickSound( IWindow *pWnd )
+{
+	// The same sequence OnPush runs for the left button.
+	CWindow *pWindow = dynamic_cast<CWindow *>( pWnd );
+	if ( pWindow && pWindow->GetScreen() && CUIFactory::GetConsts() )
+	{
+		pWindow->GetScreen()->RunAnimationSequienceForward( CUIFactory::GetConsts()->buttonClickSound, pWindow );
+	}
+}
 
 // CWindowMSButton
 

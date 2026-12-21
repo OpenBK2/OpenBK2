@@ -3,6 +3,7 @@
 #include "B2_M1_World/Notifications.h"
 #include "InterfaceScreenBase.h"
 #include "Misc/HashFuncs.h"
+#include "ReplayCameraView.h"
 #include "Stats_B2_M1/SpecialAbilities.h"
 #include "Stats_B2_M1/UserActions.h"
 
@@ -385,6 +386,20 @@ private:
 	SChatInput chatInput;
 	CPtr<IWindow> pObjectivesBlink;
 
+	// Records the camera into the replay, and follows it when one is watched.
+	// Don't save: the track it records is saved with the commands history.
+	NGameX::CReplayCameraView replayCamera;
+	// Sample the visible panels, including automatic changes and cancellations.
+	// During playback only take control if the file actually contains that state.
+	int nRecordedReinf = -2;
+	int nRecordedTab = -1;
+	int nReplayTab = -1;
+	bool bReplayReinf = false;
+
+	void RecordReplayPanels();
+	void PlayReplayInterface( const NGameX::SReplayUIEvent &event );
+	void StepReplayView();
+
 private:
 	void UpdateMultiplayerScoreBoard();
 	void UpdateInterfacePause();
@@ -397,6 +412,7 @@ private:
 	void AddActionButton( NDb::EUserAction eUserAction, IWindow *pWnd );
 	void SetAbilityState( const NDb::EUserAction eUserAction, const SAbilitySwitchState &state );
 	void MsgToggleWarFog( const SGameMessage &msg );
+	void MsgReplayCameraToggle( const SGameMessage &msg );
 	void MsgTestCommand( const SGameMessage &msg );
 
 	void UpdateChat( NTimer::STime nDeltaTime );
@@ -532,7 +548,7 @@ protected:
 	bool OnUnselectSpecialGroup( const std::string &szSender, uint16_t wKeyboardFlags );
 
 	bool OnNewActionButtonClick( const std::string &szSender, uint16_t wKeyboardFlags );
-	void NewActionButtonClick( NDb::EUserAction eAction );
+	void NewActionButtonClick( NDb::EUserAction eAction, bool bHotkey );
 	bool OnNewActionButtonRightClick( const std::string &szSender, uint16_t wKeyboardFlags );
 	bool OnNotificationEventBtn( const std::string &szSender, bool bRightBtn );
 	bool OnEnterPressed( uint16_t wKeyboardFlags );

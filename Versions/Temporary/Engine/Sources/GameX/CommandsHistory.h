@@ -3,6 +3,7 @@
 #include "CoopPlayerInfo.h"
 #include "Main/CommandsHistory.hpp"
 #include "MPInterfaceData.h"
+#include "ReplayCameraTrack.h"
 #include "System/Commands.h"
 #include "System/Streams.h"
 
@@ -360,6 +361,10 @@ class CCommandsHistory : public ICommandsHistory
 	// written, because the tracker changes as the mission runs, and in the save
 	// game for the same reason recordedCheckSums is.
 	CMemoryStream trackerStartState;
+	// The local player's camera, for a playback to follow. Recorded by
+	// NGameX::CReplayCameraView, and in the save game for the same reason
+	// recordedCheckSums is.
+	NGameX::SReplayCameraTrack cameraTrack;
 
 	ZEND int operator&( IBinSaver &f ) override
 	{
@@ -373,6 +378,7 @@ class CCommandsHistory : public ICommandsHistory
 		f.Add( 9, &dwLastCheckSum );
 		f.Add( 10, &recordedCheckSums );
 		f.Add( 11, &trackerStartState );
+		f.Add( 12, &cameraTrack );
 		return 0;
 	}
 
@@ -435,4 +441,23 @@ public:
 	}
 
 	CHistory GetCommandsHistory() const override;
+
+	// Whether this history was loaded from a replay. Asked of the history rather
+	// than of History.Playing, which finishing a replay clears a moment before
+	// the mission is torn down.
+	bool IsPlayingReplay() const
+	{
+		return bLoadedHistory;
+	}
+
+	// Recorded into while a mission is played, read while a replay is watched.
+	NGameX::SReplayCameraTrack &GetCameraTrack()
+	{
+		return cameraTrack;
+	}
+
+	const NGameX::SReplayCameraTrack &GetCameraTrack() const
+	{
+		return cameraTrack;
+	}
 };

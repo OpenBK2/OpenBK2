@@ -387,11 +387,12 @@ void CMissionReinf::Select( const std::string &szSender )
 	{
 		eType = it->second;
 	}
-	if ( eType != NDb::_RT_NONE )
+	if ( eType != NDb::_RT_NONE && !NGlobal::GetVar( "History.Playing", 0 ) )
 	{
 		NInput::PostEvent( "reinf_mode", 1, 0 );
 	}
 	Select( eType );
+	UpdateForcedAction();
 }
 
 void CMissionReinf::SelectDblClick( const std::string &szSender )
@@ -432,13 +433,40 @@ void CMissionReinf::Select( NDb::EReinforcementType eType )
 	}
 
 	UpdateReinfInfo();
+}
 
-	UpdateForcedAction();
+void CMissionReinf::ApplyReplayPanel( bool bOpen, NDb::EReinforcementType eType )
+{
+	// A free viewer may have left another type or its detail page open.
+	ePreSelected = NDb::_RT_NONE;
+	if ( !bOpen )
+	{
+		if ( IsOpen() )
+		{
+			Close( false );
+		}
+		eSelected = NDb::_RT_NONE;
+		return;
+	}
+
+	Show();
+	Select( eType );
+}
+
+IButton *CMissionReinf::GetReplayButton( NDb::EReinforcementType eType ) const
+{
+	if ( eType == NDb::_RT_NONE )
+	{
+		return pToggleReinfBtn;
+	}
+	const auto it = reinfInfos.find( eType );
+	return it != reinfInfos.end() ? it->second.pButton.GetPtr() : nullptr;
 }
 
 void CMissionReinf::UpdateForcedAction()
 {
-	if ( !IsOpen() )
+	// Selection also runs on refresh. In replays it only updates the UI.
+	if ( !IsOpen() || NGlobal::GetVar( "History.Playing", 0 ) )
 	{
 		return;
 	}
@@ -501,7 +529,10 @@ void CMissionReinf::Close( bool bForced )
 
 	if ( bForced )
 	{
-		NInput::PostEvent( "reinf_mode", 0, 0 );
+		if ( !NGlobal::GetVar( "History.Playing", 0 ) )
+		{
+			NInput::PostEvent( "reinf_mode", 0, 0 );
+		}
 		eSelected = NDb::_RT_NONE;
 	}
 
