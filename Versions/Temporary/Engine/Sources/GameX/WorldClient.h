@@ -2,11 +2,13 @@
 
 #include "B2_M1_World/UpdatableWorld.h"
 #include "MouseTranslator.h"
+#include "ReplayCameraTrack.h"
 #include "Selector.h"
 #include "Sound/TerrainSounds.h"
 #include "Stats_B2_M1/AITypes.h"
 
 #include <cstdint>
+#include <vector>
 
 namespace NDb
 {
@@ -157,6 +159,8 @@ private:
 	CVec2 vUISelectionStartDir;       // don't save
 	CVec2 vUISelectionMovePos;        // don't save
 	std::vector<int> uiVisSelections; // don't save
+	// Pending feedback is transient. Only the recorded track is saved.
+	std::vector<NGameX::SReplayUIEvent> replayUIEvents;
 
 	typedef det_map<int, CPtr<CMapObj>> CObjMap;
 	CObjMap ownAvia;
@@ -256,6 +260,8 @@ private:
 	void OnSelectSlot( int nSlot, uint16_t wKeyboardFlags );
 	void OnActionOnSlot( int nSlot, uint16_t wKeyboardFlags );
 
+	void
+	RecordReplayUIEvent( int nType, int nParam, const CVec2 &v1, const CVec2 &v2 = VNULL2, const CVec2 &v3 = VNULL2 );
 	void ShowSelectionDst( const CVec2 &vTarget );
 	void ShowSelectionDst( SUISelection *pUISelection,
 	                       const CVec2 &vMovePos,
@@ -509,6 +515,19 @@ public:
 	//
 	void OnLeave();
 	void OnEnter();
+
+	// The mission screen also queues clicks here, in order with map feedback.
+	void QueueReplayUIEvent( const NGameX::SReplayUIEvent &event );
+	void ClearReplayMarkers();
+	void TakeReplayUIEvents( std::vector<NGameX::SReplayUIEvent> *pEvents );
+	// Shows one of them again in a replay. Other event types are ignored.
+	void PlayReplayUIEvent( const NGameX::SReplayUIEvent &event );
+	// The selection as map object IDs, sorted, for a replay to record.
+	void GetSelectionIDs( std::vector<int> *pIDs ) const;
+	// Makes the selection the given IDs, sorted, while a replay plays. Objects
+	// that are gone are skipped. Only what changes is touched, so the selection
+	// acknowledgement plays for what was added, the way it did for the player.
+	void ApplyReplaySelection( const std::vector<int> &ids );
 
 	//
 	void GetSelectionActions( CUserActions *pActions )

@@ -269,8 +269,11 @@ private:
 	bool bNeedUpdateAbilityIcons;
 	bool bNeedUpdateActionButtons;
 	bool bNeedUpdateSelectionInterior;
+	// Set only while a replay's recorded selection is being applied. Don't save.
+	bool bApplyingReplay = false;
 
 private:
+	bool IsLockedByReplay() const;
 	//
 	void SetSelectionGroup( const int nIndex );
 	void AddObj( CMOSelectable *pMO );
@@ -326,6 +329,13 @@ public:
 
 	bool Select( CMapObj *pMO, bool bSelect );
 	bool DeSelectDead( CMapObj *pMO );
+
+	// Lets the selection change while a replay plays, for the recorded
+	// selection only; see IsLockedByReplay.
+	void SetApplyingReplay( const bool bApplying )
+	{
+		bApplyingReplay = bApplying;
+	}
 
 	bool IsSelected( const CMapObj *pMO ) const;
 	bool IsSelectedOrInSelectedContainer( const CMapObj *pMO ) const;

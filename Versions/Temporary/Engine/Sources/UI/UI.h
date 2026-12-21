@@ -97,6 +97,10 @@ UI_EXPORT void VirtualToScreen( const CTPoint<float> &src, CTPoint<float> *pRes 
 UI_EXPORT int VirtualToScreenX( float fX );
 UI_EXPORT int VirtualToScreenY( float fY );
 
+// Plays the click every button plays when pressed, on pWnd, without pressing
+// it. For a replay showing the recording player's clicks.
+UI_EXPORT void PlayButtonClickSound( struct IWindow *pWnd );
+
 int ScreenToVirtualX( float fX );
 int ScreenToVirtualY( float fY );
 UI_EXPORT void ScreenToVirtual( const CVec2 &vPos, CVec2 *pScreenPos );

@@ -29,6 +29,13 @@ struct ICursor : public CObjectBase
 	virtual const CVec2 GetPos() const = 0;
 
 	virtual void CanShow( const bool bCanShow ) = 0;
+
+	// The mode last given to SetMode, so a replay can record the cursor's shape.
+	// Not pure, so a stand-in cursor in a test need not know about it.
+	virtual int GetMode() const
+	{
+		return 0;
+	}
 };
 
 SCENEB2_EXPORT ICursor *CreateCursor();

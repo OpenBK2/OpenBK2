@@ -108,6 +108,8 @@ set(SOURCES
     MultiplayerTestNet.cpp
     PlayMovieInterface.cpp
     ProfileManagerMenu.cpp
+    ReplayCameraTrack.cpp
+    ReplayCameraView.cpp
     ReplayPlayerInfo.cpp
     SaveLoadHelper.cpp
     ScenarioTracker.cpp

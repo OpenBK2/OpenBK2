@@ -58,6 +58,12 @@ public:
 	void SetPos( const int nX, const int nY ) override;
 	// get current (!) cursor position
 	const CVec2 GetPos() const override;
+
+	int GetMode() const override
+	{
+		return nCurrMode;
+	}
+
 	void CanShow( const bool bCanShow ) override;
 	//
 	int operator&( IBinSaver &saver ) override;

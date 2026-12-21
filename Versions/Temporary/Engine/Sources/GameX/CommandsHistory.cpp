@@ -123,6 +123,8 @@ void CCommandsHistory::StartNewGame( const NDb::SMapInfo *_pMap )
 		recordedCheckSums = SReplayCheckSums();
 		recordedCheckSums.nLightMode = NGlobal::GetVar( "light_checksum_count", 0 );
 		recordedCheckSums.nPeriod = NGlobal::GetVar( "checksumperiod", 1000 );
+		// A new mission records a new camera, rather than appending to the last.
+		cameraTrack.Clear();
 		// After MissionStart and before the map is loaded, which is the point
 		// LoadHistory restores it at. The tracker leaves the stream empty for
 		// anything but a campaign mission.
@@ -192,6 +194,10 @@ const bool CCommandsHistory::SerializeHistory( const std::string &szFileName, co
 		trackerStartState.SetSizeDiscard( 0 );
 	}
 	pSaverMain->Add( 6, &trackerStartState );
+	// The recording player's camera. A replay written before this chunk, or by a
+	// build that does not record it, reads back with an empty track, and the
+	// playback leaves the camera to the viewer as it always did.
+	pSaverMain->Add( 7, &cameraTrack );
 
 	if ( !bRead )
 	{

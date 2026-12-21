@@ -72,6 +72,8 @@ add_unit_test(MPGracefulLeave GameX libdb System Misc Main AILogic Stats_B2_M1 z
 add_unit_test(MPAbruptLeave GameX libdb System Misc Main AILogic Stats_B2_M1 Server_Client_Common zlib gr2
     SOURCES ../MultiplayerCommandProcessor.cpp)
 add_unit_test(ReplayCommandTiming GameX libdb System Misc Main AILogic Stats_B2_M1 zlib gr2)
+# Exercise the replay camera track's recording and interpolation without loading game modules.
+add_unit_test(ReplayCameraTrack)
 # Exercise real replay rows and click dispatch without a graphics device.
 add_unit_test(ReplayPlayerSelection GameX UI libdb System Misc Main AILogic Stats_B2_M1 zlib gr2)
 target_compile_definitions(ReplayPlayerSelection_test PRIVATE
