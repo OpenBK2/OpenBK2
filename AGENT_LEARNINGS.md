@@ -1,6 +1,12 @@
 
 # AGENT LEARNINGS
 
+- I initially checked the Lua stack immediately after `Script::DoString` and
+  missed the queued script thread. In a standalone mission test, call
+  `ExecuteThreads()` and check results through a registered callback.
+  `GetUnitRPGStats` returns -1 for the model ID, and squad and mechanical
+  class numbers overlap. Check the first result before filtering by class.
+
 - For Custom Missions, the lobby admits members before the host assigns slots.
   Exercise both orders of peer connection and local slot assignment. Matching
   connectivity masks alone can describe the same incomplete roster.
