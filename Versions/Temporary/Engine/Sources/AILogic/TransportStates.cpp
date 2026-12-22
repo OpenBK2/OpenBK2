@@ -328,6 +328,17 @@ IUnitState *CTransportStatesFactory::ProduceState( class CQueueUnit *pObj, class
 		{
 			if ( 0 == cmd.nObjectID )
 			{
+				// A hook ordered on the ground while already towing deploys the gun there instead.
+				// The deploy button only appears once the gun is hooked, so this is what lets a
+				// shift-queued "hook, then deploy here" be given with the hook button alone. A
+				// hook state would interrupt itself at once for a towing transport, so nothing
+				// that worked before is lost. Decided when the command leaves the queue, from
+				// simulation state only, so it stays deterministic.
+				if ( pUnit->IsTowing() )
+				{
+					pResult = CTransportUnhookArtilleryState::Instance( pUnit, cmd.vPos, false );
+					break;
+				}
 				// take nearest artillery
 				pResult = CTransportHookArtilleryState::Instance( pUnit, 0, cmd.vPos );
 				break;
