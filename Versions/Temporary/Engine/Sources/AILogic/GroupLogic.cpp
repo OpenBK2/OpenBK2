@@ -635,12 +635,16 @@ void CGroupLogic::GroupCommand( const SAIUnitCmd &command, const uint16_t wGroup
 	{
 		// пойти с сохранением относительной позиции
 		// Called strategic bombers use the internal point-bomb command, but still need group-relative shifts.
+		// A hook ordered on the ground may become a deploy for a towing transport (see the transport
+		// states factory), so it takes the same shifts a deploy does, or several towing trucks would
+		// all try to unhook on the one clicked point. The hook state itself ignores the shift.
 		if ( command.nCmdType == ACTION_COMMAND_MOVE_TO || command.nCmdType == ACTION_COMMAND_REVERSE_TO ||
 		     command.nCmdType == ACTION_COMMAND_SWARM_TO || command.nCmdType == ACTION_MOVE_DROP_BOMBS_TO_POINT ||
 		     command.nCmdType == ACTION_COMMAND_PLACEMINE || command.nCmdType == ACTION_COMMAND_CLEARMINE ||
 		     command.nCmdType == ACTION_COMMAND_DEPLOY_ARTILLERY || command.nCmdType == ACTION_COMMAND_UNLOAD ||
 		     command.nCmdType == ACTION_COMMAND_RESUPPLY_HR || command.nCmdType == ACTION_COMMAND_RESUPPLY ||
-		     command.nCmdType == ACTION_COMMAND_REPAIR )
+		     command.nCmdType == ACTION_COMMAND_REPAIR ||
+		     ( command.nCmdType == ACTION_COMMAND_TAKE_ARTILLERY && command.nObjectID == 0 ) )
 		{
 			DivideBySubGroups2( command, wGroup );
 		}
