@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <limits>
 #include <vector>
 
 struct IBinSaver;
@@ -78,6 +79,8 @@ enum EReplayUIEvent
 	// A manual click, separate from automatic opening and closing.
 	// nParam is the reinforcement type, or _RT_NONE for the toggle button.
 	RUIE_REINF_BUTTON = 9,
+	// nParam is visibility. The origin is normalized, the moving corner follows the cursor track.
+	RUIE_SELECTION_RECT = 10,
 };
 
 // What the player saw and pointed at in one frame.
@@ -136,6 +139,35 @@ struct SReplayCameraTrack
 	// Defined in ReplayCameraTrack.cpp, which has the saver. Everything else is
 	// here so it can be tested without the engine.
 	int operator&( IBinSaver &f );
+
+	// Validate once before sampling. The cursor shares camera times, while selection
+	// and UI feedback have independent timelines. None of these own game commands.
+	void ValidateAfterLoad()
+	{
+		if ( nRecorderPlayer < 0 || Size() == 0 || !ValidTimes( times ) ||
+		     !std::all_of( placements.begin(), placements.end(), ValidCamera ) )
+		{
+			nRecorderPlayer = -1;
+			times.clear();
+			placements.clear();
+		}
+		if ( !HasCursor() || !std::all_of( cursors.begin(), cursors.end(), ValidCursor ) )
+		{
+			cursors.clear();
+		}
+		if ( !ValidSelection() )
+		{
+			selectionTimes.clear();
+			selectionOffsets.clear();
+			selectionIDs.clear();
+		}
+		if ( eventTimes.size() != events.size() || !ValidTimes( eventTimes ) ||
+		     !std::all_of( events.begin(), events.end(), ValidEvent ) )
+		{
+			eventTimes.clear();
+			events.clear();
+		}
+	}
 
 	void Clear()
 	{
@@ -397,6 +429,54 @@ struct SReplayCameraTrack
 	}
 
 private:
+	static bool ValidTimes( const std::vector<int> &values )
+	{
+		// Repeated timestamps are allowed, including multiple events during a pause.
+		return values.empty() || ( values.front() >= 0 && std::is_sorted( values.begin(), values.end() ) );
+	}
+
+	static bool ValidCamera( const SReplayCameraPlacement &camera )
+	{
+		return std::isfinite( camera.fAnchorX ) && std::isfinite( camera.fAnchorY ) && std::isfinite( camera.fAnchorZ ) &&
+		       std::isfinite( camera.fDistance ) && std::isfinite( camera.fPitch ) && std::isfinite( camera.fYaw );
+	}
+
+	static bool ValidCursor( const SReplayCursorPlacement &cursor )
+	{
+		return cursor.fX >= 0.0f && cursor.fX <= 1.0f && cursor.fY >= 0.0f && cursor.fY <= 1.0f;
+	}
+
+	static bool ValidEvent( const SReplayUIEvent &event )
+	{
+		return std::isfinite( event.fX1 ) && std::isfinite( event.fY1 ) && std::isfinite( event.fX2 ) &&
+		       std::isfinite( event.fY2 ) && std::isfinite( event.fX3 ) && std::isfinite( event.fY3 );
+	}
+
+	bool ValidSelection() const
+	{
+		if ( selectionTimes.empty() || selectionTimes.size() != selectionOffsets.size() ||
+		     selectionTimes.size() > ( std::numeric_limits<int>::max )() ||
+		     selectionIDs.size() > ( std::numeric_limits<int>::max )() || selectionOffsets.front() != 0 ||
+		     !ValidTimes( selectionTimes ) )
+		{
+			return false;
+		}
+		// Validate each range before forming iterators. IDs restart at every selection,
+		// and an empty selection can share the next one's offset.
+		int nBegin = 0;
+		for ( size_t i = 1; i <= selectionOffsets.size(); ++i )
+		{
+			const int nEnd = i == selectionOffsets.size() ? int( selectionIDs.size() ) : selectionOffsets[i];
+			if ( nEnd < nBegin || nEnd > int( selectionIDs.size() ) ||
+			     !std::is_sorted( selectionIDs.begin() + nBegin, selectionIDs.begin() + nEnd ) )
+			{
+				return false;
+			}
+			nBegin = nEnd;
+		}
+		return true;
+	}
+
 	// Only while HasCursor holds, which Record makes true before using these.
 	SReplayViewFrame Back() const
 	{
@@ -419,24 +499,32 @@ private:
 class CReplayUIPlayback
 {
 	size_t nNext = 0;
-	bool bRestorePanels = false;
+	bool bRestoreState = false;
+	SReplayUIEvent selectionRect;
 
 public:
+	const SReplayUIEvent &GetSelectionRect() const
+	{
+		return selectionRect;
+	}
+
 	void Advance( const SReplayCameraTrack &track, int nTime, bool bFollowing, std::vector<SReplayUIEvent> *pDue )
 	{
 		pDue->clear();
 		if ( !bFollowing )
 		{
-			bRestorePanels = true;
+			selectionRect = {};
+			bRestoreState = true;
 			return;
 		}
 
 		const size_t nEnd = track.FirstEventAfter( nTime );
-		if ( bRestorePanels || nEnd < nNext )
+		if ( bRestoreState || nEnd < nNext )
 		{
 			bool bHaveReinf = false;
 			bool bHaveTab = false;
-			for ( size_t i = nEnd; i > 0 && !( bHaveReinf && bHaveTab ); --i )
+			selectionRect = {};
+			for ( size_t i = nEnd; i > 0 && !( bHaveReinf && bHaveTab && selectionRect.nType ); --i )
 			{
 				const SReplayUIEvent &event = track.events[i - 1];
 				if ( event.nType == RUIE_REINF_PANEL && !bHaveReinf )
@@ -449,12 +537,28 @@ public:
 					pDue->push_back( event );
 					bHaveTab = true;
 				}
+				else if ( event.nType == RUIE_SELECTION_RECT && !selectionRect.nType )
+				{
+					selectionRect = event;
+				}
 			}
-			bRestorePanels = false;
+			bRestoreState = false;
 		}
 		else
 		{
-			pDue->insert( pDue->end(), track.events.begin() + nNext, track.events.begin() + nEnd );
+			// A drag spans frames. Only its last state matters, including changes during a pause.
+			for ( size_t i = nNext; i < nEnd; ++i )
+			{
+				const auto &event = track.events[i];
+				if ( event.nType == RUIE_SELECTION_RECT )
+				{
+					selectionRect = event;
+				}
+				else
+				{
+					pDue->push_back( event );
+				}
+			}
 		}
 		nNext = nEnd;
 	}

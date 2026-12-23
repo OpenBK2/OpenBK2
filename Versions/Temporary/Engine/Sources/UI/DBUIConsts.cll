@@ -32,6 +32,9 @@ class SUIGameConsts
 	SWindowStatsSystem *_StatsWindow;
 	// standart button click sound
 	SUIStateSequence _ButtonClickSound;
+	// ARGB overlay on the recorded player's cursor. Zero alpha keeps the original colors.
+	[no_checksum; preserveDefault]
+	Color _ReplayCursorColor = 0x6040A0FF;
 };
 
 // fake class to not make SUIGameConsts terminal class

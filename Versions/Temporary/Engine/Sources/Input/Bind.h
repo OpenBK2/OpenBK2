@@ -74,9 +74,12 @@ INPUT_EXPORT void SetSection( const std::string &_szSection, bool bUpdate = true
 INPUT_EXPORT void SetSection( const std::vector<std::string> &sections, bool bUpdate = true );
 
 void Bind( const std::string &szCmd, const SBind &sCmdBind );
-INPUT_EXPORT void BindDefaultKey( const std::string &szCmd, const std::string &szSection, const std::string &szKey );
+INPUT_EXPORT void BindDefaultKey( const std::string &szCmd,
+                                  const std::string &szSection,
+                                  const std::string &szKey,
+                                  bool bRequireFreeKey = false );
 void Unbind( const std::string &szCmd );
-INPUT_EXPORT void GetBind( const std::string &szCmd, std::list<SBind> *pRes );
+INPUT_EXPORT void GetBind( const std::string &szCmd, std::list<SBind> *pRes, bool bActiveOnly = false );
 void UpdateBinds();
 
 float GetControlCoeff( const std::string &szControl );

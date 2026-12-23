@@ -8,6 +8,8 @@ target_compile_definitions(UnitIconRendering_test PRIVATE NOMINMAX
     ICON_CAMERA_SCHEMA="${CMAKE_SOURCE_DIR}/Versions/Current/Data/types.xml")
 add_unit_test(MultiplayerSceneDebug SceneB2 Stats_B2_M1 System Misc zlib gr2)
 add_unit_test(TrenchCut SceneB2 Stats_B2_M1 System Misc zlib gr2)
+# Cursor timing needs neither a graphics device nor real mouse input.
+add_unit_test(ReplayCursorTiming)
 if(WIN32)
     set_property(TARGET UnitIconRendering_test APPEND PROPERTY LINK_DEPENDS
         $<TARGET_FILE:SceneB2> $<TARGET_FILE:libdb> $<TARGET_FILE:System>)

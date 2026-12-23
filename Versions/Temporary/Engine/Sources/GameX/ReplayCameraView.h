@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ReplayCameraTrack.h"
+#include "UISpecificB2/UISpecificB2.h"
 
 #include <cstddef>
 #include <vector>
@@ -14,11 +15,9 @@ namespace NGameX
 //
 // While a mission is played it writes the local camera, mouse cursor and
 // selection into the commands history every frame, so the replay saved from it
-// carries them. While a replay is watched it puts all three where the recording
-// player had them, for as long as the viewer follows that player; the
-// replay_camera_toggle input event switches between following and a free camera
-// with the viewer's own mouse and no selection. Only the recording player's view
-// is in a replay, so watching anyone else is always free.
+// carries them. Following draws the recorded cursor and drag rectangle over
+// the mission without moving the viewer's mouse. Only the recording player's
+// view is available. The replay_camera_toggle event returns to free view.
 //
 // Entirely client side: nothing here reaches the simulation, so it cannot
 // affect determinism. Not saved: a savegame keeps the track inside the commands
@@ -29,6 +28,10 @@ class CReplayCameraView
 	bool bHavePrevious = false;
 	int nPreviousTime = 0;
 	SReplayViewFrame previous;
+	SReplayUIEvent recordedRect;
+	bool bCheckedRect = false;
+	CPtr<ISelection> pSelectionWindow;
+	bool bCheckedWindow = false;
 
 	// Playback.
 	bool bFollow = false; // Start with a free camera until the viewer opts in with F9.
@@ -40,13 +43,17 @@ class CReplayCameraView
 	bool bSelectionShown = false;
 	// The camera lock can be released by F9 before the next frame.
 	bool bFollowing = false;
+	bool bPointerShown = false;
 	CReplayUIPlayback playback;
 
+	void RecordRect( SReplayCameraTrack *pTrack, int nTime );
+	void ShowPointer( const SReplayCursorPlacement &placement );
 	void Record( SReplayCameraTrack *pTrack, CWorldClient *pWorld, int nTime, bool bScriptMovie );
 	void Play( const SReplayCameraTrack &track,
 	           CWorldClient *pWorld,
 	           int nTime,
 	           bool bScriptMovie,
+	           bool bShowPointer,
 	           std::vector<SReplayUIEvent> *pInterfaceEvents );
 	void PlaySelection( const SReplayCameraTrack &track, CWorldClient *pWorld, int nTime );
 	void HideSelection( CWorldClient *pWorld );
@@ -56,7 +63,12 @@ class CReplayCameraView
 public:
 	// Once per frame. The mission screen presents the events after the
 	// recorded selection is applied, in the order they were shown in play.
-	void Step( CCommandsHistory *pHistory, CWorldClient *pWorld, std::vector<SReplayUIEvent> *pInterfaceEvents );
+	void Step( CCommandsHistory *pHistory,
+	           CWorldClient *pWorld,
+	           IScreen *pScreen,
+	           bool bShowPointer,
+	           std::vector<SReplayUIEvent> *pInterfaceEvents );
+	void HidePointer();
 
 	bool IsFollowing() const
 	{

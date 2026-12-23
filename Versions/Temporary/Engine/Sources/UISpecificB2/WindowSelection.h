@@ -16,8 +16,10 @@ class CWindowSelection : public CWindow, public ISelection
 {
 	OBJECT_BASIC_METHODS( CWindowSelection )
 	CPtr<NDb::SWindowSelection> pInstance;
-	bool bSelectorVisible;
+	bool bSelectorVisible = false;
+	bool bReplayVisible = false;
 	CVec2 vSelectionFirstPoint;
+	void PositionRect( const CVec2 &vOrigin, const CVec2 &vEnd );
 
 protected:
 	NDb::SWindow *GetInstance() override
@@ -29,6 +31,9 @@ protected:
 
 public:
 	void RegisterObservers() override;
+	bool GetSelectionOrigin( CVec2 *pOrigin ) const override;
+	void ShowReplayRect( const CVec2 &vOrigin, const CVec2 &vEnd ) override;
+	void HideReplayRect() override;
 
 	bool MsgUpdateSelection( const SGameMessage &msg );
 	bool MsgStartSelection( const SGameMessage &msg );

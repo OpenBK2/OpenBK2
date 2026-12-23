@@ -19,6 +19,7 @@
 
 #include "GameX_export.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include <fmt/format.h>
@@ -313,12 +314,18 @@ void CInterfaceReplaySaveLoad::MakePlayers( const SMultiplayerReplayInfo &info )
 
 	IWindow *pDefaultPlayer = nullptr;
 	IWindow *pFirstHuman = nullptr;
-	for ( const auto &player : NGameX::GetReplayPlayers( info ) )
+	for ( auto &player : NGameX::GetReplayPlayers( info ) )
 	{
 		IWindow *pWnd = AddWindowCopy( pPlayerList, pPlayerItemTemplate );
 		if ( !pWnd )
 		{
 			continue;
+		}
+		// Decorate only the displayed name. Sparse map IDs need not match row numbers.
+		const auto &cameras = info.cameraPlayers;
+		if ( player.bSelectable && std::find( cameras.begin(), cameras.end(), player.nPlayerIndex ) != cameras.end() )
+		{
+			player.wszName += L" [Camera]";
 		}
 		AddPlayer( pWnd, player );
 		pPlayerList->PushBack( pWnd, player.bSelectable );

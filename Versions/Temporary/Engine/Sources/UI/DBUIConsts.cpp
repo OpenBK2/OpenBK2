@@ -64,6 +64,7 @@ void SUIGameConsts::ReportMetaInfo() const
 	NMetaInfo::ReportMetaInfo( "DebugInfo", (uint8_t*)&pDebugInfo - pThis, sizeof(pDebugInfo), NTypeDef::TYPE_TYPE_REF );
 	NMetaInfo::ReportMetaInfo( "StatsWindow", (uint8_t*)&pStatsWindow - pThis, sizeof(pStatsWindow), NTypeDef::TYPE_TYPE_REF );
 	NMetaInfo::ReportStructMetaInfo( "ButtonClickSound", &buttonClickSound, pThis );
+	NMetaInfo::ReportMetaInfo( "ReplayCursorColor", (uint8_t*)&nReplayCursorColor - pThis, sizeof(nReplayCursorColor), NTypeDef::TYPE_TYPE_INT );
 }
 
 int SUIGameConsts::operator&( IXmlSaver &saver )
@@ -73,6 +74,7 @@ int SUIGameConsts::operator&( IXmlSaver &saver )
 	saver.Add( "DebugInfo", &pDebugInfo );
 	saver.Add( "StatsWindow", &pStatsWindow );
 	saver.Add( "ButtonClickSound", &buttonClickSound );
+	saver.Add( "ReplayCursorColor", &nReplayCursorColor );
 
 	return 0;
 }
@@ -84,6 +86,10 @@ int SUIGameConsts::operator&( IBinSaver &saver )
 	saver.Add( 4, &pDebugInfo );
 	saver.Add( 5, &pStatsWindow );
 	saver.Add( 6, &buttonClickSound );
+	if ( !saver.IsReading() || saver.HasChunk( 7 ) )
+	{
+		saver.Add( 7, &nReplayCursorColor );
+	}
 
 	return 0;
 }

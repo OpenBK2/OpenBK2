@@ -379,6 +379,22 @@ protected:
 	}
 };
 
+TEST_F( ReplayPlayerSelection, CameraLabelsFollowMapIDsWithoutChangingTheDefaultPlayer )
+{
+	auto info = ClassicInfo();
+	info.cameraPlayers = { 5, 3 };
+	AddReplay( "Multiple cameras", info );
+	AddReplay( "Legacy", ClassicInfo() );
+	HydrateInterface();
+	SelectReplay( 0 );
+	ExpectRow( 0, L"Human 1", L"<val REPLAY_PLAYER_LOSER>" );
+	ExpectRow( 1, L"Human 3 [Camera]", L"<val REPLAY_PLAYER_WINNER>" );
+	ExpectRow( 2, L"Human 5 [Camera]", L"<val REPLAY_PLAYER_WINNER>" );
+	ExpectLoad( L"Multiple cameras", 1 );
+	SelectReplay( 1 );
+	ExpectRow( 1, L"Human 3", L"<val REPLAY_PLAYER_WINNER>" );
+}
+
 TEST_F( ReplayPlayerSelection, SecondAndThirdClassicRowsKeepSparsePlayerIDsAfterSwitchingReplays )
 {
 	AddReplay( "First match", ClassicInfo() );

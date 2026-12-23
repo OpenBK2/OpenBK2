@@ -620,6 +620,7 @@ void CInterfaceMission::OnGetFocus( bool bFocus )
 
 	if ( !bFocus )
 	{
+		replayCamera.HidePointer();
 		NInput::PostEvent( "camera_mouse_rotate_finish", 0, 0 );
 	}
 	//
@@ -649,6 +650,8 @@ void CInterfaceMission::RestoreBindSection()
 {
 	std::vector<std::string> sections;
 	sections.push_back( GetBindSection() );
+	// Older profiles lack this shortcut. Leave F9 to any existing mission command.
+	NInput::BindDefaultKey( "replay_camera_toggle", GetBindSection(), "F9", true );
 	szButtonsBindSection = NStr::ToMBCS( MISSION_BUTTONS_BIND_SECTION );
 	if ( !szButtonsBindSection.empty() )
 	{
@@ -2391,6 +2394,7 @@ void CInterfaceMission::StepReplayView()
 	auto *pHistory = dynamic_cast<CCommandsHistory *>( pTransceiver->GetCheckSumLogger() );
 	if ( !pHistory || !pWorld )
 	{
+		replayCamera.HidePointer();
 		return;
 	}
 	if ( !pHistory->IsPlayingReplay() )
@@ -2399,7 +2403,9 @@ void CInterfaceMission::StepReplayView()
 	}
 
 	std::vector<NGameX::SReplayUIEvent> events;
-	replayCamera.Step( pHistory, pWorld.GetPtr(), &events );
+	// The Escape menu keeps stepping the underlying mission.
+	const bool bShowPointer = IsInFocus() && !bMovieMode;
+	replayCamera.Step( pHistory, pWorld.GetPtr(), GetScreen(), bShowPointer, &events );
 	for ( const auto &event : events )
 	{
 		PlayReplayInterface( event );
@@ -2667,6 +2673,10 @@ bool CInterfaceMission::StepLocal( bool bAppActive )
 	if ( IsValid( pTransceiver ) )
 	{
 		StepReplayView();
+	}
+	else
+	{
+		replayCamera.HidePointer();
 	}
 
 	CInterfaceScreenBase::StepLocal( bAppActive );

@@ -121,6 +121,10 @@ struct IPotentialLines : virtual public IWindow
 
 struct ISelection : virtual public IWindow
 {
+	// Replays reuse the selection artwork without dispatching selection input to the world.
+	virtual bool GetSelectionOrigin( CVec2 *pOrigin ) const = 0;
+	virtual void ShowReplayRect( const CVec2 &vOrigin, const CVec2 &vEnd ) = 0;
+	virtual void HideReplayRect() = 0;
 };
 
 // Note: no real texture, use color with alpha only

@@ -58,9 +58,11 @@ namespace NDb
 		CDBPtr< SWindowSimple > pDebugInfo;
 		CDBPtr< SWindowStatsSystem > pStatsWindow;
 		SUIStateSequence buttonClickSound;
+		int nReplayCursorColor;
 
 		SUIGameConsts() :
-			__dwCheckSum( 0 )
+			__dwCheckSum( 0 ),
+			nReplayCursorColor( 1614848255 )
 		{ }
 		//
 		void ReportMetaInfo() const;
