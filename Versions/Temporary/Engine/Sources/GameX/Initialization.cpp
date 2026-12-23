@@ -140,6 +140,7 @@ void InitConsts()
 	NI_ASSERT( pUIConsts != 0 && pSceneConsts != 0 && pClientConsts != 0, "Can't find all necessary consts" );
 	if ( pUIConsts != 0 && pSceneConsts != 0 && pClientConsts != 0 )
 	{
+		Cursor()->SetReplayCursorColor( pUIConsts->nReplayCursorColor );
 		for ( std::vector<NDb::SCursor>::const_iterator it = pClientConsts->cursors.begin();
 		      it != pClientConsts->cursors.end();
 		      ++it )

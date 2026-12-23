@@ -81,9 +81,11 @@ static bool IsSectionInSet( const std::string &szSection )
 void Bind( EMappingType eType,
            const std::string &sCmd,
            const std::string &szSection,
-           const std::vector<std::string> &szControlsSet )
+           const std::vector<std::string> &szControlsSet,
+           bool bRequireFreeKey = false )
 {
 	SMapping sMapping;
+	sMapping.bRequireFreeKey = bRequireFreeKey;
 	TActionsMap &sActions = GetActions();
 	TCommandsMap &sCommandsMap = GetCommands();
 
@@ -145,7 +147,10 @@ void Bind( EMappingType eType,
 	sCommand.mappingsList.push_back( sMapping );
 }
 
-void BindDefaultKey( const std::string &szCmd, const std::string &szSection, const std::string &szKey )
+void BindDefaultKey( const std::string &szCmd,
+                     const std::string &szSection,
+                     const std::string &szKey,
+                     bool bRequireFreeKey )
 {
 	// A profile can override the default independently in each keyboard layout.
 	for ( const SMapping &mapping : GetCommands()[szCmd].mappingsList )
@@ -155,7 +160,7 @@ void BindDefaultKey( const std::string &szCmd, const std::string &szSection, con
 			return;
 		}
 	}
-	Bind( MTYPE_EVENT, szCmd, szSection, { szKey } );
+	Bind( MTYPE_EVENT, szCmd, szSection, { szKey }, bRequireFreeKey );
 	UpdateBinds();
 }
 
@@ -200,7 +205,7 @@ void UnbindAll()
 	}
 }
 
-void GetBind( const std::string &szCmd, std::list<SBind> *pRes )
+void GetBind( const std::string &szCmd, std::list<SBind> *pRes, bool bActiveOnly )
 {
 	TActionsMap &sActions = GetActions();
 	TCommandsMap &sCommandsMap = GetCommands();
@@ -217,6 +222,10 @@ void GetBind( const std::string &szCmd, std::list<SBind> *pRes )
 	      iTempMapping != sCommand.mappingsList.end();
 	      ++iTempMapping )
 	{
+		if ( bActiveOnly && iTempMapping->bDisabled )
+		{
+			continue;
+		}
 		SBind &sBind = pRes->emplace_back();
 		sBind.eType = iTempMapping->mType;
 		sBind.szSection = iTempMapping->szSection;
@@ -227,6 +236,22 @@ void GetBind( const std::string &szCmd, std::list<SBind> *pRes )
 			sBind.controlsSet.push_back( sTempInfo.szName );
 		}
 	}
+}
+
+// Recheck defaults when switching layouts. A chord such as Ctrl+F9 leaves plain F9 available.
+static bool IsKeyTaken( const SMapping &candidate )
+{
+	for ( const auto &entry : GetCommands() )
+	{
+		for ( const SMapping &mapping : entry.second.mappingsList )
+		{
+			if ( &mapping != &candidate && IsSectionInSet( mapping.szSection ) && mapping.actionsSet == candidate.actionsSet )
+			{
+				return true;
+			}
+		}
+	}
+	return false;
 }
 
 void UpdateBinds()
@@ -258,7 +283,8 @@ void UpdateBinds()
 		{
 			iTempMapping->bDisabled = false;
 
-			if ( !IsSectionInSet( iTempMapping->szSection ) )
+			if ( !IsSectionInSet( iTempMapping->szSection ) ||
+			     ( iTempMapping->bRequireFreeKey && IsKeyTaken( *iTempMapping ) ) )
 			{
 				iTempMapping->bActive = false;
 				iTempMapping->bDisabled = true;

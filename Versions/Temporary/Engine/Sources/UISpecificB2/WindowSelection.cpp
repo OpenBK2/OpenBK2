@@ -2,12 +2,14 @@
 
 #include "WindowSelection.h"
 
+#include <algorithm>
+
 REGISTER_SAVELOAD_CLASS( UISPECIFICB2, 0x110BD481, CWindowSelection );
 
 void CWindowSelection::Visit( struct IUIVisitor *pVisitor )
 {
 	CWindow::Visit( pVisitor );
-	if ( pSelectorRect != 0 && bSelectorVisible )
+	if ( pSelectorRect != 0 && ( bSelectorVisible || bReplayVisible ) )
 	{
 		pSelectorRect->Visit( pVisitor );
 	}
@@ -44,37 +46,43 @@ void CWindowSelection::RegisterObservers()
 bool CWindowSelection::MsgUpdateSelection( const SGameMessage &msg )
 {
 	NI_ASSERT( IsPacked2DCoords( msg.nParam1 ), "param is not a packed 2D coords!" );
-	const CVec2 vPos = UnPackCoords( msg.nParam1 );
-	CVec2 vLeftTop, vRightBottom;
-	if ( vSelectionFirstPoint.x < vPos.x )
+	PositionRect( vSelectionFirstPoint, UnPackCoords( msg.nParam1 ) );
+	bSelectorVisible = true;
+	return false;
+}
+
+bool CWindowSelection::GetSelectionOrigin( CVec2 *pOrigin ) const
+{
+	if ( !bSelectorVisible )
 	{
-		vLeftTop.x = vSelectionFirstPoint.x;
-		vRightBottom.x = vPos.x;
+		return false;
 	}
-	else
-	{
-		vLeftTop.x = vPos.x;
-		vRightBottom.x = vSelectionFirstPoint.x;
-	}
-	if ( vSelectionFirstPoint.y < vPos.y )
-	{
-		vLeftTop.y = vSelectionFirstPoint.y;
-		vRightBottom.y = vPos.y;
-	}
-	else
-	{
-		vLeftTop.y = vPos.y;
-		;
-		vRightBottom.y = vSelectionFirstPoint.y;
-	}
+	*pOrigin = vSelectionFirstPoint;
+	return true;
+}
+
+void CWindowSelection::ShowReplayRect( const CVec2 &vOrigin, const CVec2 &vEnd )
+{
+	PositionRect( vOrigin, vEnd );
+	bReplayVisible = true;
+}
+
+void CWindowSelection::HideReplayRect()
+{
+	bReplayVisible = false;
+}
+
+void CWindowSelection::PositionRect( const CVec2 &vOrigin, const CVec2 &vEnd )
+{
+	// Both corners are in render pixels, including when dragging up or left.
+	CVec2 vLeftTop( (std::min)( vOrigin.x, vEnd.x ), (std::min)( vOrigin.y, vEnd.y ) );
+	CVec2 vRightBottom( (std::max)( vOrigin.x, vEnd.x ), (std::max)( vOrigin.y, vEnd.y ) );
 	ScreenToVirtual( vLeftTop, &vLeftTop );
 	ScreenToVirtual( vRightBottom, &vRightBottom );
 	if ( 0 != pSelectorRect.GetPtr() )
 	{
 		pSelectorRect->SetPos( vLeftTop, vRightBottom - vLeftTop );
 	}
-	bSelectorVisible = true;
-	return false;
 }
 
 int CWindowSelection::operator&( IBinSaver &saver )

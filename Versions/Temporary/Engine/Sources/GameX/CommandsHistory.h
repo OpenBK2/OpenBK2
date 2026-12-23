@@ -11,6 +11,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include <zconf.h>
 
@@ -189,6 +190,8 @@ struct SMultiplayerReplayInfo
 	int nOnBaseCaptureReinfPointsGain = 1;
 	int nOnBaseLostReinfPointsLoss = -1;
 	SReplayVersion version;
+	// Map player IDs advertised in the .rfo, including multiple viewpoints in a merged recording.
+	std::vector<int> cameraPlayers;
 
 	ZEND int operator&( IBinSaver &f )
 	{
@@ -196,6 +199,7 @@ struct SMultiplayerReplayInfo
 		{
 			// A missing vector chunk leaves its old value untouched when reusing a record.
 			coopPlayers.clear();
+			cameraPlayers.clear();
 			bCoopPlayersRecorded = false;
 			// A legacy replay has no version chunk. Clear any stamp from a previous read.
 			version = {};
@@ -269,6 +273,7 @@ struct SMultiplayerReplayInfo
 			f.Add( 29, &nBaseReinforcementBonuses );
 			f.Add( 30, &bValidatePlayerReinforcements );
 		}
+		f.Add( 31, &cameraPlayers );
 		return 0;
 	}
 
@@ -318,6 +323,7 @@ struct SMultiplayerReplayInfo
 		nOnBaseCaptureReinfPointsGain = src.nOnBaseCaptureReinfPointsGain;
 		nOnBaseLostReinfPointsLoss = src.nOnBaseLostReinfPointsLoss;
 		version = src.version;
+		cameraPlayers = src.cameraPlayers;
 		return *this;
 	}
 };
@@ -378,6 +384,11 @@ class CCommandsHistory : public ICommandsHistory
 		f.Add( 9, &dwLastCheckSum );
 		f.Add( 10, &recordedCheckSums );
 		f.Add( 11, &trackerStartState );
+		// An older save can omit the entire camera track or any of its optional arrays.
+		if ( f.IsReading() )
+		{
+			cameraTrack.Clear();
+		}
 		f.Add( 12, &cameraTrack );
 		return 0;
 	}

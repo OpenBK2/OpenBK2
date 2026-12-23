@@ -2,6 +2,8 @@
 
 #include "SceneB2_export.h"
 
+#include <cstdint>
+
 struct ICursor : public CObjectBase
 {
 	enum
@@ -29,6 +31,15 @@ struct ICursor : public CObjectBase
 	virtual const CVec2 GetPos() const = 0;
 
 	virtual void CanShow( const bool bCanShow ) = 0;
+
+	// A replay pointer is drawn by the scene and never generates input.
+	virtual void SetReplayCursorColor( uint32_t nColor ) {}
+
+	virtual void SetReplayCursor( int nMode, const CVec2 &vPos ) {}
+
+	virtual void HideReplayCursor() {}
+
+	virtual void VisitReplayCursor( struct IUIVisitor *pVisitor ) {}
 
 	// The mode last given to SetMode, so a replay can record the cursor's shape.
 	// Not pure, so a stand-in cursor in a test need not know about it.

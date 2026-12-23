@@ -231,6 +231,7 @@ struct SMapping
 	int nPower;
 	bool bActive;
 	bool bDisabled;
+	bool bRequireFreeKey = false;
 	std::string szSection;
 	std::vector<int> actionsSet;
 	std::vector<int> fullActionsSet;

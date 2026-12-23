@@ -100,7 +100,7 @@ SYSTEM_EXPORT bool SFLB1_InitApplication( const char *pszAppName, const char *ps
 //! off Windows the same picture arrives as a file.
 SYSTEM_EXPORT void SetIcon( const std::string &szFileName );
 SYSTEM_EXPORT void SetCursor( NWinCursor::TFrame _hCursor );
-void ShowCursor( bool bShow );
+SYSTEM_EXPORT void ShowCursor( bool bShow );
 void EnableCursorManagement( bool bEnable );
 SYSTEM_EXPORT void FlashTaskbarIfInactive();
 }; // namespace NWinFrame

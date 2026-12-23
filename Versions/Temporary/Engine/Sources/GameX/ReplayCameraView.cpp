@@ -13,6 +13,8 @@
 #include "System/GlobalVars.h"
 #include "WorldClient.h"
 
+#include <algorithm>
+
 #include <fmt/format.h>
 
 namespace NGameX
@@ -44,8 +46,7 @@ namespace
 		pCamera->SetYaw( placement.fYaw );
 	}
 
-	// The cursor in the same coordinates SetPos takes and GetPos reports, which
-	// are the render target's, the ones picking uses.
+	// Cursor positions and both rectangle corners use render target pixels.
 	bool GetScreenSize( CVec2 *pSize )
 	{
 		IScene *pScene = Scene();
@@ -61,26 +62,37 @@ namespace
 	{
 		const CVec2 vPos = pCursor->GetPos();
 		SReplayCursorPlacement placement;
-		placement.fX = vPos.x / vScreen.x;
-		placement.fY = vPos.y / vScreen.y;
+		// A windowed game can briefly report the mouse outside the client area.
+		placement.fX = std::clamp( vPos.x / vScreen.x, 0.0f, 1.0f );
+		placement.fY = std::clamp( vPos.y / vScreen.y, 0.0f, 1.0f );
 		placement.nMode = pCursor->GetMode();
 		return placement;
 	}
 
-	void ApplyCursor( ICursor *pCursor, const SReplayCursorPlacement &placement, const CVec2 &vScreen )
+	// Find the actual selection control once, regardless of the HUD layout or window name.
+	ISelection *FindSelectionWindow( IWindow *pWindow )
 	{
-		// Only when it differs by a pixel or more: moving the cursor is moving
-		// the mouse, and every move is an input event the interface reacts to.
-		const CVec2 vPos( placement.fX * vScreen.x, placement.fY * vScreen.y );
-		const CVec2 vCurrent = pCursor->GetPos();
-		if ( std::fabs( vPos.x - vCurrent.x ) >= 1.0f || std::fabs( vPos.y - vCurrent.y ) >= 1.0f )
+		if ( !pWindow )
 		{
-			pCursor->SetPos( int( std::lround( vPos.x ) ), int( std::lround( vPos.y ) ) );
+			return nullptr;
 		}
-		if ( pCursor->GetMode() != placement.nMode )
+		if ( auto *pSelection = dynamic_cast<ISelection *>( pWindow ) )
 		{
-			pCursor->SetMode( placement.nMode );
+			return pSelection;
 		}
+		for ( int i = 0; i < pWindow->GetNumChildren(); ++i )
+		{
+			if ( auto *pSelection = FindSelectionWindow( pWindow->GetChild( i ) ) )
+			{
+				return pSelection;
+			}
+		}
+		return nullptr;
+	}
+
+	bool IsScreenPoint( float x, float y )
+	{
+		return x >= 0.0f && x <= 1.0f && y >= 0.0f && y <= 1.0f;
 	}
 
 	int GetLocalPlayer()
@@ -97,8 +109,31 @@ namespace
 		}
 	}
 
-	// A console spelling of the toggle, for a profile whose input.cfg was copied
-	// before the key binding existed.
+	std::string GetReplayCameraPrompt()
+	{
+		std::list<NInput::SBind> binds;
+		NInput::GetBind( "replay_camera_toggle", &binds, true );
+		for ( const auto &bind : binds )
+		{
+			std::string szShortcut;
+			for ( const auto &szKey : bind.controlsSet )
+			{
+				if ( !szShortcut.empty() )
+				{
+					szShortcut += "+";
+				}
+				const auto szName = NInput::GetControlLocalName( NInput::GetControlID( szKey ) );
+				szShortcut += szName.empty() ? szKey : szName;
+			}
+			if ( !szShortcut.empty() )
+			{
+				return "Press " + szShortcut;
+			}
+		}
+		// The default can be unavailable when another command already uses F9.
+		return "Run replay_camera in the console";
+	}
+
 	void CmdReplayCamera( const std::string &szID, const std::vector<std::wstring> &paramsSet )
 	{
 		NInput::PostEvent( "replay_camera_toggle", 0, 0 );
@@ -112,12 +147,20 @@ bool CReplayCameraView::CanFollow( const SReplayCameraTrack &track )
 
 void CReplayCameraView::Step( CCommandsHistory *pHistory,
                               CWorldClient *pWorld,
+                              IScreen *pScreen,
+                              bool bShowPointer,
                               std::vector<SReplayUIEvent> *pInterfaceEvents )
 {
 	ICamera *pCamera = Camera();
 	if ( !pHistory || !pCamera )
 	{
+		HidePointer();
 		return;
+	}
+	if ( pScreen && !bCheckedWindow )
+	{
+		pSelectionWindow = FindSelectionWindow( pScreen );
+		bCheckedWindow = true;
 	}
 
 	const int nTime = static_cast<int>( GameTimer()->GetGameTime() );
@@ -141,11 +184,41 @@ void CReplayCameraView::Step( CCommandsHistory *pHistory,
 
 	if ( pHistory->IsPlayingReplay() )
 	{
-		Play( pHistory->GetCameraTrack(), pWorld, nTime, bScriptMovie, pInterfaceEvents );
+		Play( pHistory->GetCameraTrack(), pWorld, nTime, bScriptMovie, bShowPointer, pInterfaceEvents );
 	}
 	else
 	{
 		Record( &pHistory->GetCameraTrack(), pWorld, nTime, bScriptMovie );
+	}
+}
+
+void CReplayCameraView::RecordRect( SReplayCameraTrack *pTrack, int nTime )
+{
+	// A save can resume during a drag. Start from the last recorded state.
+	if ( !bCheckedRect )
+	{
+		for ( auto it = pTrack->events.rbegin(); it != pTrack->events.rend(); ++it )
+		{
+			if ( it->nType == RUIE_SELECTION_RECT )
+			{
+				recordedRect = *it;
+				break;
+			}
+		}
+		bCheckedRect = true;
+	}
+	CVec2 vOrigin, vScreen;
+	SReplayUIEvent rect{ RUIE_SELECTION_RECT };
+	if ( IsValid( pSelectionWindow ) && pSelectionWindow->GetSelectionOrigin( &vOrigin ) && GetScreenSize( &vScreen ) )
+	{
+		rect.nParam = 1;
+		rect.fX1 = vOrigin.x / vScreen.x;
+		rect.fY1 = vOrigin.y / vScreen.y;
+	}
+	if ( rect.nParam != recordedRect.nParam || rect.fX1 != recordedRect.fX1 || rect.fY1 != recordedRect.fY1 )
+	{
+		pTrack->RecordEvent( nTime, rect );
+		recordedRect = rect;
 	}
 }
 
@@ -180,6 +253,7 @@ void CReplayCameraView::Record( SReplayCameraTrack *pTrack,
 	}
 	pTrack->nRecorderPlayer = GetLocalPlayer();
 	pTrack->Record( nTime, frame, bHavePrevious, nPreviousTime, previous );
+	RecordRect( pTrack, nTime );
 	bHavePrevious = true;
 	nPreviousTime = nTime;
 	previous = frame;
@@ -199,6 +273,7 @@ void CReplayCameraView::Play( const SReplayCameraTrack &track,
                               CWorldClient *pWorld,
                               const int nTime,
                               const bool bScriptMovie,
+                              const bool bShowPointer,
                               std::vector<SReplayUIEvent> *pInterfaceEvents )
 {
 	const bool bCanFollow = CanFollow( track );
@@ -207,9 +282,9 @@ void CReplayCameraView::Play( const SReplayCameraTrack &track,
 		bAnnounced = true;
 		if ( bCanFollow )
 		{
-			Say( track.HasCursor() ? "Replay camera: free. Press F9 (replay_camera_toggle) to follow the player's "
-			                         "view, cursor and selection"
-			                       : "Replay camera: free. Press F9 (replay_camera_toggle) to follow the player's view" );
+			Say( fmt::format( "Replay camera: free. {} to follow the player's view{}",
+			                  GetReplayCameraPrompt(),
+			                  track.HasCursor() ? ", cursor and selection" : "" ) );
 		}
 		else if ( track.Size() > 0 )
 		{
@@ -223,6 +298,7 @@ void CReplayCameraView::Play( const SReplayCameraTrack &track,
 	playback.Advance( track, nTime, bFollowing, pInterfaceEvents );
 	if ( !bFollowing )
 	{
+		HidePointer();
 		SetLocked( false );
 		// A free viewer looks at things for themselves, and the recorded
 		// selection changing under them would fight that, so none is shown.
@@ -238,14 +314,10 @@ void CReplayCameraView::Play( const SReplayCameraTrack &track,
 	// screen edge do not move a camera that is about to be put back.
 	SetLocked( true );
 	PlaySelection( track, pWorld, nTime );
-	if ( bScriptMovie )
-	{
-		return;
-	}
-
 	SReplayViewFrame frame;
-	if ( !track.Sample( nTime, &frame ) )
+	if ( bScriptMovie || !track.Sample( nTime, &frame ) )
 	{
+		HidePointer();
 		return;
 	}
 	// Only when it differs, because every set marks the camera updated, and what
@@ -258,15 +330,57 @@ void CReplayCameraView::Play( const SReplayCameraTrack &track,
 		ApplyCamera( pCamera, frame.camera );
 	}
 
-	// The cursor is the system one, so following it means moving the mouse:
-	// while following, the viewer's own mouse is taken over, and F9 gives it
-	// back. A replay recorded before the cursor was leaves it alone.
+	if ( bShowPointer && track.HasCursor() )
+	{
+		ShowPointer( frame.cursor );
+	}
+	else
+	{
+		HidePointer();
+	}
+}
+
+void CReplayCameraView::ShowPointer( const SReplayCursorPlacement &placement )
+{
 	CVec2 vScreen;
 	ICursor *pCursor = Cursor();
-	if ( track.HasCursor() && pCursor && GetScreenSize( &vScreen ) )
+	if ( !pCursor || !GetScreenSize( &vScreen ) || !IsScreenPoint( placement.fX, placement.fY ) )
 	{
-		ApplyCursor( pCursor, frame.cursor, vScreen );
+		HidePointer();
+		return;
 	}
+	const CVec2 vPos( placement.fX * vScreen.x, placement.fY * vScreen.y );
+	pCursor->SetReplayCursor( placement.nMode, vPos );
+	bPointerShown = true;
+	if ( IsValid( pSelectionWindow ) )
+	{
+		const auto &rect = playback.GetSelectionRect();
+		if ( rect.nParam == 1 && IsScreenPoint( rect.fX1, rect.fY1 ) )
+		{
+			pSelectionWindow->ShowReplayRect( CVec2( rect.fX1 * vScreen.x, rect.fY1 * vScreen.y ), vPos );
+		}
+		else
+		{
+			pSelectionWindow->HideReplayRect();
+		}
+	}
+}
+
+void CReplayCameraView::HidePointer()
+{
+	if ( !bPointerShown )
+	{
+		return;
+	}
+	if ( ICursor *pCursor = Cursor() )
+	{
+		pCursor->HideReplayCursor();
+	}
+	if ( IsValid( pSelectionWindow ) )
+	{
+		pSelectionWindow->HideReplayRect();
+	}
+	bPointerShown = false;
 }
 
 void CReplayCameraView::PlaySelection( const SReplayCameraTrack &track, CWorldClient *pWorld, const int nTime )
@@ -316,8 +430,7 @@ void CReplayCameraView::Toggle( const CCommandsHistory *pHistory )
 	}
 	else
 	{
-		// Left where the player had them, so the free camera and the mouse start
-		// from there.
+		HidePointer();
 		SetLocked( false );
 		Say( "Replay camera: free" );
 	}
@@ -325,6 +438,7 @@ void CReplayCameraView::Toggle( const CCommandsHistory *pHistory )
 
 void CReplayCameraView::Release()
 {
+	HidePointer();
 	SetLocked( false );
 }
 

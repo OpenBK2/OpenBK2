@@ -1,13 +1,241 @@
 #include "stdafx.h"
 
+#include "3Dmotor/GfxBuffers.h"
+#include "3Dmotor/RectLayout.h"
 #include "CursorInternal.h"
+#include "Misc/Tools.h"
+#include "ReplayCursorTiming.h"
+#include "System/Dg.h"
+#include "System/Streams.h"
 #include "System/VFSOperations.h"
 #include "System/WinCursor.h"
 #include "System/WinFrame.h"
+#include "System/WinImageFormats.h"
+#include "UI/UIVisitor.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <utility>
+#include <vector>
 
 #include <fmt/format.h>
 
 BASIC_REGISTER_CLASS( SCENEB2, ICursor );
+
+namespace
+{
+// Blend the overlay once per decoded frame. Keep the original alpha mask, including soft edges.
+void TintReplayFrame( NWinImage::SImage &image, uint32_t nColor )
+{
+	const NGfx::SPixel8888 tint( nColor );
+	if ( tint.a == 0 )
+	{
+		return;
+	}
+	const auto blend = [tint]( uint32_t channel, uint32_t overlay )
+	{ return ( channel * ( 255 - tint.a ) + overlay * tint.a + 127 ) / 255; };
+	for ( uint32_t &pixel : image.pixels )
+	{
+		NGfx::SPixel8888 source( pixel );
+		source.r = blend( source.r, tint.r );
+		source.g = blend( source.g, tint.g );
+		source.b = blend( source.b, tint.b );
+		pixel = source.dwColor;
+	}
+}
+
+// Keep the decoded pixels so the renderer can recreate a lost texture.
+class CReplayCursorFrame : public CPtrFuncBase<NGfx::CTexture>
+{
+	OBJECT_NOCOPY_METHODS( CReplayCursorFrame );
+
+	void Recalc() override
+	{
+		pValue = NGfx::MakeTexture( GetNextPow2( image.nWidth ),
+		                            GetNextPow2( image.nHeight ),
+		                            1,
+		                            NGfx::SPixel8888::ID,
+		                            NGfx::REGULAR,
+		                            NGfx::CLAMP );
+		if ( !IsValid( pValue ) )
+		{
+			return;
+		}
+		NGfx::CTextureLock<NGfx::SPixel8888> lock( pValue, 0, NGfx::INPLACE );
+		for ( int y = 0; y < lock.GetSizeY(); ++y )
+		{
+			if ( y < image.nHeight )
+			{
+				std::memcpy( lock[y], image.pixels.data() + y * image.nWidth, image.nWidth * sizeof( uint32_t ) );
+			}
+			const int nStart = y < image.nHeight ? image.nWidth : 0;
+			std::fill( lock[y] + nStart, lock[y] + lock.GetSizeX(), NGfx::SPixel8888( 0 ) );
+		}
+	}
+
+public:
+	NWinImage::SImage image;
+};
+
+struct SReplayAnimation
+{
+	std::vector<CObj<CReplayCursorFrame>> frames;
+	std::vector<int> sequence;
+	NReplayCursor::CAnimationTiming timing;
+
+	void Load( const std::string &szFile, uint32_t nColor )
+	{
+		CFileStream file( NVFS::GetMainVFS(), szFile );
+		if ( !file.IsOk() || file.GetSize() <= 0 )
+		{
+			return;
+		}
+		std::vector<uint8_t> bytes( file.GetSize() );
+		file.Read( bytes.data(), file.GetSize() );
+		NWinImage::SAniInfo ani;
+		if ( !NWinImage::ReadAni( &ani, bytes.data(), bytes.size() ) )
+		{
+			// A static .cur has a single image directory at offset zero.
+			ani.frameOffsets = { 0 };
+			ani.sequence = { 0 };
+			ani.delays = { 1 };
+		}
+		frames.resize( ani.frameOffsets.size() );
+		for ( size_t i = 0; i < ani.sequence.size(); ++i )
+		{
+			const int nFrame = ani.sequence[i];
+			if ( !frames[nFrame] )
+			{
+				const size_t nOffset = ani.frameOffsets[nFrame];
+				std::vector<NWinImage::SImageInfo> images;
+				if ( !NWinImage::GetImages( &images, bytes.data(), bytes.size(), nOffset ) )
+				{
+					return;
+				}
+				const int nIndex = NWinImage::SelectImage( images, 32 );
+				frames[nFrame] = new CReplayCursorFrame;
+				if ( nIndex < 0 ||
+				     !NWinImage::DecodeImage( &frames[nFrame]->image, bytes.data(), bytes.size(), nOffset, nIndex ) )
+				{
+					return;
+				}
+				TintReplayFrame( frames[nFrame]->image, nColor );
+			}
+			timing.AddStep( ani.delays[i] );
+		}
+		sequence = std::move( ani.sequence );
+	}
+};
+} // namespace
+
+struct CCursor::SReplayCursor
+{
+	using Clock = std::chrono::steady_clock;
+	std::unordered_map<std::string, SReplayAnimation> animations;
+	const SReplayAnimation *pAnimation = nullptr;
+	Clock::time_point started;
+	NReplayCursor::CViewerIdle idle;
+	CVec2 vPos = VNULL2;
+
+	const SReplayAnimation *Find( const std::string &szFile, uint32_t nColor )
+	{
+		auto [it, bNew] = animations.try_emplace( szFile );
+		if ( bNew )
+		{
+			it->second.Load( szFile, nColor );
+		}
+		return it->second.sequence.empty() ? nullptr : &it->second;
+	}
+};
+
+void CCursor::SetReplayCursorColor( uint32_t nColor )
+{
+	// Reloading a mod can replace both the tint and the images at the same paths.
+	HideReplayCursor();
+	pReplayCursor.reset();
+	nReplayCursorColor = nColor;
+}
+
+void CCursor::SetReplayCursor( int nMode, const CVec2 &vPos )
+{
+	if ( !pReplayCursor )
+	{
+		pReplayCursor = std::make_unique<SReplayCursor>();
+	}
+	auto &replay = *pReplayCursor;
+	const auto mode = modesFiles.find( nMode );
+	const auto *pAnimation = mode == modesFiles.end() ? nullptr : replay.Find( mode->second, nReplayCursorColor );
+	if ( !pAnimation )
+	{
+		const auto fallback = modesFiles.find( 0 );
+		if ( fallback != modesFiles.end() )
+		{
+			pAnimation = replay.Find( fallback->second, nReplayCursorColor );
+		}
+	}
+	if ( !pAnimation )
+	{
+		HideReplayCursor();
+		return;
+	}
+
+	const auto now = SReplayCursor::Clock::now();
+	const CVec2 vViewer = GetPos();
+	if ( replay.pAnimation != pAnimation )
+	{
+		replay.pAnimation = pAnimation;
+		replay.started = now;
+	}
+	replay.vPos = vPos;
+	// Idle time belongs to the viewer, independent of replay speed and pause.
+	SetViewerIdle( replay.idle.Update( now, vViewer.x, vViewer.y ) );
+}
+
+void CCursor::SetViewerIdle( bool bIdle )
+{
+	if ( bViewerIdle == bIdle )
+	{
+		return;
+	}
+	bViewerIdle = bIdle;
+	OnSetCursor();
+#if !BOOST_OS_WINDOWS
+	// SDL keeps the previous cursor visible when SetCursor receives a null frame.
+	NWinFrame::ShowCursor( !bViewerIdle );
+#endif
+}
+
+void CCursor::HideReplayCursor()
+{
+	if ( pReplayCursor )
+	{
+		pReplayCursor->pAnimation = nullptr;
+		pReplayCursor->idle = {};
+	}
+	SetViewerIdle( false );
+}
+
+void CCursor::VisitReplayCursor( IUIVisitor *pVisitor )
+{
+	if ( !pReplayCursor || !pReplayCursor->pAnimation )
+	{
+		return;
+	}
+	const auto &replay = *pReplayCursor;
+	const auto &animation = *replay.pAnimation;
+	const auto elapsed = SReplayCursor::Clock::now() - replay.started;
+	const int nFrame = animation.sequence[animation.timing.StepAt( elapsed )];
+	CReplayCursorFrame *pFrame = animation.frames[nFrame];
+	const auto &image = pFrame->image;
+	CRectLayout rects;
+	rects.AddRect( std::round( replay.vPos.x ) - image.nHotX,
+	               std::round( replay.vPos.y ) - image.nHotY,
+	               image.nWidth,
+	               image.nHeight,
+	               CTRect<float>( 0, 0, image.nWidth, image.nHeight ) );
+	pVisitor->VisitUITextureRect( pFrame, 3, rects );
+}
 
 CCursor::CCursor()
 	: nCurrMode( 0 )
@@ -28,6 +256,8 @@ CCursor::~CCursor()
 
 void CCursor::ClearModes()
 {
+	HideReplayCursor();
+	pReplayCursor.reset();
 	for ( CModesMap::iterator it = modes.begin(); it != modes.end(); ++it )
 	{
 		if ( it->second != 0 )
@@ -130,7 +360,7 @@ void CCursor::OnSetCursor()
 {
 	if ( bCanShow )
 	{
-		NWinFrame::SetCursor( bShow ? NWinCursor::GetStepFrame( hCurrCursor, nCurrStep ) : 0 );
+		NWinFrame::SetCursor( bShow && !bViewerIdle ? NWinCursor::GetStepFrame( hCurrCursor, nCurrStep ) : 0 );
 	}
 }
 

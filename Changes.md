@@ -1,6 +1,10 @@
 
 # Changes to the game
 
+- The replay menu marks players with a recorded camera as `[Camera]` when the recording includes this information. The default player selection is unchanged. Invalid camera, cursor, selection or interface data is discarded during loading so the match can still play.
+
+- When following a player in a replay, their cursor has a translucent blue tint. Set `SUIGameConsts.ReplayCursorColor` to an ARGB color to adjust the tint (default `0x6040A0FF`). Zero alpha keeps the original cursor colors. The viewer's mouse pointer is unaffected by this setting.
+
 - Set `AIGameConsts.DisableInfantryDuplication` to `true` to prevent infantry duplication when taking a gun. Once a separate crew forms, the original squad removes the transferred soldiers before following its next order. The default is `false`, which keeps the original behavior.
 
 - Units can set `NighttimeModifier` and `BadWeatherModifier` independently on `UnitBaseRPGStats`. Each `UnitStatsModifier` replaces the entire global modifier for that condition, including sight and dispersion. Leave a field empty to keep the global setting, or link a neutral modifier to ignore that condition. Night and bad weather still stack. Units arriving as bad weather clears now lose the weather penalty at the same time as existing units.

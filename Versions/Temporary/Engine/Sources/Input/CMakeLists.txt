@@ -12,3 +12,4 @@ else()
     # the device layer off Windows, see port/dinput.h
     target_link_libraries(Input PRIVATE SDL3::SDL3-shared)
 endif()
+add_subdirectory(test)

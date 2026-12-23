@@ -781,6 +781,11 @@ void CScene::Draw( NGScene::CRTPtr *pTargetTexture )
 							theUIVisitor.FlushUpperLevelData();
 						}
 					}
+					// Draw above the HUD without adding a window that could intercept mouse events.
+					if ( ICursor *pCursor = Cursor() )
+					{
+						pCursor->VisitReplayCursor( &theUIVisitor );
+					}
 				}
 			}
 

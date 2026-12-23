@@ -1,5 +1,7 @@
 #include "../ReplayCameraTrack.h"
 
+#include <limits>
+
 #include <gtest/gtest.h>
 
 using NGameX::SReplayCameraPlacement;
@@ -69,6 +71,60 @@ float SampleX( const SReplayCameraTrack &track, const int nTime )
 	return SampleAt( track, nTime ).camera.fAnchorX;
 }
 } // namespace
+
+TEST( ReplayCameraTrack, LoadingRejectsInvalidTimesAndNonFiniteCameraValues )
+{
+	CFrames frames;
+	frames.Frame( 0, At( 1 ) );
+	frames.Frame( 100, At( 2 ) );
+	auto &track = frames.track;
+	track.nRecorderPlayer = 0;
+	track.RecordEvent( 0, { NGameX::RUIE_ACTION_TAB, 1 } );
+	auto unordered = track;
+	unordered.times.front() = 200;
+	unordered.ValidateAfterLoad();
+	EXPECT_EQ( unordered.Size(), 0u );
+	EXPECT_FALSE( unordered.HasCursor() );
+	EXPECT_EQ( unordered.EventCount(), 1u );
+	track.placements.back().fPitch = std::numeric_limits<float>::quiet_NaN();
+	track.ValidateAfterLoad();
+	EXPECT_EQ( track.Size(), 0u );
+	EXPECT_EQ( track.nRecorderPlayer, -1 );
+}
+
+TEST( ReplayCameraTrack, LoadingDropsOnlyBrokenOptionalTracks )
+{
+	CFrames frames;
+	frames.Frame( 0, Pointing( 1, 1.1f, 0 ) );
+	auto &track = frames.track;
+	track.nRecorderPlayer = 1;
+	track.RecordSelection( 0, { 8, 9 } );
+	track.RecordSelection( 30, {} );
+	track.RecordSelection( 60, { 1, 2 } );
+	track.RecordEvent( 0, { NGameX::RUIE_MAP_ACK, 0, std::numeric_limits<float>::infinity() } );
+	track.ValidateAfterLoad();
+	EXPECT_FALSE( track.HasCursor() );
+	EXPECT_EQ( track.EventCount(), 0u );
+	EXPECT_TRUE( track.HasSelection() );
+	EXPECT_FLOAT_EQ( SampleX( track, 0 ), 1.0f );
+
+	for ( int nOffset : { -1, 3, 10 } )
+	{
+		auto broken = track;
+		broken.selectionOffsets[1] = nOffset;
+		broken.ValidateAfterLoad();
+		EXPECT_FALSE( broken.HasSelection() );
+		EXPECT_TRUE( broken.selectionIDs.empty() );
+	}
+	auto unordered = track;
+	unordered.selectionTimes[1] = 90;
+	unordered.ValidateAfterLoad();
+	EXPECT_FALSE( unordered.HasSelection() );
+	track.selectionIDs.back() = 0;
+	track.ValidateAfterLoad();
+	EXPECT_FALSE( track.HasSelection() );
+	EXPECT_EQ( track.Size(), 1u );
+}
 
 TEST( ReplayCameraTrack, EmptyTrackHasNothingToFollow )
 {
@@ -370,6 +426,47 @@ TEST( ReplayCameraTrack, ReattachingRestoresOnlyTheLatestPanelStates )
 	playback.Advance( track, 30, true, &due );
 	ASSERT_EQ( due.size(), 1u );
 	EXPECT_EQ( due.front().nParam, 12 );
+}
+
+TEST( ReplayCameraTrack, SelectionRectSurvivesReattachingMidDragWithoutReplayingInput )
+{
+	SReplayCameraTrack track;
+	track.RecordEvent( 10, { NGameX::RUIE_SELECTION_RECT, 1, 0.75f, 0.25f } );
+	track.RecordEvent( 20, { NGameX::RUIE_ACTION_BUTTON, 3 } );
+	track.RecordEvent( 30, { NGameX::RUIE_SELECTION_RECT, 0 } );
+	NGameX::CReplayUIPlayback playback;
+	std::vector<NGameX::SReplayUIEvent> due;
+	playback.Advance( track, 0, true, &due );
+	EXPECT_EQ( playback.GetSelectionRect().nParam, 0 );
+	playback.Advance( track, 10, true, &due );
+	EXPECT_TRUE( due.empty() );
+	EXPECT_EQ( playback.GetSelectionRect().nParam, 1 );
+	playback.Advance( track, 15, false, &due );
+	EXPECT_EQ( playback.GetSelectionRect().nParam, 0 );
+	playback.Advance( track, 25, true, &due );
+	EXPECT_TRUE( due.empty() );
+	EXPECT_EQ( playback.GetSelectionRect().nParam, 1 );
+	EXPECT_FLOAT_EQ( playback.GetSelectionRect().fX1, 0.75f );
+	EXPECT_FLOAT_EQ( playback.GetSelectionRect().fY1, 0.25f );
+	playback.Advance( track, 30, true, &due );
+	EXPECT_EQ( playback.GetSelectionRect().nParam, 0 );
+	playback.Advance( track, 5, true, &due );
+	EXPECT_EQ( playback.GetSelectionRect().nParam, 0 );
+}
+
+TEST( ReplayCameraTrack, CancelDuringPauseKeepsSelectionRectHidden )
+{
+	SReplayCameraTrack track;
+	track.RecordEvent( 10, { NGameX::RUIE_SELECTION_RECT, 1, 0.5f, 0.5f } );
+	track.RecordEvent( 10, { NGameX::RUIE_SELECTION_RECT, 0 } );
+	NGameX::CReplayUIPlayback playback;
+	std::vector<NGameX::SReplayUIEvent> due;
+	playback.Advance( track, 10, true, &due );
+	EXPECT_TRUE( due.empty() );
+	EXPECT_EQ( playback.GetSelectionRect().nParam, 0 );
+	playback.Advance( track, 10, false, &due );
+	playback.Advance( track, 10, true, &due );
+	EXPECT_EQ( playback.GetSelectionRect().nParam, 0 );
 }
 
 TEST( ReplayCameraTrack, MissingOrMismatchedUIEventsAreIgnored )
