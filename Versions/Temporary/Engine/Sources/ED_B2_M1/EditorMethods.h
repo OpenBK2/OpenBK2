@@ -66,33 +66,6 @@ inline CVec3 GetVecDir( float fDir )
 	return dir;
 }
 
-//
-//		UNIT COMMAND TYPE INFO
-//
-// Описания строкового и числового значения для стартовых команд лежит в  файле AiActions.xml
-// Кроме имени там для каждой команды указано, нужно ли для выполнения этой команды
-// указывать target-unit ( 1 - указывать юнит, 0 - использовать target-position(Vec2) )
-
-struct SUnitCommandTypeInfo
-{
-	std::string szName;
-	int nValue;
-	int nNeedTargetUnit;
-
-	///
-	SUnitCommandTypeInfo()
-		: szName( "" )
-		, nValue( -1 )
-		, nNeedTargetUnit( 0 )
-	{
-	}
-
-	///
-	int operator&( IXmlSaver &saver );
-};
-
-bool LoadUnitCommandTypesFromXML( std::vector<SUnitCommandTypeInfo> *pCmdTypes );
-
 bool GetPolyBoundingRect( float *pXmin, float *pYmin, float *pXmax, float *pYmax, const std::vector<CVec3> &rPoly );
 CVec3 GetNearestTileCenter( const CVec3 &p );
 CVec3 GetNearestVisTileCorner( const CVec3 &p );

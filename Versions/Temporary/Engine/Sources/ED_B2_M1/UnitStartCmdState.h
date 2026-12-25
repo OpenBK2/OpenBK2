@@ -1,12 +1,13 @@
 #pragma once
 
-#include "EditorMethods.h"
 #include "MapInfoEditor.h"
 #include "SimpleObjectState.h"
 #include "UnitStartCmdData.h"
 #include "UnitStartCmdDialog.h"
 
 #include <cstdint>
+#include <string>
+#include <vector>
 
 //
 //
@@ -59,8 +60,6 @@ class CUnitStartCmdState : public CMapObjectState, public NUnitStartCmdDialog::I
 	friend class CMultiInputState;
 	friend class CMapInfoState;
 
-	std::unordered_map<int, SUnitCommandTypeInfo> commandTypesMnemonic;
-	//
 	bool bEdCmdVisible;
 	NUnitStartCmdDialog::IDialog *pEdUnitStartCmd;
 	//
@@ -113,7 +112,7 @@ class CUnitStartCmdState : public CMapObjectState, public NUnitStartCmdDialog::I
 	std::string GetMapObjectName( NMapInfoEditor::SObjectInfo *pMOI );
 	bool GetMapObjectElementIDs( int nObjectID, std::vector<int> *pRes );
 	//
-	const SUnitCommandTypeInfo *GetCurrentCommandType();
+	bool CurrentCommandNeedsUnit() const;
 
 protected:
 	// IInputState

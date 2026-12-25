@@ -2,7 +2,6 @@ project(MapEditor)
 set(SOURCES
     AboutViewWx.cpp
     AppProfile.cpp
-    BitFieldView.cpp
     BitFieldViewWx.cpp
     BuilderContainer.cpp
     ChildFrameContainer.cpp

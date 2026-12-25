@@ -1,6 +1,6 @@
 #include "stdafx.h"
 
-#include "EditorMethods.h"
+#include "MapEditorLib/BitFields.h"
 #include "MapEditorLib/WxOwnership.h"
 #include "MapEditorLib/WxPlacement.h"
 #include "MapEditorLib/WxToolDialog.h"
@@ -51,7 +51,6 @@ class CUnitStartCmdWxDialog : public CWxToolDialog
 	wxButton *pOk = nullptr;
 
 	NUnitStartCmdDialog::IListener *pListener = nullptr;
-	std::vector<SUnitCommandTypeInfo> cmdTypes;
 	NWxPlacement::CPlacement placement;
 
 	bool bEditMode = true;
@@ -64,8 +63,6 @@ public:
 		, pListener( _pListener )
 		, placement( "CEdUnitStartCmd" )
 	{
-		LoadUnitCommandTypesFromXML( &cmdTypes );
-
 		wxFlexGridSizer *pGrid = new wxFlexGridSizer( 3, 6, 6 );
 		pGrid->AddGrowableCol( 1, 1 );
 
@@ -157,13 +154,13 @@ public:
 		pTypes->Clear();
 		wxString selected = wxString::FromUTF8( UNKNOWN_COMMAND );
 		bool bFound = false;
-		for ( int i = 0; i < static_cast<int>( cmdTypes.size() ); ++i )
+		for ( const auto &command : NBitField::UnitCommands() )
 		{
-			pTypes->Append( wxString::FromUTF8( cmdTypes[i].szName.c_str() ),
-			                reinterpret_cast<void *>( static_cast<intptr_t>( cmdTypes[i].nValue ) ) );
-			if ( cmdTypes[i].nValue == pData_->nSelectedCmdType )
+			pTypes->Append( wxString::FromUTF8( command.szName.c_str() ),
+			                reinterpret_cast<void *>( static_cast<intptr_t>( command.nValue ) ) );
+			if ( command.nValue == pData_->nSelectedCmdType )
 			{
-				selected = wxString::FromUTF8( cmdTypes[i].szName.c_str() );
+				selected = wxString::FromUTF8( command.szName.c_str() );
 				bFound = true;
 			}
 		}
@@ -200,17 +197,9 @@ public:
 		const int nSelected = pTypes->GetSelection();
 		pData_->nSelectedCmdType = ( nSelected != wxNOT_FOUND ) ? SelectedValue() : -1;
 
-		// The sorted row number is not an index into the XML-order vector.
-		// Resolve metadata by ID so "Attack unit" requests a unit target.
-		pData_->bSelectedCmdNeedTargetUnit = false;
-		for ( const auto &type : cmdTypes )
-		{
-			if ( type.nValue == pData_->nSelectedCmdType )
-			{
-				pData_->bSelectedCmdNeedTargetUnit = type.nNeedTargetUnit != 0;
-				break;
-			}
-		}
+		// The choice is sorted alphabetically. Resolve targeting by the command ID stored on the row.
+		const auto *pCommand = NBitField::FindUnitCommand( pData_->nSelectedCmdType );
+		pData_->bSelectedCmdNeedTargetUnit = pCommand && pCommand->bNeedTargetUnit;
 
 		pData_->nData = atoi( std::string( pData->GetValue().utf8_str() ).c_str() );
 		pData_->szTarget = std::string( pTarget->GetValue().utf8_str() );

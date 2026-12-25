@@ -1,6 +1,7 @@
 project(MapEditorLib)
 set(SOURCES
     BasicDataExtractor.cpp
+    BitFields.cpp
     BusyCursor.cpp
     BuildDataBuilder.cpp
     BuildDetailsWx.cpp
@@ -60,7 +61,8 @@ set(SOURCES
 bk2_add_library(MapEditorLib SHARED ${SOURCES})
 # No mfc: the image lists behind IImageList are Win32 ones
 # (NativeImageList.h), and Tools_Image makes HBITMAPs rather than CBitmaps.
-target_link_libraries(MapEditorLib PRIVATE Image libdb MemoryLib Misc System fmt::fmt-header-only)
+# BitFields reads the weapon enum from RPGStats.h, whose prefix includes zconf.h.
+target_link_libraries(MapEditorLib PRIVATE Image libdb MemoryLib Misc System fmt::fmt-header-only zlib)
 # ClipboardWx.cpp, CursorsWx.cpp, FocusMemoryWx.cpp and MessageBoxesWx.cpp are
 # the only translation units here that include a wx header, and the declarations
 # they sit behind (Clipboard.h, Cursors.h, FocusMemory.h, MessageBoxes.h) name

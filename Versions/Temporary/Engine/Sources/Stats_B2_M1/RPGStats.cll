@@ -248,7 +248,7 @@ class SCommonRPGStats
 	#include "include_CommonRPGStats.h"
 };
 
-[typeRename = "CUserCommands"; numBytes = 16; editorControl = "bit_field"; stringParam = "editor\\BitFields\\AIActions.xml"]
+[typeRename = "CUserCommands"; numBytes = 16; editorControl = "bit_field"; stringParam = "AIActions"]
 [noHeader] typedef hexbinary UserCommands;
 
 [typeRename = "CUserActions"]
@@ -430,7 +430,7 @@ class SBurningFuel
 
 class SStaticObjectRPGStats : public SHPObjectRPGStats
 {
-	[editorControl = "bit_field"; stringParam = "editor\\BitFields\\AIClasses.xml"]
+	[editorControl = "bit_field"; stringParam = "AIClasses"]
 	int _AIPassabilityClass;
 	// this building burns then 50% hp reached
 	bool _Burn;
@@ -753,7 +753,7 @@ class SObjectBaseRPGStats : public SStaticObjectRPGStats
 		[unsafe] SComplexSoundDesc *_SoundDesc;
 		// play sound only for this season
 		ESeason _Season = SEASON_SUMMER;
-		[editorControl = "bit_field"; stringParam = "editor\\BitFields\\DayTime.xml"]
+		[editorControl = "bit_field"; stringParam = "DayTime"]
 		// play sound only for this daytimes
 		int _DayTime;
 	};
@@ -1325,7 +1325,7 @@ class SUnitBaseRPGStats : public SHPObjectRPGStats
 	TextFileRef _FullDescriptionFileRef;
 	EEncyclopediaFilterUnitType _EncyclopediaFilterUnitType;
 	// passability types, this unit can pass
-	[editorControl = "bit_field"; stringParam = "editor\\BitFields\\AIClasses.xml"]
+	[editorControl = "bit_field"; stringParam = "AIClasses"]
 	int _AIPassabilityClass;
 	SAckSetRPGStats *_AcksNames[];
 	// (meter) sight range

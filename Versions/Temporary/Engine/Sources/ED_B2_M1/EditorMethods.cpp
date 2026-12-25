@@ -13,12 +13,7 @@
 #include "SceneB2/TerraGen.h"
 #include "Stats_B2_M1/DBMapInfo.h"
 #include "System/BinaryResources.h"
-#include "System/FileUtils.h"
-#include "System/GeneralSettings.h"
 #include "System/VFS.h"
-#include "System/VFSOperations.h"
-
-#include <fmt/format.h>
 
 //#include "../Stats_B2_M1/TerraAIObserver.h"
 //#include "../SceneB2/TerraGen.h"
@@ -133,41 +128,6 @@ void LoadBgMap( const std::string &szDesiredSeason, const std::string &rszMapInf
 }
 } // namespace NEditor
 
-//
-//
-//		UNIT COMMAND TYPE INFO
-//
-//
-
-bool LoadUnitCommandTypesFromXML( std::vector<SUnitCommandTypeInfo> *pCmdTypes )
-{
-	if ( !pCmdTypes )
-	{
-		return false;
-	}
-
-	// Keep the legacy filename while reading the per-user Editor copy.
-	const std::string szFileName = NSettings::ResolveEditorPath( NFile::JoinPath(
-			Singleton<IUserDataContainer>()->Get()->constUserData.szStartFolder, "Editor/BitFields/AIActions.xml" ) );
-
-	pCmdTypes->clear();
-
-	CFileStream stream( szFileName.c_str(), CFileStream::WIN_READ_ONLY );
-	if ( !stream.IsOk() )
-	{
-		DebugTrace( "Cannot load unit start command types: %s", szFileName.c_str() );
-		return false;
-	}
-	CPtr<IXmlSaver> pXS = CreateXmlSaver( &stream, SAVER_MODE_READ );
-	if ( pXS == 0 )
-	{
-		NI_ASSERT( pXS != 0, fmt::format( "Can't open stream \"{}\" to read", szFileName.c_str() ) );
-		return false;
-	}
-	pXS->Add( "Fields", pCmdTypes );
-	return true;
-}
-
 bool GetPolyBoundingRect( float *pXmin, float *pYmin, float *pXmax, float *pYmax, const std::vector<CVec3> &rPoly )
 {
 	if ( rPoly.empty() )
@@ -244,12 +204,4 @@ CVec3 GetNearestVisTileCorner( const CVec3 &p )
 	r *= F_VIS_TILE_SIZE;
 
 	return r;
-}
-
-int SUnitCommandTypeInfo::operator&( IXmlSaver &saver )
-{
-	saver.Add( "Name", &szName );
-	saver.Add( "Value", &nValue );
-	saver.Add( "NeedTargetUnit", &nNeedTargetUnit );
-	return 0;
 }

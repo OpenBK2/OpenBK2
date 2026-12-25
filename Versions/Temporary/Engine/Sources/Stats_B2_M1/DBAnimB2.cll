@@ -26,7 +26,7 @@ class SAnimB2 : public SAnimBase
 	[noCode] string _AABBAName;
 	// Mesh name for after-death-animation AABB
 	[noCode] string _AABBDName;
-	[editorControl = "bit_field"; stringParam = "editor\\BitFields\\Weapons.xml"]
+	[editorControl = "bit_field"; stringParam = "Weapons"]
 	[hidden] int _WeaponsToUseWith;
 	[hidden] SAnimAABB _aabb_a;
 	[hidden] SAnimAABB _aabb_d;

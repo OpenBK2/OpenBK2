@@ -7303,7 +7303,7 @@
 									<Key>stringParam</Key>
 									<Data>
 										<Type>03000000</Type>
-										<Data>editor\BitFields\Weapons.xml</Data>
+										<Data>Weapons</Data>
 									</Data>
 								</Item>
 							</Attributes>
@@ -21872,7 +21872,7 @@
 									<Key>stringParam</Key>
 									<Data>
 										<Type>03000000</Type>
-										<Data>editor\BitFields\AIActions.xml</Data>
+										<Data>AIActions</Data>
 									</Data>
 								</Item>
 							</Attributes>
@@ -21906,7 +21906,7 @@
 									<Key>stringParam</Key>
 									<Data>
 										<Type>03000000</Type>
-										<Data>editor\BitFields\AIActions.xml</Data>
+										<Data>AIActions</Data>
 									</Data>
 								</Item>
 							</Attributes>
@@ -38760,7 +38760,7 @@
 									<Key>stringParam</Key>
 									<Data>
 										<Type>03000000</Type>
-										<Data>editor\BitFields\AIClasses.xml</Data>
+										<Data>AIClasses</Data>
 									</Data>
 								</Item>
 							</Attributes>
@@ -38809,7 +38809,7 @@
 									<Key>stringParam</Key>
 									<Data>
 										<Type>03000000</Type>
-										<Data>editor\BitFields\SoilParams.xml </Data>
+										<Data>SoilParams</Data>
 									</Data>
 								</Item>
 							</Attributes>
@@ -51358,7 +51358,7 @@
 									<Key>stringParam</Key>
 									<Data>
 										<Type>03000000</Type>
-										<Data>editor\BitFields\AIClasses.xml</Data>
+										<Data>AIClasses</Data>
 									</Data>
 								</Item>
 							</Attributes>
@@ -55438,7 +55438,7 @@
 							<Key>stringParam</Key>
 							<Data>
 								<Type>03000000</Type>
-								<Data>editor\BitFields\AIActions.ini</Data>
+								<Data>AIActions</Data>
 							</Data>
 						</Item>
 					</Attributes>
@@ -57922,7 +57922,7 @@
 									<Key>stringParam</Key>
 									<Data>
 										<Type>03000000</Type>
-										<Data>editor\BitFields\AIClasses.xml</Data>
+										<Data>AIClasses</Data>
 									</Data>
 								</Item>
 							</Attributes>
@@ -58931,7 +58931,7 @@
 							<Key>stringParam</Key>
 							<Data>
 								<Type>03000000</Type>
-								<Data>editor\BitFields\AIActions.xml</Data>
+								<Data>AIActions</Data>
 							</Data>
 						</Item>
 						<Item>
@@ -68772,7 +68772,7 @@
 									<Key>stringParam</Key>
 									<Data>
 										<Type>03000000</Type>
-										<Data>editor\BitFields\DayTime.xml</Data>
+										<Data>DayTime</Data>
 									</Data>
 								</Item>
 							</Attributes>
@@ -70473,7 +70473,7 @@
 									<Key>stringParam</Key>
 									<Data>
 										<Type>03000000</Type>
-										<Data>editor\BitFields\OptionModes.xml</Data>
+										<Data>OptionModes</Data>
 									</Data>
 								</Item>
 							</Attributes>

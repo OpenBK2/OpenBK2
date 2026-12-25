@@ -6,6 +6,7 @@
 #include "FileDialogs.h"
 #include "Image/ImageColor.h"
 #include "libdb/ResourceManager.h"
+#include "MapEditorLib/BitFields.h"
 #include "MapEditorLib/CommandHandlerDefines.h"
 #include "MapEditorLib/CommonEditorMethods.h"
 #include "MapEditorLib/Interface_CommandHandler.h"
@@ -497,15 +498,20 @@ bool EditBigString( const NPropertyButton::SContext &rContext, const std::string
 bool EditBitField( const NPropertyButton::SContext &rContext, const std::string &rszText, std::string *pszNewText )
 {
 	const SPropertyDesc *const pDesc = rContext.pDesc;
+	const auto fields = NBitField::LoadFields( pDesc->szStringParam,
+	                                           Singleton<IUserDataContainer>()->Get()->constUserData.szStartFolder );
+	if ( fields.empty() )
+	{
+		return false;
+	}
 	CVariant value;
 	NPropertyValues::BitFieldValue( &value, rszText, pDesc );
 	// OK writes the flags into the variant's own buffer.
-	const bool bResult =
-			NBitField::Run( rContext.pOwner,
-	                    Singleton<IUserDataContainer>()->Get()->constUserData.szStartFolder + pDesc->szStringParam,
-	                    const_cast<uint8_t *>( static_cast<const uint8_t *>( value.GetPtr() ) ),
-	                    pDesc->nSize ) &&
-			rContext.bEditable;
+	const bool bResult = NBitField::Run( rContext.pOwner,
+	                                     fields,
+	                                     const_cast<uint8_t *>( static_cast<const uint8_t *>( value.GetPtr() ) ),
+	                                     pDesc->nSize ) &&
+	                     rContext.bEditable;
 	if ( bResult )
 	{
 		NPropertyValues::BitFieldString( pszNewText, value, pDesc );

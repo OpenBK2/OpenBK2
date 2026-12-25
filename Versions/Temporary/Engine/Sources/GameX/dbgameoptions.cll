@@ -45,7 +45,7 @@ class SOptionSystem
 			EOptionEditorType _EditorType = OPTION_EDITOR_EDITLINE;
 			string _DefaultValue;
 			// game states, this option can be accessed
-			[editorControl = "bit_field"; stringParam = "editor\\BitFields\\OptionModes.xml"]
+			[editorControl = "bit_field"; stringParam = "OptionModes"]
 			int _ModeFlags;
 			// slider changes variables set
 			SSliderSingleValue _SliderValues[];

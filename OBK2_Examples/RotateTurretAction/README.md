@@ -28,7 +28,7 @@ set it to `0` to skip the hold. Use the same value on all multiplayer clients.
 
 ## Choosing which units show the button
 
-Open the unit's **Actions** record in the map editor and check **RotateTurret**
+Open the unit's **Actions** record in the map editor and check **Rotate turret**
 in `SUnitActions.availCommands`. Clear it to hide the button. Every mechanical
 unit sharing that record shows the button when checked. A unit with only fixed
 or locked turrets shows it disabled.
@@ -39,10 +39,9 @@ different defaults, edit the corresponding records under
 `Other/UnitActions/Game/Units/` in your patch. The flag is bit 119, or
 `0x80` in the fifteenth byte of the 16-byte `availCommands` field.
 
-The checkbox is defined in [AIActions.xml](../../Versions/Current/Editor/BitFields/AIActions.xml).
-The editor copies its defaults to a per-user `Editor` folder next to `Profiles`
-on first launch. If the checkbox is missing from an older installation, merge
-the `RotateTurret` item into that folder's `BitFields/AIActions.xml`.
+The updated Map Editor includes **Rotate turret** in both the checkbox list
+and the unit start command dialog. It ignores old copies of
+`Editor/BitFields/AIActions.xml`. No changes to your Editor folder are needed.
 
 ## Shortcut
 

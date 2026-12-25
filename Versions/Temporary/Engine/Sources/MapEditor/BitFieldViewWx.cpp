@@ -10,9 +10,7 @@
 #include <wx/checklst.h>
 #include <wx/sizer.h>
 
-// The bit field editor in wx: a check list of the flag names over OK and
-// Cancel. Which names, which are checked and what OK writes are all
-// NBitField's, in BitFieldView.cpp.
+// The property editor owns the fields for the lifetime of this modal checklist.
 
 namespace
 {
@@ -20,17 +18,16 @@ class CBitFieldWxDialog : public CWxToolDialog
 {
 	NWxPlacement::CSizedPlacement placement;
 	wxCheckListBox *pList = nullptr;
-	std::vector<NBitField::SField> fields;
+	const std::vector<NBitField::SField> &fields;
 
 public:
-	CBitFieldWxDialog( wxWindow *pParent, const std::string &rszFieldsFile, const uint8_t *pData, int nSize )
+	CBitFieldWxDialog( wxWindow *pParent, const std::vector<NBitField::SField> &rows, const uint8_t *pData, int nSize )
 		// "name" is IDD_BIT_FIELD's caption, and nothing ever replaces it.
 		: CWxToolDialog(
 					pParent, wxID_ANY, "name", wxDefaultPosition, wxDefaultSize, wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER )
 		, placement( "CBinaryBitFieldDialog" )
+		, fields( rows )
 	{
-		NBitField::LoadFields( rszFieldsFile, &fields );
-
 		// IDC_CT_FIELDS: LBS_EXTENDEDSEL with both scroll bars.
 		pList = NWx::Child<wxCheckListBox>(
 				this, wxID_ANY, wxDefaultPosition, wxDefaultSize, 0, nullptr, wxLB_EXTENDED | wxLB_HSCROLL );
@@ -92,9 +89,9 @@ public:
 
 namespace NBitField
 {
-bool Run( IWidget *pParent, const std::string &rszFieldsFile, uint8_t *pData, int nSize )
+bool Run( IWidget *pParent, const std::vector<SField> &fields, uint8_t *pData, int nSize )
 {
-	CBitFieldWxDialog dialog( ToWxOwnerWindow( pParent ), rszFieldsFile, pData, nSize );
+	CBitFieldWxDialog dialog( ToWxOwnerWindow( pParent ), fields, pData, nSize );
 	if ( !dialog.WasPlaced() )
 	{
 		dialog.CentreOnParent();

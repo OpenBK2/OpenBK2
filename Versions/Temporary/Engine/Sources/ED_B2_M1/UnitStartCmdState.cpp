@@ -1,11 +1,13 @@
 #include "stdafx.h"
 
+#include "MapEditorLib/BitFields.h"
 #include "MapEditorLib/CommandHandlerDefines.h"
 #include "MapEditorLib/Interface_MainFrame.h"
 #include "MapEditorLib/MessageBoxes.h"
 #include "MapEditorLib/ResourceDefines.h"
 #include "MapEditorLib/Resources.h"
 #include "port/mousekeys.h"
+#include "StringResources.h"
 #include "UnitStartCmdState.h"
 
 #include <cstdint>
@@ -285,16 +287,6 @@ void CUnitStartCmdState::Enter()
 	Singleton<ICommandHandlerContainer>()->Set( CHID_UNIT_START_CMD_STATE, this );
 	ResetStateData();
 
-	commandTypesMnemonic.clear();
-	std::vector<SUnitCommandTypeInfo> tmp;
-	if ( LoadUnitCommandTypesFromXML( &tmp ) )
-	{
-		for ( int i = 0; i < tmp.size(); ++i )
-		{
-			commandTypesMnemonic[tmp[i].nValue] = tmp[i];
-		}
-	}
-	//
 	// Modeless: made once, hidden, and reused when this tab is entered again.
 	// Which toolkit draws it is the boundary's business; see UnitStartCmdDialog.h.
 	if ( !pEdUnitStartCmd )
@@ -408,7 +400,7 @@ void CUnitStartCmdState::OnMouseMove( unsigned nFlags, const CTPoint<int> &rMous
 {
 	if ( bEdCmdVisible )
 	{
-		if ( GetCurrentCommandType() && GetCurrentCommandType()->nNeedTargetUnit )
+		if ( CurrentCommandNeedsUnit() )
 		{
 			// выбор объекта
 			CMapObjectState::OnMouseMove( nFlags, rMousePoint );
@@ -455,7 +447,7 @@ void CUnitStartCmdState::OnLButtonDown( unsigned nFlags, const CTPoint<int> &rMo
 {
 	if ( bEdCmdVisible )
 	{
-		if ( GetCurrentCommandType() && GetCurrentCommandType()->nNeedTargetUnit )
+		if ( CurrentCommandNeedsUnit() )
 		{
 			// выбор объекта
 			CMapObjectState::OnLButtonDown( nFlags, rMousePoint );
@@ -498,7 +490,7 @@ void CUnitStartCmdState::OnLButtonUp( unsigned nFlags, const CTPoint<int> &rMous
 {
 	if ( bEdCmdVisible )
 	{
-		if ( GetCurrentCommandType() && GetCurrentCommandType()->nNeedTargetUnit )
+		if ( CurrentCommandNeedsUnit() )
 		{
 			// выбор объекта
 			CMapObjectState::OnLButtonUp( nFlags, rMousePoint );
@@ -894,14 +886,8 @@ void CUnitStartCmdState::RefreshDockingWindow( const std::vector<int> *pSelectio
 			}
 		}
 
-		if ( commandTypesMnemonic.find( cmd.nCmdType ) != commandTypesMnemonic.end() )
-		{
-			wcmd.szType = commandTypesMnemonic[cmd.nCmdType].szName;
-		}
-		else
-		{
-			wcmd.szType = RCSTR( "<UNKNOWN>" );
-		}
+		const auto *pCommand = NBitField::FindUnitCommand( cmd.nCmdType );
+		wcmd.szType = pCommand ? pCommand->szName : RCSTR( "<UNKNOWN>" );
 
 		data.commands.push_back( wcmd );
 	}
@@ -1041,23 +1027,14 @@ std::string CUnitStartCmdState::GetMapObjectName( SObjectInfo *pMO )
 	return szResult;
 }
 
-// returns type of command being edited currently
-const SUnitCommandTypeInfo *CUnitStartCmdState::GetCurrentCommandType()
+bool CUnitStartCmdState::CurrentCommandNeedsUnit() const
 {
-	if ( !bEdCmdVisible )
+	if ( !bEdCmdVisible || !pEdUnitStartCmd )
 	{
-		return 0;
+		return false;
 	}
-	//
-	if ( pEdUnitStartCmd )
-	{
-		int nCommandType = pEdUnitStartCmd->GetSelectedCommandType();
-		if ( commandTypesMnemonic.find( nCommandType ) != commandTypesMnemonic.end() )
-		{
-			return &commandTypesMnemonic[nCommandType];
-		}
-	}
-	return 0;
+	const auto *pCommand = NBitField::FindUnitCommand( pEdUnitStartCmd->GetSelectedCommandType() );
+	return pCommand && pCommand->bNeedTargetUnit;
 }
 
 bool CUnitStartCmdState::GetMapObjectElementIDs( int nObjectID, std::vector<int> *pRes )
@@ -1149,14 +1126,8 @@ void CUnitStartCmdState::FilterCommandsyBySelection()
 								}
 							}
 
-							if ( commandTypesMnemonic.find( itCmd->nCmdType ) != commandTypesMnemonic.end() )
-							{
-								wcmd.szType = commandTypesMnemonic[itCmd->nCmdType].szName;
-							}
-							else
-							{
-								wcmd.szType = RCSTR( "<UNKNOWN>" );
-							}
+							const auto *pCommand = NBitField::FindUnitCommand( itCmd->nCmdType );
+							wcmd.szType = pCommand ? pCommand->szName : RCSTR( "<UNKNOWN>" );
 
 							data.commands.push_back( wcmd );
 

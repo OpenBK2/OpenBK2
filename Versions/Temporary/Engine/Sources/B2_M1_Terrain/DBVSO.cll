@@ -10,10 +10,10 @@ struct STerrainAIProperties
 {
 	Percent1 _Passability = 1.0;
 	int nAIClass = 0;
-	[editorControl = "bit_field"; stringParam = "editor\\BitFields\\AIClasses.xml"]
+	[editorControl = "bit_field"; stringParam = "AIClasses"]
 	int nAIPassabilityClass;
 	bool bCanEntrench = true;
-	[editorControl = "bit_field"; stringParam = "editor\\BitFields\\SoilParams.xml "]
+	[editorControl = "bit_field"; stringParam = "SoilParams"]
 	int nSoilType = 0;
 };
 

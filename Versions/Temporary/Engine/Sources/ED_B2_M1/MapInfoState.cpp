@@ -2,6 +2,7 @@
 
 #include "AIGeneralState.h"
 #include "CameraPositionState.h"
+#include "EditorMethods.h"
 #include "EditorScene.h"
 #include "FieldState.h"
 #include "HeightStateV3.h"

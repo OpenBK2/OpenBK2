@@ -17,10 +17,10 @@ class SM1UnitSpecAction
 [noKey] class SM1UnitActions
 {
 	// actions, this unit can do
-	[editorControl = "bit_field"; stringParam = "editor\\BitFields\\AIActions.xml"]
+	[editorControl = "bit_field"; stringParam = "AIActions"]
 	UserCommands _DefaultPerformableActions;
 	// actions, one can do with this unit
-	[editorControl = "bit_field"; stringParam = "editor\\BitFields\\AIActions.xml"]
+	[editorControl = "bit_field"; stringParam = "AIActions"]
 	UserCommands _DefaultActionsToEndure;
 	// action params
 	SM1UnitSpecAction *_ActionParams[];

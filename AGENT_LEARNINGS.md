@@ -835,9 +835,10 @@ context. Read `git diff` of every touched file before building.
   restoring the fixture.
 - Mission button observers are prepended. Register a fallback shortcut before
   contextual commands so a visible and enabled contextual button gets first use.
-- `SUnitActions.availCommands` uses the 128-bit command mask. Its editor labels
-  come from `Editor/BitFields/AIActions.xml`. Use the command ID for the bit
-  and let `ReMapCommands` translate it to the separate user action ID.
+- `SUnitActions.availCommands` uses the 128-bit command mask. Add editor labels
+  and start command targeting to `NBitField::UnitCommands` in
+  `MapEditorLib/BitFields.cpp`. Use the command ID for the bit and let
+  `ReMapCommands` translate it to the separate user action ID.
 - My test called `CTurret::GetHorCurAngle`, whose inline body calls an
   unexported helper on Windows. Check `IsHorFinished` and `GetHorFinalAngle`
   together when testing arrival from outside the DLL.
