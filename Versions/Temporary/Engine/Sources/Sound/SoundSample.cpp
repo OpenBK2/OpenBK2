@@ -1,6 +1,7 @@
 #include "stdafx.h"
 
 #include "DBSoundDesc.h"
+#include "SampleLoader.h"
 #include "SoundSample.h"
 #include "System/VFSOperations.h"
 
@@ -67,14 +68,12 @@ void CSoundSample::SetKey( const CDBID &dbid )
 	if ( pDesc )
 	{
 		CFileStream stream( NVFS::GetMainVFS(), pDesc->szSoundPath );
-		if ( stream.IsOk() )
+		if ( stream.IsOk() && stream.GetSize() > 0 )
 		{
 			const int nSize = stream.GetSize();
 			std::vector<char> data( nSize );
-			stream.Read( &data[0], nSize );
-			FSOUND_SAMPLE *pSample = FSOUND_Sample_Load(
-					FSOUND_UNMANAGED, &data[0], /*( b3DSoundShare ? FSOUND_HW3D : FSOUND_2D ) |*/ FSOUND_LOADMEMORY, 0, nSize );
-			SetSample( pSample );
+			stream.Read( data.data(), nSize );
+			SetSample( NSound::LoadSample( data ) );
 		}
 	}
 }

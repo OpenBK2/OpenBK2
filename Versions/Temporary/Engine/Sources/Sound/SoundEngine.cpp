@@ -2,6 +2,7 @@
 
 #include "Misc/StrProc.h"
 #include "Misc/Win32Helper.h"
+#include "SampleLoader.h"
 #include "Sound/DBSoundDesc.h"
 #include "Sound2D.h"
 #include "SoundEngine.h"
@@ -100,20 +101,23 @@ void CPlayLog::PlayFile( const std::string &szFileName, int nMaxSize )
 
 		if ( pDesc )
 		{
-			CFileStream steram( NVFS::GetMainVFS(), pDesc->szSoundPath );
+			CFileStream sampleStream( NVFS::GetMainVFS(), pDesc->szSoundPath );
 
-			if ( stream.IsOk() )
+			if ( sampleStream.IsOk() && sampleStream.GetSize() > 0 )
 			{
 				int nSleepTime = i > 0 ? entry.nStartTime - log[( i - 1 + nStartPos ) % SOUND_PLAY_LOG_SIZE].nStartTime : 0;
 				nSleepTime = Clamp( nSleepTime, 0, 1000 );
 				std::this_thread::sleep_for( std::chrono::milliseconds( nSleepTime ) );
 				DebugTrace( "SoundLog play: %s", entry.szName );
 
-				const int nSize = stream.GetSize();
+				const int nSize = sampleStream.GetSize();
 				std::vector<char> data( nSize );
-				stream.Read( &data[0], nSize );
-				FSOUND_SAMPLE *pSample = FSOUND_Sample_Load(
-						FSOUND_UNMANAGED, &data[0], /*( b3DSoundShare ? FSOUND_HW3D : FSOUND_2D ) |*/ FSOUND_LOADMEMORY, 0, nSize );
+				sampleStream.Read( data.data(), nSize );
+				FSOUND_SAMPLE *pSample = NSound::LoadSample( data );
+				if ( !pSample )
+				{
+					continue;
+				}
 				const int nChannel = FSOUND_PlaySoundEx( FSOUND_FREE, pSample, 0, true );
 				if ( 0 != nStartPos )
 				{

@@ -894,3 +894,10 @@ context. Read `git diff` of every touched file before building.
 - My first temporary water test constructed a database record directly,
   which failed to link on Windows. The game can create it through
   `MakeObject` with its type ID. `NDb::CreateNewObject` is editor-only.
+
+## WAV sample loops
+
+- I initially read SDL_mixer duration -2 as unknown. It means infinite.
+  Check for a WAV `smpl` loop when a clip decodes but the game computes
+  zero milliseconds. A one-frame loop can produce constant output with
+  nonzero RMS, so check the sample range after the first pass too.
