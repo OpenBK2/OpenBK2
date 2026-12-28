@@ -911,3 +911,10 @@ context. Read `git diff` of every touched file before building.
   cannot hide a missing command path.
 - A short rocket salvo can end before the next executor tick. Check ammo
   use and the queue after that tick to catch duplicate orders.
+
+## fastgltf builds
+
+- An empty `simdjson.cpp` reproduced six unresolved symbols in the Windows
+  x64 Debug build even though the object file appeared on the link line.
+  fastgltf 0.9.0 checks only the downloaded header. Keep the two files in
+  one verified archive and expose the header to the engine's glTF callbacks.
