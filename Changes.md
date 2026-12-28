@@ -1,6 +1,12 @@
 
 # Changes to the game
 
+- Allied veteran units show one star per earned personal rank above their health bar. The stars grow from right to left and share the health bar's highlighting. The scene's `VisObjIconsSet` sets their texture, size and spacing.
+
+- Soldiers detached to crew a vacant gun now start their approach directly. If their approach is interrupted or no route is found, another squad can try to take the gun.
+
+- Vehicles, artillery and infantry squads can earn personal experience from enemy kills. Destroying a transport or gun also awards the shooter personal experience for each enemy passenger or crew member killed with it. Set `PersonalExpLevels` on `MechUnitRPGStats` or `SquadRPGStats` to a table of up to four ascending `Experience` thresholds. Each `StatsBonus` replaces the previous personal bonus and combines with reinforcement bonuses. Squad members share progress, including replacements. Guns retain progress when captured. Mortars and heavy machine guns recreated when carried are excluded.
+
 - The replay menu marks players with a recorded camera as `[Camera]` when the recording includes this information. The default player selection is unchanged. Invalid camera, cursor, selection or interface data is discarded during loading so the match can still play.
 
 - When following a player in a replay, their cursor has a translucent blue tint. Set `SUIGameConsts.ReplayCursorColor` to an ARGB color to adjust the tint (default `0x6040A0FF`). Zero alpha keeps the original cursor colors. The viewer's mouse pointer is unaffected by this setting.

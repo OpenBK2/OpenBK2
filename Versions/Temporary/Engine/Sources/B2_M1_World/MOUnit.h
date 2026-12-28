@@ -51,6 +51,8 @@ class CMOUnit : public IMOUnit
 	int nOldAreasTime = 0;
 	bool bOpen = false;
 	int nLevel = 0;
+	int nPersonalExpLevel = -1;
+	float fPersonalExperience = 0.0f;
 	std::vector<SAmmo> ammos;
 	int nSupply = 0;
 	int nMaxAmmo = 0;

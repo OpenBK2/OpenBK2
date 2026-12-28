@@ -10,6 +10,7 @@ namespace NDb
 {
 	struct SMaterial;
 	struct STexture;
+	struct SBackgroundSimpleTexture;
 
 	struct SIconsSet : public CResource
 	{
@@ -130,8 +131,17 @@ namespace NDb
 		std::vector< CTRect<float> > hpBarColors;
 		std::vector< SVisObjIcon > icons;
 		std::vector< float > hpBarRanges;
+		CDBPtr< STexture > pPersonalVeterancyStarTexture;
+		float fPersonalVeterancyStarSize;
+		float fPersonalVeterancyStarGapX;
+		float fPersonalVeterancyStarGapY;
+		CDBPtr< SBackgroundSimpleTexture > pPersonalVeterancyStarBackground;
 
-		SVisObjIconsSet() { }
+		SVisObjIconsSet() :
+			fPersonalVeterancyStarSize( 8.0000f ),
+			fPersonalVeterancyStarGapX( 0.0000f ),
+			fPersonalVeterancyStarGapY( 1.0000f )
+		{ }
 		//
 		int GetTypeID() const override { return typeID; }
 		//

@@ -1575,6 +1575,19 @@ class SExtendedStats
 	bool _BlockLooseAirAttacks = false;
 };
 
+[typeID = 0x1919A2D1; export]
+class SPersonalExpLevels
+{
+	struct SLevel
+	{
+		// Total kill experience required for this level, in ascending order
+		float _Experience = 1.0;
+		// Replaces the previous personal bonus
+		SUnitStatsModifier *_StatsBonus;
+	};
+	SLevel _Levels[1..4];
+};
+
 [typeID = 0x11069B80; type_defs = "NDb::SJoggingParams;SJoggingParams"]
 class SMechUnitRPGStats : public SUnitBaseRPGStats
 {
@@ -1788,6 +1801,8 @@ class SMechUnitRPGStats : public SUnitBaseRPGStats
 	SExtendedStats *_ExtendedStats;
 	// Optional chemical armor ranges in front, left, back, right, top, bottom order. Missing sides use regular armor.
 	SArmor _AntiChemicalArmors[0..6];
+	// Optional personal veterancy for vehicles and guns that persist when moved
+	SPersonalExpLevels *_PersonalExpLevels;
 
 	#include "include_MechUnitRPGStats.h"
 };
@@ -1900,6 +1915,8 @@ class SSquadRPGStats : public SHPObjectRPGStats
 	[hidden; noCode] float _ReinforcementWeight = 1;
 	// Cover in entrenchment
 	float _EntrenchCover = 0.5;
+	// Shared by all soldiers in this squad, including replacements
+	SPersonalExpLevels *_PersonalExpLevels;
 
 	#include "include_SquadRPGStats.h"
 };

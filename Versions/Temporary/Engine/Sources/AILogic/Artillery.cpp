@@ -10,6 +10,7 @@
 #include "DifficultyLevel.h"
 #include "Diplomacy.h"
 #include "Formation.h"
+#include "FormationStates.h"
 #include "General.h"
 #include "GroupLogic.h"
 #include "NewUpdater.h"
@@ -17,6 +18,7 @@
 #include "Soldier.h"
 #include "StaticObjects.h"
 #include "Statistics.h"
+#include "Stats_B2_M1/Actions.h"
 #include "Stats_B2_M1/ArtillerySetup.h"
 #include "Technics.h"
 #include "Turret.h"
@@ -182,6 +184,8 @@ void CArtillery::TakeDamage( const float fDamage,
 				}
 				if ( pShotUnit )
 				{
+					// Only the surviving members still assigned to this gun die with it.
+					pShotUnit->CreditKilledOccupant( pSoldier );
 					theStatistics.UnitKilled( nPlayerOfShoot,
 					                          pSoldier->GetPlayer(),
 					                          pSoldier->GetStats()->fExpPrice,
@@ -297,9 +301,29 @@ bool CArtillery::IsBeingCaptured() const
 	return IsValidObj( pCapturingUnit );
 }
 
-void CArtillery::SetCapturingUnit( CFormation *pFormation )
+void CArtillery::StartCrewApproach( CFormation *pFormation )
 {
+	// The source squad already passed the player command checks. The new crew has its own
+	// stats and must approach this exact gun even if it cannot issue a public capture order.
 	pCapturingUnit = pFormation;
+	pFormation->BalanceCenter();
+	pFormation->KillStatesAndCmdsInfo();
+	pFormation->SetCurState( CFormationCaptureArtilleryState::Instance( pFormation, this, false ) );
+	// Match the queue's activation of a new state, including scheduling the individual soldiers.
+	pFormation->FreezeByState( false );
+}
+
+void CArtillery::CancelCrewApproach( CFormation *pFormation )
+{
+	// A late interruption must not release another squad's reservation.
+	if ( pCapturingUnit == pFormation )
+	{
+		pCapturingUnit = nullptr;
+		if ( IsValidObj( pFormation ) && pCrew != pFormation )
+		{
+			pFormation->SetSelectable( pFormation->GetPlayer() == theDipl.GetMyNumber(), true );
+		}
+	}
 }
 
 void CArtillery::DelCrew()
@@ -314,6 +338,11 @@ void CArtillery::DelCrew()
 	if ( !pCrew || !pCrew->IsRefValid() || !pCrew->IsAlive() )
 	{
 		theGroupLogic.UnitCommand( SAIUnitCmd( ACTION_COMMAND_STOP_THIS_ACTION ), this, false );
+	}
+	// Older saves may still have the serving crew registered as approaching.
+	if ( pCapturingUnit == pCrew )
+	{
+		pCapturingUnit = nullptr;
 	}
 	pCrew = 0;
 }
@@ -333,6 +362,7 @@ void CArtillery::SetCrew( class CFormation *_pCrew, const bool bCapture )
 {
 	NI_ASSERT( _pCrew != 0, "wrong crew !" );
 
+	pCapturingUnit = nullptr;
 	pCrew = _pCrew;
 	ChangePlayer( pCrew->GetPlayer() ); // принять сторону команды
 	// Serving soldiers inherit the gun's visibility instead of recalculating their own.
@@ -968,6 +998,25 @@ const bool CArtillery::SendAlongPath( IPath *pPath )
 bool CArtillery::IsLightGun() const
 {
 	return pStats->etype == RPG_TYPE_ART_GUN || pStats->etype == RPG_TYPE_ART_AAGUN;
+}
+
+void CArtillery::AwardPersonalExperience( float fReward )
+{
+	// Carried weapons are destroyed and recreated with a new identity on deployment.
+	if ( !IsCarriedByCrew() )
+	{
+		personalExperience.Award( this, pStats->pPersonalExpLevels, fReward );
+	}
+}
+
+void CArtillery::GetRPGStats( SAINotifyRPGStats *pRPGStats )
+{
+	CAIUnit::GetRPGStats( pRPGStats );
+
+	// Publish the gun's rank independently of its current crew.
+	const NDb::SPersonalExpLevels *pLevels = pStats && !IsCarriedByCrew() ? pStats->pPersonalExpLevels.GetPtr() : nullptr;
+	pRPGStats->nPersonalExpLevel = pLevels && !pLevels->levels.empty() ? personalExperience.GetLevel() : -1;
+	pRPGStats->fPersonalExperience = personalExperience.GetExperience();
 }
 
 bool CArtillery::IsCarriedByCrew() const

@@ -324,6 +324,11 @@ void SVisObjIconsSet::ReportMetaInfo() const
 	NMetaInfo::ReportStructArrayMetaInfo( "hpBarColors", &hpBarColors, pThis );
 	NMetaInfo::ReportStructArrayMetaInfo( "icons", &icons, pThis );
 	NMetaInfo::ReportSimpleArrayMetaInfo( "hpBarRanges", &hpBarRanges, pThis );
+	NMetaInfo::ReportMetaInfo( "PersonalVeterancyStarTexture", (uint8_t*)&pPersonalVeterancyStarTexture - pThis, sizeof(pPersonalVeterancyStarTexture), NTypeDef::TYPE_TYPE_REF );
+	NMetaInfo::ReportMetaInfo( "PersonalVeterancyStarSize", (uint8_t*)&fPersonalVeterancyStarSize - pThis, sizeof(fPersonalVeterancyStarSize), NTypeDef::TYPE_TYPE_FLOAT );
+	NMetaInfo::ReportMetaInfo( "PersonalVeterancyStarGapX", (uint8_t*)&fPersonalVeterancyStarGapX - pThis, sizeof(fPersonalVeterancyStarGapX), NTypeDef::TYPE_TYPE_FLOAT );
+	NMetaInfo::ReportMetaInfo( "PersonalVeterancyStarGapY", (uint8_t*)&fPersonalVeterancyStarGapY - pThis, sizeof(fPersonalVeterancyStarGapY), NTypeDef::TYPE_TYPE_FLOAT );
+	NMetaInfo::ReportMetaInfo( "PersonalVeterancyStarBackground", (uint8_t*)&pPersonalVeterancyStarBackground - pThis, sizeof(pPersonalVeterancyStarBackground), NTypeDef::TYPE_TYPE_REF );
 	NMetaInfo::FinishMetaInfoReport();
 }
 
@@ -335,6 +340,11 @@ int SVisObjIconsSet::operator&( IXmlSaver &saver )
 	saver.Add( "hpBarColors", &hpBarColors );
 	saver.Add( "icons", &icons );
 	saver.Add( "hpBarRanges", &hpBarRanges );
+	saver.Add( "PersonalVeterancyStarTexture", &pPersonalVeterancyStarTexture );
+	saver.Add( "PersonalVeterancyStarSize", &fPersonalVeterancyStarSize );
+	saver.Add( "PersonalVeterancyStarGapX", &fPersonalVeterancyStarGapX );
+	saver.Add( "PersonalVeterancyStarGapY", &fPersonalVeterancyStarGapY );
+	saver.Add( "PersonalVeterancyStarBackground", &pPersonalVeterancyStarBackground );
 
 	return 0;
 }
@@ -346,6 +356,11 @@ int SVisObjIconsSet::operator&( IBinSaver &saver )
 	saver.Add( 4, &hpBarColors );
 	saver.Add( 5, &icons );
 	saver.Add( 6, &hpBarRanges );
+	saver.Add( 7, &pPersonalVeterancyStarTexture );
+	saver.Add( 8, &fPersonalVeterancyStarSize );
+	saver.Add( 9, &fPersonalVeterancyStarGapX );
+	saver.Add( 10, &fPersonalVeterancyStarGapY );
+	saver.Add( 11, &pPersonalVeterancyStarBackground );
 
 	return 0;
 }

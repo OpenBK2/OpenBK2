@@ -106,6 +106,8 @@ struct B2_M1_WORLD_EXPORT SObjectStatus
 	int nMaxHP = 0;
 
 	int nSupply = 0;
+	int nPersonalExpLevel = -1;
+	float fPersonalExperience = 0.0f;
 	ZSKIP //int nSecondaryAmmo;
 
 			ZSKIP     //int nPrimaryGunCount;

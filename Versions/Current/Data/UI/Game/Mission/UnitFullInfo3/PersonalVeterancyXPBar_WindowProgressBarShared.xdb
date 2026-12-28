@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<WindowProgressBarShared ObjectRecordID="1100401">
+	<Crap>false</Crap>
+	<Children />
+	<Background href="" />
+	<Foreground href="" />
+	<Flags>
+		<Transparent>true</Transparent>
+	</Flags>
+	<ActiveArea />
+	<IgnoreDblClick>false</IgnoreDblClick>
+	<Forward href="PersonalVeterancyXPForward_BackgroundSimpleTexture.xdb#xpointer(/BackgroundSimpleTexture)" />
+	<Backward href="PersonalVeterancyXPBackward_BackgroundSimpleTexture.xdb#xpointer(/BackgroundSimpleTexture)" />
+	<StepSize>0</StepSize>
+</WindowProgressBarShared>

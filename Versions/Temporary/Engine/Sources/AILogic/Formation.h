@@ -3,6 +3,7 @@
 #include "CommonUnit.h"
 #include "Stats_B2_M1/RPGStats.h"
 #include "TransferredUnitExperience.h"
+#include "UnitStatsModifiers.h"
 
 #include "AILogic_export.h"
 
@@ -170,6 +171,7 @@ class CFormation : public CCommonUnit
 
 	NTimer::STime timeLastCatchArt = {};
 	uint32_t dwCatchArtFlag = {};
+	CPersonalExperience personalExperience;
 
 public:
 	ZEND int operator&( IBinSaver &f ) override
@@ -204,6 +206,7 @@ public:
 		f.Add( 28, &nBoundTileRadius );
 		f.Add( 29, &timeLastCatchArt );
 		f.Add( 30, &dwCatchArtFlag );
+		f.Add( 31, &personalExperience );
 		if ( f.IsReading() )
 		{
 			// The fog and soldiers can still be loading. Reconcile stationary crews on their first segment.
@@ -256,6 +259,8 @@ public:
 	{
 		return pStats;
 	}
+
+	void AwardPersonalExperience( float fReward );
 
 	// добавить новый юнит в формацию, порядковый номер его в статах - nSlot, местоположение юнита инициализируется
 	void AddNewUnitToSlot( class CSoldier *pUnit, const bool bSendToWorld );
@@ -423,6 +428,7 @@ public:
 	class CMilitaryCar *GetTransportUnit() const;
 
 	void GetNewUnitInfo( struct SNewUnitInfo *pNewUnitInfo ) override;
+	void GetRPGStats( struct SAINotifyRPGStats *pRPGStats ) override;
 
 	bool IsFormation() const override
 	{

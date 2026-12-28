@@ -2964,7 +2964,7 @@ CFormationCaptureArtilleryState::CFormationCaptureArtilleryState( class CFormati
 					pArtillery, -1, CVec3( pUnit->GetCenterPlain(), 0.0f ), pUnit->GetPlayer(), false );
 			if ( !pCrew )
 			{
-				pUnit->SetCommandFinished();
+				eState = FCAS_EXITTTING;
 				return;
 			}
 
@@ -3011,6 +3011,15 @@ CFormationCaptureArtilleryState::CFormationCaptureArtilleryState( class CFormati
 			{
 				soldiersToDelete[nSold]->Disappear();
 			}
+			if ( IsValidObj( pCrew ) && !usedSoldiers.empty() )
+			{
+				pArtillery->StartCrewApproach( pCrew );
+			}
+			else
+			{
+				usedSoldiers.clear();
+				eState = FCAS_EXITTTING;
+			}
 		}
 		else
 		{
@@ -3044,6 +3053,7 @@ void CFormationCaptureArtilleryState::Segment()
 	switch ( eState )
 	{
 		case FCAS_EXITTTING:
+			pArtillery->CancelCrewApproach( pUnit );
 			pUnit->SetCommandFinished();
 
 			break;
@@ -3061,15 +3071,21 @@ void CFormationCaptureArtilleryState::Segment()
 			}
 
 			InitStatus();
+			// A zero-length path is rejected by the smooth path even when the crew is already there.
+			if ( pUnit->GetCenterTile() == pArtillery->GetCenterTile() )
+			{
+				eState = FCAS_APPROACHING;
+				break;
+			}
 			CPtr<IStaticPath> pPath =
 					CreateStaticPathToPoint( pArtillery->GetCenterPlain(), VNULL2, pUnit, true, GetAIMap() );
-			if ( pPath )
+			if ( pPath && pUnit->SendAlongPath( pPath, VNULL2, true ) )
 			{
-				pUnit->SendAlongPath( pPath, VNULL2, true );
 				eState = FCAS_APPROACHING;
 			}
 			else
 			{
+				pArtillery->CancelCrewApproach( pUnit );
 				pUnit->SendAcknowledgement( ACK_NEGATIVE );
 				pUnit->SetCommandFinished();
 			}
@@ -3096,6 +3112,10 @@ ETryStateInterruptResult CFormationCaptureArtilleryState::TryInterruptState( cla
 		return TSIR_YES_WAIT;
 	}
 
+	if ( IsValidObj( pArtillery ) )
+	{
+		pArtillery->CancelCrewApproach( pUnit );
+	}
 	pUnit->SetCommandFinished();
 	return TSIR_YES_IMMIDIATELY;
 }

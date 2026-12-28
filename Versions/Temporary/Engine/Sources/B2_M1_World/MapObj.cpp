@@ -52,6 +52,8 @@ void SObjectStatus::Clear()
 	nMaxHP = 0;
 
 	nSupply = 0;
+	nPersonalExpLevel = -1;
+	fPersonalExperience = 0.0f;
 
 	for ( int i = 0; i < armors.size(); ++i )
 	{

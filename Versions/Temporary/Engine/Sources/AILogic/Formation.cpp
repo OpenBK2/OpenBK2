@@ -21,6 +21,7 @@
 #include "NewUpdater.h"
 #include "Soldier.h"
 #include "Statistics.h"
+#include "Stats_B2_M1/Actions.h"
 #include "System/Commands.h"
 #include "Technics.h"
 #include "TimeCounter.h"
@@ -187,12 +188,44 @@ CFormation::CFormation()
 {
 }
 
+void CFormation::AwardPersonalExperience( float fReward )
+{
+	// Advance once per kill, then apply the same rank to every member in roster order.
+	const NDb::SPersonalExpLevels *pLevels = pStats ? pStats->pPersonalExpLevels.GetPtr() : nullptr;
+	const float fPreviousExperience = personalExperience.GetExperience();
+	const bool bRankChanged = personalExperience.Advance( pLevels, fReward );
+	if ( bRankChanged )
+	{
+		const NDb::SUnitStatsModifier *pBonus = personalExperience.GetBonus( pLevels );
+		for ( const CPtr<CSoldier> &pSoldier : soldiers )
+		{
+			if ( IsValidObj( pSoldier ) )
+			{
+				pSoldier->SetStatsModifier( NStatsModifierSource::PersonalExperience, pBonus );
+			}
+		}
+	}
+
+	// The formation's client object owns the progress shown for the whole squad.
+	if ( bRankChanged || personalExperience.GetExperience() != fPreviousExperience )
+	{
+		updater.AddUpdate( 0, ACTION_NOTIFY_RPG_CHANGED, this, -1 );
+	}
+}
+
 void CFormation::AddSoldier( class CSoldier *pUnit )
 {
 	soldiers.push_back( pUnit );
 	SetAlive( Size() != 0 || VirtualUnitsSize() != 0 );
 	pGroupSmoothPath->AddUnit( pUnit, -1 );
 	UpdateStats( pUnit, Size() - 1 );
+
+	// Replacements inherit squad rank. Temporary single-soldier formations keep their original squad bonus.
+	if ( !pUnit->GetMemFormation() && personalExperience.GetLevel() > 0 )
+	{
+		pUnit->SetStatsModifier( NStatsModifierSource::PersonalExperience,
+		                         personalExperience.GetBonus( pStats->pPersonalExpLevels ) );
+	}
 
 	const NDb::SUnitStatsModifier *pFormerMod = pStats->formations[GetCurrentGeometry()].pStatsModifiers;
 	pUnit->ApplyFormationStatsModifier( pFormerMod, true );
@@ -975,6 +1008,11 @@ void CFormation::DeleteSoldier( class CSoldier *pUnit )
 			{
 				pUnit->RestoreSmoothPath();
 				soldiers.erase( it );
+				// Returning from a temporary formation must preserve the original squad's bonus.
+				if ( personalExperience.GetLevel() > 0 && pUnit->GetMemFormation() == nullptr )
+				{
+					pUnit->RemoveStatsModifier( NStatsModifierSource::PersonalExperience );
+				}
 				SetAlive( Size() != 0 || VirtualUnitsSize() != 0 );
 				const NDb::SUnitStatsModifier *pFormerMod = pStats->formations[GetCurrentGeometry()].pStatsModifiers;
 				pUnit->ApplyFormationStatsModifier( pFormerMod, true );
@@ -1057,6 +1095,16 @@ void CFormation::GetNewUnitInfo( SNewUnitInfo *pNewUnitInfo )
 	pNewUnitInfo->fFuel = 0.0f;
 	pNewUnitInfo->fResize = 1.0f;
 	pNewUnitInfo->nPlayer = GetPlayer();
+}
+
+void CFormation::GetRPGStats( SAINotifyRPGStats *pRPGStats )
+{
+	pRPGStats->nObjUniqueID = GetUniqueID();
+	// The world uses this field to distinguish a live formation update from a death.
+	pRPGStats->fHitPoints = IsAlive() ? 1.0f : 0.0f;
+	const NDb::SPersonalExpLevels *pLevels = pStats ? pStats->pPersonalExpLevels.GetPtr() : nullptr;
+	pRPGStats->nPersonalExpLevel = pLevels && !pLevels->levels.empty() ? personalExperience.GetLevel() : -1;
+	pRPGStats->fPersonalExperience = personalExperience.GetExperience();
 }
 
 void CFormation::SendAcknowledgement( CAICommand *pCommand, EUnitAckType ack, bool bForce )

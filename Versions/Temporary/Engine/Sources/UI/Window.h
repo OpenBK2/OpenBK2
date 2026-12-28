@@ -54,6 +54,7 @@ class UI_EXPORT CWindow : virtual public IWindow, public CUIMORegConttainer
 	// dynamic data, set during execution
 	CPtr<IWindow> pCustomTooltip;
 	std::wstring wszCustomTooltip;
+	bool bTooltipAbove3D = false;
 
 	CPtr<CWindow> pParent;       // parent window.
 	CObj<CWindow> pFocusedChild; // child or its parent that has keyboard focus
@@ -328,6 +329,7 @@ public:
 	IWindow *DemandTooltip() override;
 	//
 	void SetTooltip( const std::wstring &wszTooltip ) override;
+	void SetTooltipAbove3D( const std::wstring &wszTooltip );
 	void SetTooltipIDForMLHandler( int nID ) override;
 	int GetTooltipIDForMLHandler() const override;
 	void SetTooltip( IWindow *pTooltipWindow ) override;

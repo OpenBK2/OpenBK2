@@ -1,9 +1,54 @@
 #include "stdafx.h"
 
 #include "AIUnit.h"
+#include "NewUpdater.h"
 #include "UnitStatsModifiers.h"
 
 #include <string>
+
+extern CEventUpdater updater;
+
+bool CPersonalExperience::Advance( const NDb::SPersonalExpLevels *pLevels, float fReward )
+{
+	if ( !pLevels || fReward <= 0.0f )
+	{
+		return false;
+	}
+
+	fExperience += fReward;
+	const int nPreviousLevel = nLevel;
+	// A single kill can cross several thresholds. Apply only the final bonus.
+	while ( nLevel < int( pLevels->levels.size() ) && fExperience >= pLevels->levels[nLevel].fExperience )
+	{
+		++nLevel;
+	}
+	return nLevel != nPreviousLevel;
+}
+
+const NDb::SUnitStatsModifier *CPersonalExperience::GetBonus( const NDb::SPersonalExpLevels *pLevels ) const
+{
+	if ( !pLevels || nLevel <= 0 || nLevel > int( pLevels->levels.size() ) )
+	{
+		return nullptr;
+	}
+	return pLevels->levels[nLevel - 1].pStatsBonus;
+}
+
+void CPersonalExperience::Award( CAIUnit *pUnit, const NDb::SPersonalExpLevels *pLevels, float fReward )
+{
+	const float fPreviousExperience = GetExperience();
+	const bool bRankChanged = Advance( pLevels, fReward );
+	if ( bRankChanged )
+	{
+		pUnit->SetStatsModifier( NStatsModifierSource::PersonalExperience, GetBonus( pLevels ) );
+	}
+
+	// The experience bar also changes between promotions.
+	if ( bRankChanged || GetExperience() != fPreviousExperience )
+	{
+		updater.AddUpdate( 0, ACTION_NOTIFY_RPG_CHANGED, pUnit, -1 );
+	}
+}
 
 std::string NStatsModifierSource::Ability( NDb::EUnitSpecialAbility eAbility )
 {

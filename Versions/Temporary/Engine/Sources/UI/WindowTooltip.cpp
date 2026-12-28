@@ -1,6 +1,7 @@
 #include "stdafx.h"
 
 #include "System/Text.h"
+#include "UIVisitor.h"
 #include "WindowTooltip.h"
 
 REGISTER_SAVELOAD_CLASS( UI, 0x11075B8D, CWindowTooltip )
@@ -10,6 +11,20 @@ void CWindowTooltip::InitByDesc( const struct NDb::SUIDesc *pDesc )
 	pInstance = checked_cast<const NDb::SWindowTooltip *>( pDesc )->Duplicate();
 	pShared = checked_cast_ptr<const NDb::SWindowTooltipShared *>( pInstance->pShared );
 	CWindow::InitByDesc( pDesc );
+}
+
+void CWindowTooltip::Visit( IUIVisitor *pVisitor )
+{
+	if ( bDrawAbove3D )
+	{
+		// Queue the background and text together above the 3D preview overlays.
+		pVisitor->SetUpperLevel();
+		CWindow::Visit( pVisitor );
+		pVisitor->SetLowerLevel();
+		return;
+	}
+
+	CWindow::Visit( pVisitor );
 }
 
 void CWindowTooltip::InitTooltip( const CVec2 &vPos,

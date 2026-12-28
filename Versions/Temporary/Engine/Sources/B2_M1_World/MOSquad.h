@@ -11,6 +11,8 @@ class CMOSquad : public IMOSquad
 	ZSKIP //bool bCanCatchArtillery;
 			CPtr<IMOContainer>
 					pContainer;
+	int nPersonalExpLevel = -1;
+	float fPersonalExperience = 0.0f;
 
 	ZEND int operator&( IBinSaver &f ) override
 	{
@@ -18,6 +20,11 @@ class CMOSquad : public IMOSquad
 		f.Add( 2, &units );
 		f.Add( 3, &pServedGun );
 		f.Add( 5, &pContainer );
+		if ( !f.IsReading() || f.HasChunk( 6 ) )
+		{
+			f.Add( 6, &nPersonalExpLevel );
+		}
+		f.Add( 7, &fPersonalExperience );
 		return 0;
 	}
 
@@ -38,10 +45,7 @@ public:
 
 	IClientUpdatableProcess *AIUpdateRPGStats( const struct SAINotifyRPGStats &stats,
 	                                           struct IClientAckManager *pAckManager,
-	                                           NDb::ESeason eSeason ) override
-	{
-		return 0;
-	}
+	                                           NDb::ESeason eSeason ) override;
 
 	bool Create( const int nUniqueID,
 	             const SAIBasicUpdate *_pUpdate,

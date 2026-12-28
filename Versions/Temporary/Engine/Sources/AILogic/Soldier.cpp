@@ -890,6 +890,16 @@ void CSoldier::RevealNearestMines( const bool bIncludingAP )
 	}
 }
 
+void CSoldier::AwardPersonalExperience( float fReward )
+{
+	// Disbanding creates temporary one-man formations while the original squad retains its roster.
+	CFormation *pSquad = GetMemFormation() ? GetMemFormation() : GetFormation();
+	if ( IsValidObj( pSquad ) )
+	{
+		pSquad->AwardPersonalExperience( fReward );
+	}
+}
+
 void CSoldier::SetFormation( CFormation *_pFormation )
 {
 	const bool bWasServing = pFormation && pFormation->IsServingArtillery();

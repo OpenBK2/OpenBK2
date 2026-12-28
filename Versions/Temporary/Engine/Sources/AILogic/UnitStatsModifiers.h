@@ -2,6 +2,7 @@
 
 #include "Stats_B2_M1/RPGStats.h"
 #include "System/Basic.h"
+#include "System/BinSaver.h"
 #include "System/DB.h"
 #include "System/det_map.h"
 
@@ -21,6 +22,7 @@ inline constexpr char Water[] = "environment.water";
 inline constexpr char Night[] = "environment.night";
 inline constexpr char Weather[] = "environment.bad_weather";
 inline constexpr char Experience[] = "experience";
+inline constexpr char PersonalExperience[] = "personal_experience";
 inline constexpr char Leader[] = "leader";
 inline constexpr char Difficulty[] = "difficulty";
 inline constexpr char Chapter[] = "chapter";
@@ -49,6 +51,35 @@ public:
 };
 
 class CAIUnit;
+
+// Each carrier saves its own progress. Its active bonus is saved with the other modifier sources.
+class AILOGIC_EXPORT CPersonalExperience
+{
+	float fExperience = 0.0f;
+	int nLevel = 0;
+
+public:
+	bool Advance( const NDb::SPersonalExpLevels *pLevels, float fReward );
+	const NDb::SUnitStatsModifier *GetBonus( const NDb::SPersonalExpLevels *pLevels ) const;
+	void Award( CAIUnit *pUnit, const NDb::SPersonalExpLevels *pLevels, float fReward );
+
+	float GetExperience() const
+	{
+		return fExperience;
+	}
+
+	int GetLevel() const
+	{
+		return nLevel;
+	}
+
+	int operator&( IBinSaver &saver )
+	{
+		saver.Add( 1, &fExperience );
+		saver.Add( 2, &nLevel );
+		return 0;
+	}
+};
 
 // Restore the previous source on scope exit, including nested shots using the same source.
 class AILOGIC_EXPORT CScopedUnitStatsModifier

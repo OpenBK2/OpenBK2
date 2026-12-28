@@ -286,6 +286,79 @@ TEST_F( UnitStatsModifiers, SaveLoadPreservesSourcesAndDetMapInsertionOrder )
 	EXPECT_EQ( modifiers.GetCombined()->speed.Get( 10 ), 10 );
 }
 
+TEST_F( UnitStatsModifiers, PersonalExperienceCrossesThresholdsWithoutReplacingSharedBonus )
+{
+	CObj<CAIUnit> unit = dynamic_cast<CAIUnit *>( NObjectFactory::MakeObject( AI_TANK ) );
+	ASSERT_TRUE( unit );
+	CObj<NDb::SPersonalExpLevels> levels =
+			dynamic_cast<NDb::SPersonalExpLevels *>( NObjectFactory::MakeObject( NDb::SPersonalExpLevels::typeID ) );
+	ASSERT_TRUE( levels );
+	auto *shared = Modifier();
+	shared->speed.fMultBonus = 2.0f;
+	unit->SetStatsModifier( NStatsModifierSource::Experience, shared );
+	levels->levels.resize( 4 );
+	for ( int i = 0; i < 4; ++i )
+	{
+		auto *bonus = Modifier();
+		bonus->speed.fMultBonus = 1.0f + ( i + 1 ) * 0.1f;
+		levels->levels[i].fExperience = ( i + 1 ) * 2.5f;
+		levels->levels[i].pStatsBonus = bonus;
+	}
+
+	CPersonalExperience progress;
+	progress.Award( unit, nullptr, 10.0f );
+	progress.Award( unit, levels, -1.0f );
+	progress.Award( unit, levels, 1.0f );
+	EXPECT_EQ( progress.GetLevel(), 0 );
+	EXPECT_EQ( progress.GetExperience(), 1.0f );
+	progress.Award( unit, levels, 1.5f );
+	EXPECT_EQ( progress.GetLevel(), 1 );
+	EXPECT_FLOAT_EQ( unit->GetStatsModifier()->speed.Get( 10 ), 22.0f );
+
+	// Jump over level two, then remove the shared bonus independently.
+	progress.Award( unit, levels, 5.0f );
+	EXPECT_EQ( progress.GetLevel(), 3 );
+	EXPECT_FLOAT_EQ( unit->GetStatsModifier()->speed.Get( 10 ), 26.0f );
+	unit->RemoveStatsModifier( NStatsModifierSource::Experience );
+	EXPECT_FLOAT_EQ( unit->GetStatsModifier()->speed.Get( 10 ), 13.0f );
+	progress.Award( unit, levels, 20.0f );
+	EXPECT_EQ( progress.GetLevel(), 4 );
+	EXPECT_FLOAT_EQ( unit->GetStatsModifier()->speed.Get( 10 ), 14.0f );
+}
+
+TEST_F( UnitStatsModifiers, PersonalExperienceRestoresPartialProgressIntoFreshCarrier )
+{
+	CObj<NDb::SPersonalExpLevels> levels =
+			dynamic_cast<NDb::SPersonalExpLevels *>( NObjectFactory::MakeObject( NDb::SPersonalExpLevels::typeID ) );
+	ASSERT_TRUE( levels );
+	levels->levels.resize( 2 );
+	levels->levels[0].fExperience = 1.0f;
+	levels->levels[0].pStatsBonus = Modifier();
+	levels->levels[1].fExperience = 2.0f;
+	// A level without a modifier explicitly removes the preceding personal bonus.
+	levels->levels[1].pStatsBonus = nullptr;
+
+	CMemoryStream stream;
+	{
+		CPersonalExperience original;
+		ASSERT_TRUE( original.Advance( levels, 1.75f ) );
+		CPtr<IBinSaver> saver = CreateBinSaver( &stream, SAVER_MODE_WRITE );
+		saver->Add( 1, &original );
+	}
+	CPersonalExperience restored;
+	EXPECT_EQ( restored.GetLevel(), 0 );
+	EXPECT_EQ( restored.GetExperience(), 0.0f );
+	stream.Seek( 0 );
+	CPtr<IBinSaver> loader = CreateBinSaver( &stream, SAVER_MODE_READ );
+	loader->Add( 1, &restored );
+	EXPECT_EQ( restored.GetLevel(), 1 );
+	EXPECT_EQ( restored.GetExperience(), 1.75f );
+	EXPECT_EQ( restored.GetBonus( levels ), levels->levels[0].pStatsBonus.GetPtr() );
+	EXPECT_TRUE( restored.Advance( levels, 0.25f ) );
+	EXPECT_EQ( restored.GetLevel(), 2 );
+	EXPECT_EQ( restored.GetBonus( levels ), nullptr );
+}
+
 TEST_F( UnitStatsModifiers, UnitSaveLoadRetainsRemovableZeroSource )
 {
 	CObj<CAIUnit> unit = dynamic_cast<CAIUnit *>( NObjectFactory::MakeObject( AI_TANK ) );
