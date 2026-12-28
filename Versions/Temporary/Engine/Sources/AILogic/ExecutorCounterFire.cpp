@@ -1,25 +1,25 @@
 #include "stdafx.h"
 
+#include "AIUnit.h"
 #include "AntiArtillery.h"
 #include "AntiArtilleryManager.h"
-#include "Artillery.h"
+#include "Commands.h"
+#include "ExecutorContainer.h"
 #include "ExecutorCounterFire.h"
 #include "GroupLogic.h"
 #include "Guns.h"
 #include "NewUpdater.h"
 #include "Stats_B2_M1/StatusUpdates.h"
-#include "UnitStates.h"
 
 #include "AILogic_export.h"
 
 extern NTimer::STime curTime;
 extern CEventUpdater updater;
 extern CGroupLogic theGroupLogic;
-extern CAntiArtilleryManager theAAManager;
 
 #define RETARGET_DELTA 10.0f
 
-CExecutorCounterFire::CExecutorCounterFire( CArtillery *_pUnit )
+CExecutorCounterFire::CExecutorCounterFire( CAIUnit *_pUnit )
 	: pUnit( _pUnit )
 	, CExecutor( TID_COUNTER_FIRE, 1000 / SConsts::AI_SEGMENT_DURATION )
 	, fSearchRadius( 0.0f )
@@ -32,6 +32,20 @@ CExecutorCounterFire::CExecutorCounterFire( CArtillery *_pUnit )
 	state.bAutocast = false;
 	stateBeforeDisable.eState = EASS_DISABLE;
 	stateBeforeDisable.bAutocast = false;
+}
+
+void CExecutorCounterFire::SetTarget( CAIUnit *pUnit, const SAIUnitCmd &cmd )
+{
+	// NotifyAbilityRun already handles autocast toggles. Only a manual order supplies a search point.
+	const auto action = NDb::ESpecialAbilityParam( int( cmd.fNumber ) );
+	if ( action == NDb::PARAM_ABILITY_AUTOCAST_ON || action == NDb::PARAM_ABILITY_AUTOCAST_OFF )
+	{
+		return;
+	}
+
+	SExecutorEventParam par( EID_ABILITY_SET_TARGET, 0, pUnit->GetUniqueId() );
+	CExecutorEventSpecialAbilitySetTarget event( par, NDb::ABILITY_ANTIATRILLERY_FIRE, cmd.vPos );
+	theExecutorContainer.RaiseEvent( event );
 }
 
 void CExecutorCounterFire::UpdateState()
@@ -79,26 +93,31 @@ void CExecutorCounterFire::ApplyBonus( const bool bForward )
 
 int CExecutorCounterFire::Segment()
 {
-	if ( !IsExecutorValid() || !IsValid( pUnit ) )
+	if ( !IsExecutorValid() )
 	{
 		return -1; // The executor is to be deleted
 	}
 
-	const EUnitStateNames eUnitState = pUnit->GetState()->GetName();
+	// Rocket salvos and sustained bombardment use different states but share this order.
+	const CAICommand *pCurrent = pUnit->GetCurCmd();
+	const bool bFiring = pCurrent && pCurrent->ToUnitCmd().nCmdType == ACTION_MOVE_COUNTER_FIRE;
 	const NDb::SUnitSpecialAblityDesc *pSA = pUnit->GetUnitAbilityDesc( NDb::ABILITY_ANTIATRILLERY_FIRE );
 	if ( !pSA )
 	{
 		ApplyBonus( false );
 		return -1;
 	}
-	CSegment marker;
-	CCircle searchCircle( vSearchCenter, fSearchRadius );
+	if ( state.eState == EASS_ACTIVE && !bFiring )
+	{
+		// A short salvo can finish between executor ticks. Only wait if the order is still queued.
+		const CAICommand *pNext = pUnit->GetNextCommand();
+		if ( pNext && pNext->ToUnitCmd().nCmdType == ACTION_MOVE_COUNTER_FIRE )
+		{
+			return GetNextTime();
+		}
 
-	if ( state.eState == EASS_ACTIVE && eUnitState != EUSN_BOMBARDMANET )
-	{ //Stopped firing for some reason (user command, no ammo, etc)
 		state.eState = EASS_READY_TO_ON;
 		state.bAutocast = false;
-		//Remove bonus
 		ApplyBonus( false );
 		UpdateState();
 	}
@@ -106,67 +125,33 @@ int CExecutorCounterFire::Segment()
 	{
 		switch ( state.eState )
 		{
-			case EASS_SWITCHING_ON: //Need to choose target (or check if started firing)
+			case EASS_SWITCHING_ON:
 			{
-				if ( eUnitState == EUSN_BOMBARDMANET ) //Started firing where we ordered
+				pCurrentTarget = nullptr;
+				float fMinDist2 = fSearchRadius * fSearchRadius;
+				for ( CAntiArtilleryManager::CIterator it( pUnit->GetParty() ); !it.IsFinished(); it.Iterate() )
 				{
+					const float fDist2 = fabs2( vSearchCenter - ( *it ).center );
+					if ( fDist2 < fMinDist2 )
+					{
+						pCurrentTarget = it.GetAntiArtillery();
+						fMinDist2 = fDist2;
+					}
+				}
+
+				if ( pCurrentTarget )
+				{
+					vLastCirclePos = pCurrentTarget->GetLastRevealCenter( pUnit->GetParty() );
+					timeLastHeard = pCurrentTarget->GetLastHeardTime( pUnit->GetParty() );
+					theGroupLogic.UnitCommand( SAIUnitCmd( ACTION_MOVE_COUNTER_FIRE, vLastCirclePos ), pUnit, true );
 					state.eState = EASS_ACTIVE;
 				}
-				else //Choose target
+				else
 				{
-					bool bTargetFound = false;
-					pCurrentTarget = 0;
-
-					//Cycle through all anti-artilleries
-					CCircle curCircle;
-					float fDist2;
-					float fMinDist2 = fSearchRadius * fSearchRadius;
-					for ( CAntiArtilleryManager::CIterator it( pUnit->GetParty() ); !it.IsFinished(); it.Iterate() )
-					{
-						curCircle = *it;
-						/*marker.p1 = CVec2( curCircle.center.x - 50, curCircle.center.y );
-					marker.p2 = CVec2( curCircle.center.x + 50, curCircle.center.y );
-					marker.dir = marker.p2 - marker.p1;
-					DebugInfoManager()->CreateSegment( OBJECT_ID_FORGET, marker, 2, NAIVisInfo::RED );*/
-
-						fDist2 = fabs2( vSearchCenter - curCircle.center );
-						//CONSOLE_BUFFER_LOG( CONSOLE_STREAM_DEBUG_WINDOW, StrFmt( "AArt: (%f,%f) - %f ", curCircle.center.x, curCircle.center.y, fDist2 ) );
-						if ( fDist2 < fMinDist2 )
-						{
-							/*marker.p1 = CVec2( curCircle.center.x, curCircle.center.y - 50 );
-						marker.p2 = CVec2( curCircle.center.x, curCircle.center.y + 50 );
-						marker.dir = marker.p2 - marker.p1;
-						DebugInfoManager()->CreateSegment( OBJECT_ID_FORGET, marker, 2, NAIVisInfo::RED );*/
-
-							pCurrentTarget = it.GetAntiArtillery();
-							fMinDist2 = fDist2;
-							bTargetFound = true;
-						}
-					}
-
-					if ( bTargetFound ) //Issue command if target found
-					{
-						vLastCirclePos = pCurrentTarget->GetLastRevealCenter( pUnit->GetParty() );
-						SAIUnitCmd cmd( ACTION_COMMAND_ART_BOMBARDMENT, vLastCirclePos );
-						theGroupLogic.UnitCommand( cmd, pUnit, true );
-
-						/*marker.p1 = CVec2( vTarget.x - 30, vTarget.y - 30 );
-					marker.p2 = CVec2( vTarget.x + 30, vTarget.y + 30 );
-					marker.dir = marker.p2 - marker.p1;
-					DebugInfoManager()->CreateSegment( OBJECT_ID_FORGET, marker, 2, NAIVisInfo::WHITE );
-					marker.p1 = CVec2( vTarget.x - 30, vTarget.y + 30 );
-					marker.p2 = CVec2( vTarget.x + 30, vTarget.y - 30 );
-					marker.dir = marker.p2 - marker.p1;
-					DebugInfoManager()->CreateSegment( OBJECT_ID_FORGET, marker, 2, NAIVisInfo::WHITE );*/
-					}
-					else
-					{
-						state.eState = EASS_READY_TO_ON;
-					}
-
-					ApplyBonus( bTargetFound );
+					state.eState = EASS_READY_TO_ON;
 				}
 
+				ApplyBonus( state.eState == EASS_ACTIVE );
 				UpdateState();
 			}
 			break;
@@ -192,7 +177,7 @@ int CExecutorCounterFire::Segment()
 					if ( fabs2( vOldPos - vLastCirclePos ) > RETARGET_DELTA ) // Circle moved sufficiently, retarget
 					{
 						const CVec2 vNewPos = ( vLastCirclePos + vOldPos ) * 0.5f;
-						SAIUnitCmd cmd( ACTION_COMMAND_ART_BOMBARDMENT, vNewPos );
+						SAIUnitCmd cmd( ACTION_MOVE_COUNTER_FIRE, vNewPos );
 						theGroupLogic.UnitCommand( cmd, pUnit, true );
 					}
 				}
@@ -209,8 +194,6 @@ int CExecutorCounterFire::Segment()
 			break;
 		}
 	}
-
-	//theGroupLogic.UnitCommand( SAIUnitCmd( ACTION_COMMAND_ART_BOMBARDMENT, iter->vAttackPos ), pUnit, false );
 
 	return GetNextTime();
 }
@@ -239,6 +222,11 @@ bool CExecutorCounterFire::NotifyEvent( const CExecutorEvent &event )
 	{
 		case EID_ABILITY_SET_TARGET:
 		{
+			const NDb::SUnitSpecialAblityDesc *pSA = pUnit->GetUnitAbilityDesc( NDb::ABILITY_ANTIATRILLERY_FIRE );
+			if ( !pSA )
+			{
+				return false;
+			}
 			ApplyBonus( false );
 			const CExecutorEventSpecialAbilitySetTarget *pEvSetTarget =
 					static_cast<const CExecutorEventSpecialAbilitySetTarget *>( pEv );
@@ -251,16 +239,20 @@ bool CExecutorCounterFire::NotifyEvent( const CExecutorEvent &event )
 			state.eState = EASS_SWITCHING_ON;
 			state.bAutocast = false;
 
-			const NDb::SUnitSpecialAblityDesc *pSA = pUnit->GetUnitAbilityDesc( NDb::ABILITY_ANTIATRILLERY_FIRE );
 			vSearchCenter = pEvSetTarget->GetTargetCoords();
 			fSearchRadius = pSA->fParameter; //Parameter in ability is search radius
 		}
 			return true;
 		case EID_ABILITY_ACTIVATE_AUTOCAST:
 		{
+			CBasicGun *pGun = pUnit->GetFirstArtilleryGun();
+			if ( !pGun )
+			{
+				return false;
+			}
 			ApplyBonus( false );
-			vSearchCenter = CVec2( pUnit->GetCenter().x, pUnit->GetCenter().y );
-			fSearchRadius = pUnit->GetFirstArtilleryGun()->GetFireRangeMax();
+			vSearchCenter = pUnit->GetCenterPlain();
+			fSearchRadius = pGun->GetFireRangeMax();
 
 			state.bAutocast = true;
 			state.eState = EASS_READY_TO_ON;

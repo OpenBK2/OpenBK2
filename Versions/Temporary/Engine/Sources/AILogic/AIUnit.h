@@ -193,7 +193,7 @@ public:
 	                   const uint16_t dir,
 	                   const uint8_t player,
 	                   ICollisionsCollector *pCollisionsCollector ) = 0;
-	void InitSpecialAbilities( int nFromLevel = 0 ); // Parameter is used on level-up
+	AILOGIC_EXPORT void InitSpecialAbilities( int nFromLevel = 0 ); // Parameter is used on level-up
 	static CAIUnit *GetUnitByUniqueID( const int nUniqueID );
 	int operator&( IBinSaver &f ) override;
 

@@ -3,7 +3,8 @@
 #include "Executor.h"
 #include "Stats_B2_M1/AbilityActions.h"
 
-class CArtillery;
+class CAIUnit;
+struct SAIUnitCmd;
 struct SAISpecialAbilityUpdate;
 class CAntiArtillery;
 
@@ -12,7 +13,7 @@ class CExecutorCounterFire : public CExecutor
 	OBJECT_BASIC_METHODS( CExecutorCounterFire )
 
 	ZDATA_( CExecutor )
-	CPtr<CArtillery> pUnit;
+	CPtr<CAIUnit> pUnit;
 
 	SAbilitySwitchState state;
 	SAbilitySwitchState stateBeforeDisable;
@@ -50,7 +51,9 @@ public:
 	void ApplyBonus( const bool bForward );
 
 public:
-	CExecutorCounterFire( CArtillery *_pUnit );
+	CExecutorCounterFire( CAIUnit *_pUnit );
+
+	static void SetTarget( CAIUnit *pUnit, const SAIUnitCmd &cmd );
 
 	CExecutorCounterFire() {}
 

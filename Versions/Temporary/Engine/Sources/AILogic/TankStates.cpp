@@ -4,6 +4,7 @@
 #include "ArtilleryStates.h"
 #include "Commands.h"
 #include "CommonStates.h"
+#include "ExecutorCounterFire.h"
 #include "FeedbackSystem.h"
 #include "Formation.h"
 #include "GroupLogic.h"
@@ -51,6 +52,7 @@ bool CTankStatesFactory::CanCommandBeExecuted( CAICommand *pCommand )
 	         cmdType == ACTION_COMMAND_ROTATE_TO || cmdType == ACTION_MOVE_BY_DIR || cmdType == ACTION_COMMAND_SWARM_TO ||
 	         cmdType == ACTION_COMMAND_GUARD || cmdType == ACTION_COMMAND_TRACK_TARGETING ||
 	         cmdType == ACTION_COMMAND_RANGE_AREA || cmdType == ACTION_COMMAND_ART_BOMBARDMENT ||
+	         cmdType == ACTION_COMMAND_COUNTER_FIRE || cmdType == ACTION_MOVE_COUNTER_FIRE ||
 	         cmdType == ACTION_COMMAND_FIRE_ROCKETS || cmdType == ACTION_COMMAND_USE_FLAMETHROWER ||
 	         cmdType == ACTION_COMMAND_DISAPPEAR || cmdType == ACTION_MOVE_LEAVE_SELF_ENTRENCH ||
 	         cmdType == ACTION_COMMAND_FOLLOW || cmdType == ACTION_COMMAND_FOLLOW_NOW ||
@@ -401,6 +403,13 @@ IUnitState *CTankStatesFactory::ProduceState( class CQueueUnit *pObj, CAICommand
 		pResult = CCommonAmbushState::Instance( pUnit );
 
 		break;*/
+		case ACTION_COMMAND_COUNTER_FIRE:
+			CExecutorCounterFire::SetTarget( pUnit, cmd );
+			break;
+		case ACTION_MOVE_COUNTER_FIRE:
+			// The bombardment state can turn a fixed-gun SPG toward the detected position.
+			pResult = CArtilleryBombardmentState::Instance( pUnit, cmd.vPos, 0 );
+			break;
 		case ACTION_COMMAND_ART_BOMBARDMENT:
 			if ( pUnit->GetFirstArtilleryGun() != 0 )
 			{

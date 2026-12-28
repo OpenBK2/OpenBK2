@@ -7,6 +7,7 @@
 #include "Commands.h"
 #include "CommonStates.h"
 #include "Diplomacy.h"
+#include "ExecutorCounterFire.h"
 #include "FeedbackSystem.h"
 #include "GroupLogic.h"
 #include "Guns.h"
@@ -47,6 +48,7 @@ bool CArtRocketStatesFactory::CanCommandBeExecuted( CAICommand *pCommand )
 	const EActionCommand &cmdType = pCommand->ToUnitCmd().nCmdType;
 	return ( cmdType == ACTION_COMMAND_DIE || cmdType == ACTION_COMMAND_MOVE_TO || cmdType == ACTION_COMMAND_REVERSE_TO ||
 	         cmdType == ACTION_COMMAND_ART_BOMBARDMENT || cmdType == ACTION_COMMAND_FIRE_ROCKETS ||
+	         cmdType == ACTION_COMMAND_COUNTER_FIRE || cmdType == ACTION_MOVE_COUNTER_FIRE ||
 	         cmdType == ACTION_COMMAND_USE_FLAMETHROWER || cmdType == ACTION_COMMAND_ROTATE_TO ||
 	         cmdType == ACTION_COMMAND_INSTALL || cmdType == ACTION_COMMAND_UNINSTALL ||
 	         cmdType == ACTION_COMMAND_DISAPPEAR || cmdType == ACTION_MOVE_IDLE || cmdType == ACTION_COMMAND_GUARD ||
@@ -182,6 +184,10 @@ IUnitState *CArtRocketStatesFactory::ProduceState( class CQueueUnit *pObj, CAICo
 		}
 
 		break;
+		case ACTION_COMMAND_COUNTER_FIRE:
+			CExecutorCounterFire::SetTarget( pArtillery, cmd );
+			break;
+		case ACTION_MOVE_COUNTER_FIRE:
 		case ACTION_COMMAND_ART_BOMBARDMENT:
 		case ACTION_COMMAND_FIRE_ROCKETS:
 			pResult = CArtRocketAttackGroundState::Instance( pArtillery, cmd.vPos );
@@ -382,12 +388,15 @@ void CArtRocketAttackGroundState::Segment()
 						{
 							CBasicGun *pGun = pArtillery->GetFirstArtilleryGun();
 							CTurret *pTurret = pGun->GetTurret();
-							pTurret->Unlock( pArtillery->GetFirstArtilleryGun() );
+							if ( pTurret )
+							{
+								pTurret->Unlock( pGun );
+							}
 							const int nGuns = pArtillery->GetNGuns();
 							for ( int i = 0; i < nGuns; ++i )
 							{
 								CBasicGun *pCurGun = pArtillery->GetGun( i );
-								if ( pTurret == pCurGun->GetTurret() )
+								if ( pCurGun == pGun || ( pTurret && pTurret == pCurGun->GetTurret() ) )
 								{
 									pCurGun->StopFire();
 								}
@@ -407,7 +416,11 @@ void CArtRocketAttackGroundState::Segment()
 						else
 						{
 							CBasicGun *pGun = pArtillery->GetFirstArtilleryGun();
-							pGun->GetTurret()->Lock( pGun );
+							// Fixed launchers aim with the hull and have no turret to lock.
+							if ( CTurret *pTurret = pGun->GetTurret() )
+							{
+								pTurret->Lock( pGun );
+							}
 							pGun->StartPointBurst( point, true );
 
 							bFired = true;

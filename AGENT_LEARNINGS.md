@@ -901,3 +901,13 @@ context. Read `git diff` of every touched file before building.
   Check for a WAV `smpl` loop when a clip decodes but the game computes
   zero milliseconds. A one-frame loop can produce constant output with
   nonzero RMS, so check the sample range after the first pass too.
+
+## Counter-fire
+
+- The database spells the ability `ABILITY_ANTIATRILLERY_FIRE`. Rocket
+  artillery uses its own salvo state, while SPGs use the tank factory.
+  An order issued by an executor still passes through the unit's command
+  mask. Test with counter-fire as the only ability so suppressive fire
+  cannot hide a missing command path.
+- A short rocket salvo can end before the next executor tick. Check ammo
+  use and the queue after that tick to catch duplicate orders.

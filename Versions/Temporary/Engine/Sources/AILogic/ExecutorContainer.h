@@ -3,6 +3,8 @@
 #include "Executor.h"
 #include "System/FreeIDs.h"
 
+#include "AILogic_export.h"
+
 #include <fmt/format.h>
 
 // executors may be delayed for this amount of segments
@@ -91,7 +93,7 @@ public:
 	~CExecutorContainer() override;
 
 	void Clear();
-	void Init();
+	AILOGIC_EXPORT void Init();
 
 	int CreateID() override
 	{
@@ -112,5 +114,7 @@ public:
 	void RaiseEvent( const SExecutorEventParam &param ) override;
 	//CRAP}
 
-	void Segment() override;
+	AILOGIC_EXPORT void Segment() override;
 };
+
+extern AILOGIC_EXPORT CExecutorContainer theExecutorContainer;

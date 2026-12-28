@@ -54,6 +54,7 @@
 #include "Stats_B2_M1/AnimationType.h"
 #include "Stats_B2_M1/AnimModelGet.h"
 #include "System/Commands.h"
+#include "Technics.h"
 #include "Turret.h"
 #include "UnitCreation.h"
 #include "UnitGuns.h"
@@ -1170,6 +1171,11 @@ void CAIUnit::GetRPGStats( SAINotifyRPGStats *pStats )
 
 bool CAIUnit::CanCommandBeExecuted( CAICommand *pCommand )
 {
+	if ( pCommand->ToUnitCmd().nCmdType == ACTION_MOVE_COUNTER_FIRE )
+	{
+		// Recheck the ability when the queued shot runs, independently of suppressive fire.
+		return GetFirstArtilleryGun() && GetUnitAbilityDesc( NDb::ABILITY_ANTIATRILLERY_FIRE );
+	}
 	if ( pCommand->ToUnitCmd().nCmdType == ACTION_COMMAND_ROTATE_TURRET_TO )
 	{
 		// The action list grants the command. Locks and crew can change while it is queued.
@@ -1203,6 +1209,11 @@ bool CAIUnit::CanCommandBeExecutedByStats( CAICommand *pCommand )
 
 bool CAIUnit::CanCommandBeExecutedByStats( int nCmd ) const
 {
+	// A group order must not interrupt a direct-fire vehicle that shares the same actions record.
+	if ( nCmd == ACTION_COMMAND_COUNTER_FIRE && !GetFirstArtilleryGun() )
+	{
+		return false;
+	}
 	if ( nCmd == ACTION_COMMAND_REVERSE_TO )
 	{
 		const NDb::SUnitBaseRPGStats *pStats = GetStats();
@@ -3428,14 +3439,10 @@ void CAIUnit::InitAbility( const NDb::EUnitSpecialAbility nAbility )
 		break;
 		case NDb::ABILITY_ANTIATRILLERY_FIRE: // AKA Counter-Fire
 		{
-			NI_ASSERT( GetStats()->IsArtillery(),
-			           fmt::format( "Skill (Counter-fire) suitable for artillery only (type {}, ID = \"{}\")",
-			                        typeid( *GetStats() ).name(),
-			                        NDb::GetResName( GetStats() ) ) );
-			if ( GetStats()->IsArtillery() )
+			// SPGs use the tank factory. Both factories need a gun capable of point bombardment.
+			if ( ( dynamic_cast<CArtillery *>( this ) || dynamic_cast<CTank *>( this ) ) && GetFirstArtilleryGun() )
 			{
-				CArtillery *pArtUnit = dynamic_cast<CArtillery *>( this );
-				CPtr<CExecutor> pEx = new CExecutorCounterFire( pArtUnit );
+				CPtr<CExecutor> pEx = new CExecutorCounterFire( this );
 				theExecutorContainer.Add( pEx );
 				pEx->RegisterOnEvents( &theExecutorContainer );
 				UpdateEnableAblitiy( nAbility );

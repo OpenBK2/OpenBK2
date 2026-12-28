@@ -8,7 +8,7 @@
 #include "Commands.h"
 #include "Common_RTS_AI/StaticMapHeights.h"
 #include "CommonStates.h"
-#include "ExecutorContainer.h"
+#include "ExecutorCounterFire.h"
 #include "FeedbackSystem.h"
 #include "Formation.h"
 #include "GroupLogic.h"
@@ -47,7 +47,6 @@ extern CDiplomacy theDipl;
 extern CStaticObjects theStatObjs;
 extern CEventUpdater updater;
 extern NAI::CTimeCounter timeCounter;
-extern CExecutorContainer theExecutorContainer;
 
 //*******************************************************************
 //*										 CArtilleryStatesFactory											*
@@ -83,9 +82,10 @@ bool CArtilleryStatesFactory::CanCommandBeExecuted( CAICommand *pCommand )
 	         cmdType == ACTION_COMMAND_FOLLOW_NOW || cmdType == ACTION_COMMAND_STAND_GROUND ||
 	         cmdType == ACTION_COMMAND_MOVE_TO_GRID || cmdType == ACTION_COMMAND_WAIT ||
 	         cmdType == ACTION_COMMAND_UNLOAD || cmdType == ACTION_MOVE_ONBOARD_ATTACK_UNIT ||
-	         cmdType == ACTION_COMMAND_COUNTER_FIRE || cmdType == ACTION_COMMAND_EXACT_SHOT ||
-	         cmdType == ACTION_COMMAND_HOLD_SECTOR || cmdType == ACTION_COMMAND_SUPPORT_FIRE ||
-	         cmdType == ACTION_COMMAND_ROTATE_TURRET_TO || cmdType == ACTION_COMMAND_USE_SPYGLASS );
+	         cmdType == ACTION_COMMAND_COUNTER_FIRE || cmdType == ACTION_MOVE_COUNTER_FIRE ||
+	         cmdType == ACTION_COMMAND_EXACT_SHOT || cmdType == ACTION_COMMAND_HOLD_SECTOR ||
+	         cmdType == ACTION_COMMAND_SUPPORT_FIRE || cmdType == ACTION_COMMAND_ROTATE_TURRET_TO ||
+	         cmdType == ACTION_COMMAND_USE_SPYGLASS );
 }
 
 IUnitState *CArtilleryStatesFactory::ProduceState( class CQueueUnit *pObj, CAICommand *pCommand )
@@ -374,6 +374,7 @@ IUnitState *CArtilleryStatesFactory::ProduceState( class CQueueUnit *pObj, CAICo
 			pResult = CArtilleryUninstallTransportState::Instance( pArtillery );
 
 			break;
+		case ACTION_MOVE_COUNTER_FIRE:
 		case ACTION_COMMAND_ART_BOMBARDMENT:
 		case ACTION_COMMAND_FIRE_ROCKETS:
 			if ( pArtillery->GetFirstArtilleryGun() != 0 )
@@ -452,18 +453,8 @@ IUnitState *CArtilleryStatesFactory::ProduceState( class CQueueUnit *pObj, CAICo
 
 			break;
 		case ACTION_COMMAND_COUNTER_FIRE:
-		{
-			const NDb::ESpecialAbilityParam action = NDb::ESpecialAbilityParam( int( cmd.fNumber ) );
-			if ( action == PARAM_ABILITY_AUTOCAST_ON || action == PARAM_ABILITY_AUTOCAST_OFF )
-			{
-				break;
-			}
-
-			SExecutorEventParam par( EID_ABILITY_SET_TARGET, 0, pArtillery->GetUniqueId() );
-			CExecutorEventSpecialAbilitySetTarget event( par, NDb::ABILITY_ANTIATRILLERY_FIRE, cmd.vPos );
-			theExecutorContainer.RaiseEvent( event );
-		}
-		break;
+			CExecutorCounterFire::SetTarget( pArtillery, cmd );
+			break;
 		case ACTION_COMMAND_SUPPORT_FIRE:
 		{
 			CONVERT_OBJECT( CAIUnit, pAIUnit, GetObjectByCmd( cmd ), "Not common unit in support fire command" );

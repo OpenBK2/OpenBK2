@@ -2,6 +2,8 @@
 
 #include "../AIClassesID.h"
 #include "../AnimUnit.h"
+#include "../AntiArtillery.h"
+#include "../AntiArtilleryManager.h"
 #include "../Artillery.h"
 #include "../Aviation.h"
 #include "../B2AI.h"
@@ -9,6 +11,7 @@
 #include "../Commands.h"
 #include "../DBAIConsts.h"
 #include "../Diplomacy.h"
+#include "../ExecutorContainer.h"
 #include "../Formation.h"
 #include "../GlobalObjects.h"
 #include "../GlobalWarFog.h"
@@ -695,6 +698,175 @@ TEST_F( TankBuildingAttack, ClosesForSightUntilAnAllySpotsTheBuilding )
 	EXPECT_TRUE( gun->IsFiring() );
 	EXPECT_EQ( owner->GetCenterTile(), SVector( 32, 35 ) );
 }
+
+class CounterFire : public AggressiveAttacker, public testing::WithParamInterface<NDb::EDBUnitRPGType>
+{
+	NTimer::STime previousTime = 0;
+
+	int GetOwnerType() const override
+	{
+		return NDb::IsArtillery( NDb::ReMapRPGType( GetParam() ) ) ? AI_ARTILLERY : AI_TANK;
+	}
+
+protected:
+	void SetUp() override
+	{
+		AggressiveAttacker::SetUp();
+		previousTime = curTime;
+		curTime = 1000;
+		theExecutorContainer.Init();
+		theAAManager.Init();
+		theWarFog.Init( 256, 256, 32, 2.0f );
+		auto *stats =
+				const_cast<NDb::SMechUnitRPGStats *>( dynamic_cast<const NDb::SMechUnitRPGStats *>( owner->GetStats() ) );
+		stats->eDBtype = GetParam();
+		stats->etype = NDb::ReMapRPGType( GetParam() );
+		stats->platforms[0].guns[0].nAmmo = 10;
+		weapon->shells[0].fSpeed = 1;
+		weapon->shells[0].nFireRate = 100;
+		weapon->shells[0].nRelaxTime = 2000;
+		weapon->nAimingTime = 100;
+		weapon->wDeltaAngle = 1820;
+		if ( GetParam() == NDb::DB_RPG_TYPE_ART_ROCKET )
+		{
+			weapon->shells[0].etrajectory = NDb::SWeaponRPGStats::SShell::TRAJECTORY_ROCKET;
+		}
+
+		// Grant counter-fire alone, without the separate suppressive fire action.
+		auto *bonus = MakeRecord<NDb::SUnitStatsModifier>( "UnitStatsModifier" );
+		bonus->weaponDamage.fMultBonus = 2;
+		auto *ability = MakeRecord<NDb::SUnitSpecialAblityDesc>( "UnitSpecialAblityDesc" );
+		ability->eName = NDb::ABILITY_ANTIATRILLERY_FIRE;
+		ability->pStatsBonus = bonus;
+		ability->fParameter = 20;
+		ability->nWorkTime = 10000;
+		ability->bStopCurrentAction = true;
+		auto *actions = const_cast<NDb::SUnitActions *>( stats->GetActions() );
+		actions->specialAbilities = { ability };
+		actions->availCommands.SetData( ACTION_COMMAND_COUNTER_FIRE );
+	}
+
+	void IssueOrder( bool autocast )
+	{
+		InitializeAuthoredGuns();
+		PrepareGuard();
+		owner->SetMultiShot( 1 );
+		owner->CBasePathUnit::Init( owner->GetCenter(), 0, GetAIMap(), nullptr, nullptr );
+		owner->InitSpecialAbilities();
+
+		// Seed a single audible enemy position just inside the selected search area.
+		auto *report = MakeObject<CAntiArtillery>( 0x1108D4A1 );
+		int party = 1;
+		std::vector<NTimer::STime> heard{ curTime, 0, 0 };
+		std::vector<uint8_t> shots{ 1, 0, 0 };
+		std::vector<CVec2> centers{ enemy->GetCenterPlain(), VNULL2, VNULL2 };
+		LoadFields( report,
+		            [&]( IBinSaver &saver )
+		            {
+									saver.Add( 3, &party );
+									saver.Add( 5, &heard );
+									saver.Add( 10, &shots );
+									saver.Add( 11, &centers );
+								} );
+		report->nUniqueID = 124;
+		report->Mem2UniqueIdObjs();
+		theAAManager.AddAA( report );
+
+		auto *command = MakeObject<CAICommand>( 0x1108D44D );
+		const CVec2 point = autocast ? VNULL2 : enemy->GetCenterPlain() + CVec2( 10, 0 );
+		command->ToUnitCmd() = SAIUnitCmd( ACTION_COMMAND_COUNTER_FIRE, point );
+		command->ToUnitCmd().fNumber = autocast ? float( NDb::PARAM_ABILITY_AUTOCAST_ON ) : -1.0f;
+		command->SetFromAI( false );
+		EXPECT_EQ( owner->CanCommandBeExecutedByStats( command ), owner->GetFirstArtilleryGun() != nullptr );
+		owner->UnitCommand( command, false, true );
+		if ( !autocast )
+		{
+			owner->CQueueUnit::Segment();
+		}
+		theExecutorContainer.Segment();
+		if ( autocast )
+		{
+			// Autocast first enters the search state, then scans on the following tick.
+			AdvanceExecutor();
+		}
+	}
+
+	void AdvanceExecutor()
+	{
+		for ( int i = 0; i < 1000 / SConsts::AI_SEGMENT_DURATION; ++i )
+		{
+			curTime += SConsts::AI_SEGMENT_DURATION;
+			theExecutorContainer.Segment();
+		}
+	}
+
+	void TearDown() override
+	{
+		NGlobalObjects::Clear();
+		curTime = previousTime;
+		AggressiveAttacker::TearDown();
+	}
+};
+
+TEST_P( CounterFire, ManualOrderFiresAtReportedPosition )
+{
+	ASSERT_NO_FATAL_FAILURE( IssueOrder( false ) );
+	ASSERT_NE( owner->GetNextCommand(), nullptr );
+	EXPECT_EQ( owner->GetNextCommand()->ToUnitCmd().nCmdType, ACTION_MOVE_COUNTER_FIRE );
+	owner->CQueueUnit::Segment();
+	owner->CQueueUnit::Segment();
+	ASSERT_NE( owner->GetCurCmd(), nullptr );
+	EXPECT_EQ( owner->GetState()->GetPurposePoint(), enemy->GetCenterPlain() );
+	owner->GetState()->Segment();
+	owner->GetState()->Segment();
+	EXPECT_TRUE( owner->GetFirstArtilleryGun()->IsFiring() );
+	EXPECT_EQ( owner->GetStatsModifier()->weaponDamage.Get( 10 ), 20 );
+	// A launcher can finish its entire salvo before the executor checks again.
+	for ( int i = 0; i < 16 && !owner->IsCurCmdFinished(); ++i )
+	{
+		curTime += 50;
+		owner->GetFirstArtilleryGun()->Segment();
+		owner->GetState()->Segment();
+	}
+	EXPECT_EQ( owner->GetNAmmo( 0 ), 9 );
+	if ( GetParam() == NDb::DB_RPG_TYPE_ART_ROCKET )
+	{
+		EXPECT_TRUE( owner->IsCurCmdFinished() );
+	}
+	else
+	{
+		AdvanceExecutor();
+		EXPECT_EQ( owner->GetNextCommand(), nullptr );
+		EXPECT_EQ( owner->GetStatsModifier()->weaponDamage.Get( 10 ), 20 );
+		ASSERT_EQ( owner->GetState()->TryInterruptState( nullptr ), TSIR_YES_IMMIDIATELY );
+	}
+	AdvanceExecutor();
+	EXPECT_EQ( owner->GetNextCommand(), nullptr );
+	EXPECT_EQ( owner->GetStatsModifier()->weaponDamage.Get( 10 ), 10 );
+}
+
+TEST_P( CounterFire, AutocastSearchesOutToGunRange )
+{
+	ASSERT_NO_FATAL_FAILURE( IssueOrder( true ) );
+	ASSERT_NE( owner->GetNextCommand(), nullptr );
+	EXPECT_EQ( owner->GetNextCommand()->ToUnitCmd().vPos, enemy->GetCenterPlain() );
+}
+
+TEST_P( CounterFire, DirectFireOnlyGunCannotStartCounterFire )
+{
+	weapon->shells[0].etrajectory = NDb::SWeaponRPGStats::SShell::TRAJECTORY_LINE;
+	ASSERT_NO_FATAL_FAILURE( IssueOrder( true ) );
+	EXPECT_EQ( owner->GetFirstArtilleryGun(), nullptr );
+	EXPECT_EQ( owner->GetNextCommand(), nullptr );
+	EXPECT_EQ( owner->GetStatsModifier()->weaponDamage.Get( 10 ), 10 );
+}
+
+INSTANTIATE_TEST_SUITE_P( GroundUnits,
+                          CounterFire,
+                          testing::Values( NDb::DB_RPG_TYPE_ART_ROCKET,
+                                           NDb::DB_RPG_TYPE_SPG_ASSAULT,
+                                           NDb::DB_RPG_TYPE_ARM_MEDIUM,
+                                           NDb::DB_RPG_TYPE_ART_HOWITZER ) );
 
 class VehicleRocketSalvo : public AggressiveAttacker
 {

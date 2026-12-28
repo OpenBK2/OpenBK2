@@ -1,5 +1,11 @@
 
 #pragma once
+
+#include "AILogic_export.h"
+
+#include <set>
+#include <vector>
+
 /////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 /////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 class CAntiArtillery;
@@ -22,10 +28,10 @@ public:
 	static bool IsHeardForParty( CAntiArtillery *pAntiArt, const int nParty );
 
 public:
-	void Init();
+	AILOGIC_EXPORT void Init();
 	void Clear();
 
-	void AddAA( CAntiArtillery *pAA );
+	AILOGIC_EXPORT void AddAA( CAntiArtillery *pAA );
 	void RemoveAA( CAntiArtillery *pAA );
 	void Segment();
 
@@ -49,5 +55,7 @@ public:
 
 	friend class CIterator;
 };
+
+extern AILOGIC_EXPORT CAntiArtilleryManager theAAManager;
 
 /////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -96,7 +96,7 @@ public:
 	virtual bool CanCommandBeExecutedByStats( class CAICommand *pCommand ) = 0;
 	virtual void NotifyAbilityRun( class CAICommand *pCommand ) = 0;
 
-	void Segment();
+	AILOGIC_EXPORT void Segment();
 
 	// возвращает команду, лежащую верхней деке команд
 	AILOGIC_EXPORT class CAICommand *GetNextCommand() const;
