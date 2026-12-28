@@ -4,6 +4,7 @@
 #include "MOSquad.h"
 #include "MOUnitInfantry.h"
 #include "MOUnitMechanical.h"
+#include "Stats_B2_M1/Actions.h"
 #include "Stats_B2_M1/ActionsRemap.h"
 #include "Stats_B2_M1/IClientGameConsts.h"
 
@@ -107,11 +108,26 @@ bool CMOSquad::Create( const int nUniqueID,
 	return CMapObj::Create( nUniqueID, pUpdate, eSeason, eDayTime, bInEditor );
 }
 
+IClientUpdatableProcess *
+CMOSquad::AIUpdateRPGStats( const SAINotifyRPGStats &stats, IClientAckManager *pAckManager, NDb::ESeason eSeason )
+{
+	const bool bPersonalRankChanged = nPersonalExpLevel != stats.nPersonalExpLevel;
+	nPersonalExpLevel = stats.nPersonalExpLevel;
+	fPersonalExperience = stats.fPersonalExperience;
+	if ( bPersonalRankChanged )
+	{
+		UpdateSquadIcons();
+	}
+	return nullptr;
+}
+
 void CMOSquad::GetStatus( SObjectStatus *pStatus ) const
 {
 	static int nLevel = 0; // DEBUG
 
 	IMOSquad::GetStatus( pStatus );
+	pStatus->nPersonalExpLevel = nPersonalExpLevel;
+	pStatus->fPersonalExperience = fPersonalExperience;
 
 	NI_VERIFY( nLevel == 0, "Can't use nested squads", return );
 
@@ -494,6 +510,11 @@ void CMOSquad::FillIconsInfoForFirstUnit( SSceneObjIconInfo &iconInfo )
 	if ( iconInfo.bIsMainHitbar )
 	{
 		iconInfo.fHPBarValue = GetVisualHPFractionSmooth();
+		// The first visible soldier carries the overlay for the whole squad.
+		if ( IsFriend() )
+		{
+			iconInfo.nPersonalExpLevel = nPersonalExpLevel;
+		}
 	}
 }
 

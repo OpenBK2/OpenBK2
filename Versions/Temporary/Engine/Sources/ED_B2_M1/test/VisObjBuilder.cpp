@@ -24,6 +24,7 @@
 #include "MapEditorLib/Tools_Resources.h"
 #include "Stats_B2_M1/ActionCommand.h"
 #include "Stats_B2_M1/ActionsRemap.h"
+#include "Stats_B2_M1/RPGStats.h"
 #include "System/VFSOperations.h"
 #include "System/WinVFS.h"
 
@@ -523,6 +524,89 @@ protected:
 		VisObjBuilder::TearDown();
 	}
 };
+
+TEST_F( VisObjBuilder, PersonalExperienceSurvivesEditorSaveAndGameLoad )
+{
+	// Use the editor's normal reference and array operations in an isolated database.
+	auto *folders = Singleton<IFolderCallback>();
+	ASSERT_TRUE( folders->InsertObject( "UnitStatsModifier", "bonus.xdb" ) );
+	ASSERT_TRUE( folders->InsertObject( "PersonalExpLevels", "levels.xdb" ) );
+	ASSERT_TRUE( folders->InsertObject( "MechUnitRPGStats", "tank.xdb" ) );
+	ASSERT_TRUE( folders->InsertObject( "SquadRPGStats", "squad.xdb" ) );
+	const auto edit = []( const char *type, const char *file ) -> CPtr<IManipulator>
+	{ return Singleton<IResourceManager>()->CreateObjectManipulator( type, CDBID( file ) ); };
+	{
+		auto bonus = edit( "UnitStatsModifier", "bonus.xdb" );
+		auto table = edit( "PersonalExpLevels", "levels.xdb" );
+		auto tank = edit( "MechUnitRPGStats", "tank.xdb" );
+		auto squad = edit( "SquadRPGStats", "squad.xdb" );
+		ASSERT_NE( bonus, nullptr );
+		ASSERT_NE( table, nullptr );
+		ASSERT_NE( tank, nullptr );
+		ASSERT_NE( squad, nullptr );
+		ASSERT_TRUE( bonus->SetValue( "Speed.MultBonus", 1.75f ) );
+		int count = 0;
+		ASSERT_TRUE( CManipulatorManager::GetValue( &count, table, "Levels" ) );
+		if ( count == 0 )
+		{
+			ASSERT_TRUE( table->InsertNode( "Levels" ) );
+		}
+		ASSERT_TRUE( table->SetValue( "Levels.[0].Experience", 2.5f ) );
+		ASSERT_TRUE( table->SetValue( "Levels.[0].StatsBonus", CDBID( "bonus.xdb" ) ) );
+		ASSERT_TRUE( tank->SetValue( "PersonalExpLevels", CDBID( "levels.xdb" ) ) );
+		ASSERT_TRUE( squad->SetValue( "PersonalExpLevels", CDBID( "levels.xdb" ) ) );
+		NDb::SaveChanges();
+	}
+
+	// Reopen before checking so a live manipulator cannot hide a missing XML field.
+	NDb::CloseDatabase();
+	ASSERT_TRUE( NDb::OpenDatabase( NVFS::GetMainVFS(), NVFS::GetMainFileCreator(), NDb::DATABASE_MODE_EDITOR ) );
+	{
+		auto table = edit( "PersonalExpLevels", "levels.xdb" );
+		ASSERT_NE( table, nullptr );
+		float threshold = 0.0f;
+		ASSERT_TRUE( CManipulatorManager::GetValue( &threshold, table, "Levels.[0].Experience" ) );
+		EXPECT_FLOAT_EQ( threshold, 2.5f );
+		CVariant reference;
+		ASSERT_TRUE( table->GetValue( "Levels.[0].StatsBonus", &reference ) );
+		EXPECT_EQ( reference.GetDBID(), CDBID( "bonus.xdb" ) );
+	}
+	NDb::CloseDatabase();
+	ASSERT_TRUE( NDb::OpenDatabase( NVFS::GetMainVFS(), nullptr, NDb::DATABASE_MODE_GAME ) );
+	const auto *tank = NDb::Get<NDb::SMechUnitRPGStats>( CDBID( "tank.xdb" ) );
+	const auto *squad = NDb::Get<NDb::SSquadRPGStats>( CDBID( "squad.xdb" ) );
+	ASSERT_NE( tank, nullptr );
+	ASSERT_NE( squad, nullptr );
+	const auto *table = tank->pPersonalExpLevels.GetPtr();
+	ASSERT_NE( table, nullptr );
+	EXPECT_EQ( squad->pPersonalExpLevels.GetPtr(), table );
+	ASSERT_FALSE( table->levels.empty() );
+	const auto &level = table->levels.front();
+	EXPECT_FLOAT_EQ( level.fExperience, 2.5f );
+	ASSERT_NE( level.pStatsBonus.GetPtr(), nullptr );
+	EXPECT_FLOAT_EQ( level.pStatsBonus->speed.fMultBonus, 1.75f );
+}
+
+TEST_F( EditorViews, PersonalExperienceLinksAppearInUnitProperties )
+{
+	// A valid database field can still be hidden from the property grid.
+	for ( const char *type : { "MechUnitRPGStats", "SquadRPGStats" } )
+	{
+		SCOPED_TRACE( type );
+		const std::string file = std::string( type ) + ".xdb";
+		ASSERT_TRUE( Singleton<IFolderCallback>()->InsertObject( type, file ) );
+		CPtr<IManipulator> object = Singleton<IResourceManager>()->CreateObjectManipulator( type, CDBID( file ) );
+		ASSERT_NE( object, nullptr );
+		std::unique_ptr<NPropertyPane::IGrid> grid( NPropertyPane::CreateGridWx( frame.get(), nullptr, nullptr, "test" ) );
+		SObjectSet objects;
+		objects.szObjectTypeName = type;
+		InsertHashSetElement( &objects.objectNameSet, CDBID( file ) );
+		grid->GetView()->SetViewManipulator( object, objects, "" );
+		grid->BuildTree();
+		auto *manager = static_cast<wxPropertyGridManager *>( grid->GetWindow() );
+		EXPECT_NE( manager->GetPropertyByName( "PersonalExpLevels" ), nullptr );
+	}
+}
 
 TEST_F( EditorViews, RepeatedTechLevelDeletionAndUndoRebuildsSelectedRows )
 {

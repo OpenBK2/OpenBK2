@@ -159,11 +159,11 @@ CAIUnit *CAIUnit::GetUnitByUniqueID( const int nUniqueID )
 	return checked_cast<CAIUnit *>( CLinkObject::GetObjectByUniqueId( nUniqueID ) );
 }
 
-void CAIUnit::SendNTotalKilledUnits( const int nPlayerOfShoot,
-                                     NDb::EReinforcementType eKillerType,
-                                     NDb::EReinforcementType eDeadType )
+void CAIUnit::SendNTotalKilledUnits( int nPlayerOfShoot, CAIUnit *pShotUnit )
 {
-	theStatistics.UnitKilled( nPlayerOfShoot, GetPlayer(), GetStats()->fExpPrice, eKillerType, eDeadType, IsInfantry() );
+	const auto eKillerType = pShotUnit ? pShotUnit->GetReinforcementType() : NDb::_RT_NONE;
+	theStatistics.UnitKilled(
+			nPlayerOfShoot, GetPlayer(), GetStats()->fExpPrice, eKillerType, GetReinforcementType(), IsInfantry() );
 }
 
 const SAINotifyHitInfo::EHitType CAIUnit::ProcessExactHit( const SRect &combatRect,
@@ -1299,17 +1299,13 @@ void CAIUnit::TakeDamage( const float _fDamage,
 		if ( ( fHitPoints -= fDamage * ( 1 - theCheats.GetImmortals( GetPlayer() ) ) ) <= 0 ||
 		     theCheats.GetFirstShoot( nPlayerOfShoot ) == 1 )
 		{
-			if ( pShotUnit && pShotUnit->IsAlive() )
+			CAIUnit *pKiller = pShotUnit && pShotUnit->IsAlive() ? pShotUnit : nullptr;
+			if ( pKiller )
 			{
-				pShotUnit->EnemyKilled( this );
-				SendNTotalKilledUnits( nPlayerOfShoot, pShotUnit->GetReinforcementType(), GetReinforcementType() );
+				pKiller->EnemyKilled( this );
 			}
-			else
-			{
-				SendNTotalKilledUnits( nPlayerOfShoot,
-				                       NDb::_RT_NONE,
-				                       GetReinforcementType() ); // It was a mine (or the unit is dead)
-			}
+			// Keep the shooter for passenger credit. Mines and dead shooters have no personal recipient.
+			SendNTotalKilledUnits( nPlayerOfShoot, pKiller );
 
 			bool bDisappear = false;
 			if ( !IsFree() )
@@ -2865,6 +2861,15 @@ void CAIUnit::AnalyzeCamouflage()
 	}
 }
 
+void CAIUnit::CreditKilledOccupant( const CAIUnit *pOccupant )
+{
+	// The hull or gun already triggered EnemyKilled. Avoid another acknowledgement for each casualty.
+	if ( IsAlive() && theDipl.GetDiplStatusForParties( GetParty(), pOccupant->GetParty() ) == EDI_ENEMY )
+	{
+		AwardPersonalExperience( pOccupant->GetStats()->fExpPrice );
+	}
+}
+
 void CAIUnit::EnemyKilled( CAIUnit *pEnemy )
 {
 	if ( pEnemy && pEnemy->IsRefValid() &&
@@ -2877,6 +2882,11 @@ void CAIUnit::EnemyKilled( CAIUnit *pEnemy )
 			SendAcknowledgement( ACK_KILLED_ENEMY, true );
 		}
 
+		// Credit the actual shooter once, independently of reinforcement XP and target visibility.
+		if ( IsAlive() )
+		{
+			AwardPersonalExperience( pEnemy->GetStats()->fExpPrice );
+		}
 		theStatistics.IncreasePlayerExperience( GetPlayer(), GetReinforcementType(), pEnemy->GetPriceMax() );
 
 		float fPrice = pEnemy->GetStats()->fPrice;

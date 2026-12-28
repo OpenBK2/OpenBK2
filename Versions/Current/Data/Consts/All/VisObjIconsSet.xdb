@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <VisObjIconsSet ObjectRecordID="1">
 	<Texture href="VisObjIconsSet_Texture.xdb#xpointer(/Texture)" />
+	<PersonalVeterancyStarTexture href="/UI/Game/Mission/UnitFullInfo3/PersonalVeterancyStar_Texture.xdb#xpointer(/Texture)" />
+	<PersonalVeterancyStarBackground href="/UI/Game/Mission/UnitFullInfo3/PersonalVeterancyStarActive_BackgroundSimpleTexture.xdb#xpointer(/BackgroundSimpleTexture)" />
+	<PersonalVeterancyStarSize>8</PersonalVeterancyStarSize>
+	<PersonalVeterancyStarGapX>0</PersonalVeterancyStarGapX>
+	<PersonalVeterancyStarGapY>1</PersonalVeterancyStarGapY>
 	<hpBarBorders>
 		<Item>
 			<x1>2</x1>

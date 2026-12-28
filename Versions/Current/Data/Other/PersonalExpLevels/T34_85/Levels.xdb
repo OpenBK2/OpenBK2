@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<PersonalExpLevels ObjectRecordID="1">
+	<Levels>
+		<Item>
+			<Experience>1</Experience>
+			<StatsBonus href="Speed1.xdb#xpointer(/UnitStatsModifier)" />
+		</Item>
+		<Item>
+			<Experience>5</Experience>
+			<StatsBonus href="Speed2.xdb#xpointer(/UnitStatsModifier)" />
+		</Item>
+		<Item>
+			<Experience>10</Experience>
+			<StatsBonus href="Speed3.xdb#xpointer(/UnitStatsModifier)" />
+		</Item>
+		<Item>
+			<Experience>20</Experience>
+			<StatsBonus href="Speed4.xdb#xpointer(/UnitStatsModifier)" />
+		</Item>
+	</Levels>
+</PersonalExpLevels>

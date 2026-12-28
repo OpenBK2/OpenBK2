@@ -160,6 +160,9 @@ class CMissionUnitFullInfo : public CObjectBase
 	ZSKIP //vector<SHP> hps;
 			CPtr<ITextView>
 					pHPView;
+	ZSKIP
+	CPtr<IWindow> pPersonalVeterancyView;
+	CPtr<IProgressBar> pPersonalVeterancyXPBar;
 	ZSKIP //CPtr<IMultiTextureProgressBar> pHPBarUnit;
 			CPtr<ITextView>
 					pSuppliesCountInfinite;
@@ -226,6 +229,8 @@ class CMissionUnitFullInfo : public CObjectBase
 		f.Add( 60, &wszTooltipMemberInTransport );
 		f.Add( 61, &wszTooltipMemberInBuilding );
 		f.Add( 62, &originalArmorPlacements );
+		f.Add( 63, &pPersonalVeterancyView );
+		f.Add( 64, &pPersonalVeterancyXPBar );
 		return 0;
 	}
 
@@ -260,6 +265,8 @@ private:
 	void ShowFlag();
 	void Show3DObjects();
 	void ShowHP();
+	void ShowPersonalVeterancy();
+	void UpdatePersonalVeterancyTooltips();
 	void ShowFuel();
 
 	void HideSpecific();

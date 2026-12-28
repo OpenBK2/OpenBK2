@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<UnitStatsModifier ObjectRecordID="1100304">
+	<WeaponRelaxTime>
+		<MultBonus>0.25</MultBonus>
+	</WeaponRelaxTime>
+</UnitStatsModifier>

@@ -308,6 +308,13 @@ void CUnitCreation::SendFormationToWorld( CFormation *pUnit, const bool bSelecta
 		updater.AddUpdate( 0, ACTION_NOTIFY_RPG_CHANGED, pSold, -1 );
 	}
 	pUnit->SetSelectable( bSelectable, true );
+
+	// Squads sent to the world later need their own snapshot too.
+	const NDb::SPersonalExpLevels *pLevels = pUnit->GetStats()->pPersonalExpLevels.GetPtr();
+	if ( pLevels && !pLevels->levels.empty() )
+	{
+		updater.AddUpdate( 0, ACTION_NOTIFY_RPG_CHANGED, pUnit, -1 );
+	}
 }
 
 CFormation *CUnitCreation::CreateParatroopers( const CVec3 &where, CAIUnit *pPlane, const int nScriptID ) const
@@ -443,13 +450,11 @@ CFormation *CUnitCreation::CreateCrew(
 	                                                                                 nUnits,
 	                                                                                 pUnit->GetReinforcementType() ) );
 
-	if ( pForm->Size() == 0 )
+	if ( !pForm || pForm->Size() == 0 )
 	{
-		CPtr<CFormation> pToDelete = pForm;
-		return 0;
+		return nullptr;
 	}
-	theGroupLogic.UnitCommand( SAIUnitCmd( ACTION_COMMAND_CATCH_ARTILLERY, pUnit->GetUniqueId() ), pForm, false );
-	pUnit->SetCapturingUnit( pForm );
+	// A replacement crew starts its approach after the caller has positioned and trimmed its roster.
 	if ( bImmidiateAttach )
 	{
 		pUnit->SetCrew( pForm );
@@ -873,6 +878,12 @@ CCommonUnit *CUnitCreation::AddNewFormation( const SSquadRPGStats *pStats,
 		pFormation->Disappear();
 		return 0;
 	}
+
+	// Send the fresh squad's rank after its client object and roster have been queued.
+	if ( bSendToWorld && pStats->pPersonalExpLevels && !pStats->pPersonalExpLevels->levels.empty() )
+	{
+		updater.AddUpdate( 0, ACTION_NOTIFY_RPG_CHANGED, pFormation, -1 );
+	}
 	return pFormation;
 }
 
@@ -897,6 +908,10 @@ CCommonUnit *CUnitCreation::CreateSingleUnitFormation( CSoldier *pSoldier ) cons
 	pFormation->AddAvailCmd( ACTION_COMMAND_FOLLOW );
 
 	updater.AddUpdate( 0, ACTION_NOTIFY_NEW_FORMATION, pSoldier, -1 );
+	if ( pStats->pPersonalExpLevels && !pStats->pPersonalExpLevels->levels.empty() )
+	{
+		updater.AddUpdate( 0, ACTION_NOTIFY_RPG_CHANGED, pFormation, -1 );
+	}
 
 	return pFormation;
 }

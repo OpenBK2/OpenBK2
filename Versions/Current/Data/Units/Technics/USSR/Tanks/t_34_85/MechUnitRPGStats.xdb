@@ -892,4 +892,5 @@
 		<Yaw>210.6</Yaw>
 		<Fov>54</Fov>
 	</CameraPlacementIconShot>
+	<PersonalExpLevels href="/Other/PersonalExpLevels/T34_85/Levels.xdb#xpointer(/PersonalExpLevels)" />
 </MechUnitRPGStats>

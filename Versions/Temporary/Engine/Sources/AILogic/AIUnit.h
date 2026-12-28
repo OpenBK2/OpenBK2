@@ -144,6 +144,9 @@ protected:
 	void DieTrain( const float fDamage );
 
 	virtual void InitGuns() = 0;
+
+	virtual void AwardPersonalExperience( float ) {}
+
 	void Init( const CVec2 &center,
 	           const int z,
 	           const float fHP,
@@ -653,7 +656,8 @@ public:
 	// если пора перевыбрать gun, то перевыбрать
 	CBasicGun *AnalyzeGunChoose( CAIUnit *pEnemy );
 
-	void EnemyKilled( CAIUnit *pEnemy );
+	AILOGIC_EXPORT void EnemyKilled( CAIUnit *pEnemy );
+	AILOGIC_EXPORT void CreditKilledOccupant( const CAIUnit *pOccupant );
 
 	bool CanMoveForGuard() const override
 	{
@@ -687,9 +691,7 @@ public:
 	const NTimer::STime GetBehUpdateDuration() const override;
 
 	// killed: this unit + all units inside
-	virtual void SendNTotalKilledUnits( const int nPlayerOfShoot,
-	                                    NDb::EReinforcementType eKillerType,
-	                                    NDb::EReinforcementType eDeadType );
+	virtual void SendNTotalKilledUnits( int nPlayerOfShoot, CAIUnit *pShotUnit );
 
 	//	const SAIExpLevel::SLevel& GetExpLevel() const;
 

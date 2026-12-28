@@ -430,4 +430,5 @@
 	<ReinforcementPrice>1</ReinforcementPrice>
 	<ReinforcementWeight>1</ReinforcementWeight>
 	<EntrenchCover>0.5</EntrenchCover>
+	<PersonalExpLevels href="/Other/PersonalExpLevels/USSR_Main/Levels.xdb#xpointer(/PersonalExpLevels)" />
 </SquadRPGStats>

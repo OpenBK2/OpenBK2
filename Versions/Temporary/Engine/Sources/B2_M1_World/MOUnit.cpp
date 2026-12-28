@@ -69,6 +69,8 @@ void CMOUnit::GetStatus( SObjectStatus *pStatus ) const
 	IMOUnit::GetStatus( pStatus );
 
 	pStatus->nSupply = nSupply;
+	pStatus->nPersonalExpLevel = nPersonalExpLevel;
+	pStatus->fPersonalExperience = fPersonalExperience;
 	pStatus->fFuel = fFuel;
 
 	if ( GetStatsLocal() )
@@ -224,14 +226,23 @@ void CMOUnit::GetDisabledActions( CUserActions *pActions, EActionsType eActions 
 IClientUpdatableProcess *
 CMOUnit::AIUpdateRPGStats( const SAINotifyRPGStats &stats, struct IClientAckManager *pAckManager, NDb::ESeason eSeason )
 {
-	if ( stats.nExpLevel >= 0 && nLevel != stats.nExpLevel )
+	const bool bReinforcementRankChanged = stats.nExpLevel >= 0 && nLevel != stats.nExpLevel;
+	const bool bPersonalRankChanged = nPersonalExpLevel != stats.nPersonalExpLevel;
+	if ( bReinforcementRankChanged )
 	{
 		// Use the simulated unit's retained level rather than its new owner's reinforcement level.
 		SetUnitLevel( stats.nExpLevel, bShowUnitRank );
-		UpdateIcons();
 	}
 	// Ammo
 	nSupply = stats.nSupply;
+	// Personal veterancy.
+	nPersonalExpLevel = stats.nPersonalExpLevel;
+	fPersonalExperience = stats.fPersonalExperience;
+	if ( bReinforcementRankChanged || bPersonalRankChanged )
+	{
+		// Refresh the map overlay as soon as the new rank reaches the client.
+		UpdateIcons();
+	}
 
 	ammos.clear();
 	int nNewCurAmmo = 0;
@@ -395,6 +406,8 @@ void CMOUnit::FillIconsInfo( SSceneObjIconInfo &iconInfo )
 	// Display "new ability"
 	if ( IsFriend() )
 	{
+		iconInfo.nPersonalExpLevel = nPersonalExpLevel;
+
 		if ( !bShowUnitRank )
 		{
 			if ( bNewAbility )
@@ -753,6 +766,11 @@ int CMOUnit::operator&( IBinSaver &saver )
 	saver.Add( 17, &fFuel );
 	saver.Add( 18, &bPointer );
 	saver.Add( 19, &bShowUnitRank );
+	if ( !saver.IsReading() || saver.HasChunk( 20 ) )
+	{
+		saver.Add( 20, &nPersonalExpLevel );
+	}
+	saver.Add( 21, &fPersonalExperience );
 	return 0;
 }
 

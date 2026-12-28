@@ -84,6 +84,7 @@ int CWindow::operator&( IBinSaver &saver )
 	saver.Add( 26, &nIDForMLHandler );
 	saver.Add( 27, &pCustomTooltip );
 	saver.Add( 28, &wszCustomTooltip );
+	saver.Add( 29, &bTooltipAbove3D );
 	return 0;
 }
 
@@ -1166,6 +1167,13 @@ IWindow *CWindow::DemandTooltip()
 	if ( !wszCustomTooltip.empty() )
 	{
 		pCustomTooltip = pScreen->CreateTooltipWindow( wszCustomTooltip, this );
+		if ( bTooltipAbove3D )
+		{
+			if ( auto *pTooltip = dynamic_cast<CWindowTooltip *>( pCustomTooltip.GetPtr() ) )
+			{
+				pTooltip->SetDrawAbove3D();
+			}
+		}
 		wszCustomTooltip = L"";
 		return pCustomTooltip;
 	}
@@ -1196,12 +1204,20 @@ void CWindow::SetTooltip( const std::wstring &wszTooltip )
 	pCustomTooltip = 0;
 	// can't create tooltip window now because pScreen might be zero, create tooltip later
 	wszCustomTooltip = wszTooltip;
+	bTooltipAbove3D = false;
+}
+
+void CWindow::SetTooltipAbove3D( const std::wstring &wszTooltip )
+{
+	SetTooltip( wszTooltip );
+	bTooltipAbove3D = true;
 }
 
 void CWindow::SetTooltip( IWindow *pTooltipWindow )
 {
 	wszCustomTooltip = L"";
 	pCustomTooltip = pTooltipWindow;
+	bTooltipAbove3D = false;
 }
 
 void CWindow::SetTooltipIDForMLHandler( int nID )

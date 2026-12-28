@@ -108,6 +108,7 @@ public:
 	const bool NeedReturnToFormation() const;
 
 protected:
+	void AwardPersonalExperience( float fReward ) override;
 	void PrepareToDelete() override;
 
 	void InitGuns() override;

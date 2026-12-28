@@ -22,6 +22,7 @@ struct SSceneObjIconInfo
 	int nHPBarColorIndex = {};
 	float fHPBarAdditionalValue = {}; // 2-color main hitbar
 	int nHPBarAdditionalColorIndex = {};
+	int nPersonalExpLevel = {};
 
 	std::vector<NDb::SVisObjIconsSet::SVisObjIcon::EVisObjIconType> icons;
 	std::vector<SHitbar> smallHitbars;

@@ -5189,6 +5189,88 @@ uint32_t SExtendedStats::CalcCheckSum() const
 
 
 
+void SPersonalExpLevels::SLevel::ReportMetaInfo( const std::string &szAddName, uint8_t *pThis ) const
+{
+	NMetaInfo::ReportMetaInfo( szAddName + "Experience", (uint8_t*)&fExperience - pThis, sizeof(fExperience), NTypeDef::TYPE_TYPE_FLOAT );
+	NMetaInfo::ReportMetaInfo( szAddName + "StatsBonus", (uint8_t*)&pStatsBonus - pThis, sizeof(pStatsBonus), NTypeDef::TYPE_TYPE_REF );
+}
+
+int SPersonalExpLevels::SLevel::operator&( IXmlSaver &saver )
+{
+	saver.Add( "Experience", &fExperience );
+	saver.Add( "StatsBonus", &pStatsBonus );
+
+	return 0;
+}
+
+int SPersonalExpLevels::SLevel::operator&( IBinSaver &saver )
+{
+	saver.Add( 2, &fExperience );
+	saver.Add( 3, &pStatsBonus );
+
+	return 0;
+}
+
+uint32_t SPersonalExpLevels::SLevel::CalcCheckSum() const
+{
+	CCheckSumScope scope( __dwCheckSum );
+	if ( __dwCheckSum != 0 )
+		return __dwCheckSum;
+	__dwCheckSum = 1;
+
+	CCheckSum checkSum;
+	checkSum << fExperience << pStatsBonus;
+	__dwCheckSum = checkSum.GetCheckSum();
+	if ( __dwCheckSum == 0 )
+		__dwCheckSum = 1;
+
+	return __dwCheckSum;
+}
+
+
+
+void SPersonalExpLevels::ReportMetaInfo() const
+{
+	NMetaInfo::StartMetaInfoReport( "PersonalExpLevels", typeID, sizeof(*this) );
+
+	uint8_t *pThis = (uint8_t*)this;
+	NMetaInfo::ReportStructArrayMetaInfo( "Levels", &levels, pThis );
+	NMetaInfo::FinishMetaInfoReport();
+}
+
+int SPersonalExpLevels::operator&( IXmlSaver &saver )
+{
+	NMetaInfo::STerminalClassReporter reporter( this, saver );
+	saver.Add( "Levels", &levels );
+
+	return 0;
+}
+
+int SPersonalExpLevels::operator&( IBinSaver &saver )
+{
+	saver.Add( 2, &levels );
+
+	return 0;
+}
+
+uint32_t SPersonalExpLevels::CalcCheckSum() const
+{
+	CCheckSumScope scope( __dwCheckSum );
+	if ( __dwCheckSum != 0 )
+		return __dwCheckSum;
+	__dwCheckSum = 1;
+
+	CCheckSum checkSum;
+	checkSum << levels;
+	__dwCheckSum = checkSum.GetCheckSum();
+	if ( __dwCheckSum == 0 )
+		__dwCheckSum = 1;
+
+	return __dwCheckSum;
+}
+
+
+
 void SMechUnitRPGStats::SMechUnitGun::ReportMetaInfo( const std::string &szAddName, uint8_t *pThis ) const
 {
 	SBaseGunRPGStats::ReportMetaInfo( szAddName, pThis );
@@ -5663,6 +5745,7 @@ void SMechUnitRPGStats::ReportMetaInfo() const
 	NMetaInfo::ReportMetaInfo( "HelicopterStats", (uint8_t*)&pHelicopterStats - pThis, sizeof(pHelicopterStats), NTypeDef::TYPE_TYPE_REF );
 	NMetaInfo::ReportMetaInfo( "ExtendedStats", (uint8_t*)&pExtendedStats - pThis, sizeof(pExtendedStats), NTypeDef::TYPE_TYPE_REF );
 	NMetaInfo::ReportStructArrayMetaInfo( "AntiChemicalArmors", &antiChemicalArmors, pThis );
+	NMetaInfo::ReportMetaInfo( "PersonalExpLevels", (uint8_t*)&pPersonalExpLevels - pThis, sizeof(pPersonalExpLevels), NTypeDef::TYPE_TYPE_REF );
 	NMetaInfo::FinishMetaInfoReport();
 }
 
@@ -5739,6 +5822,7 @@ int SMechUnitRPGStats::operator&( IXmlSaver &saver )
 	saver.Add( "HelicopterStats", &pHelicopterStats );
 	saver.Add( "ExtendedStats", &pExtendedStats );
 	saver.Add( "AntiChemicalArmors", &antiChemicalArmors );
+	saver.Add( "PersonalExpLevels", &pPersonalExpLevels );
 
 	return 0;
 }
@@ -5815,6 +5899,7 @@ int SMechUnitRPGStats::operator&( IBinSaver &saver )
 	saver.Add( 68, &pHelicopterStats );
 	saver.Add( 69, &pExtendedStats );
 	saver.Add( 70, &antiChemicalArmors );
+	saver.Add( 71, &pPersonalExpLevels );
 
 	return 0;
 }
@@ -5827,7 +5912,7 @@ uint32_t SMechUnitRPGStats::CalcCheckSum() const
 	__dwCheckSum = 1;
 
 	CCheckSum checkSum;
-	checkSum << SUnitBaseRPGStats::CalcCheckSum() << eUnitType << platforms << slots << armors << fTowingForce << nCrew << nPassangers << fTurnRadius << exhaustPoints << damagePoints << peoplePointIndices << szFatalitySmokePoint << szShootDustPoint << vTowPoint << vEntrancePoint << peoplePoints << vAmmoPoint << gunners << vHookPoint << vFrontWheel << vBackWheel << smokeTrails << jx << jy << jz << bLeavesTracks << fTrackWidth << fTrackOffset << fTrackStart << fTrackEnd << fTrackIntensity << nTrackLifetime << fTrackFrequency << fMaxHeight << fDivingAngle << fClimbAngle << fTiltAngle << fTiltRatio << fTiltAcceleration << fTiltSpeed << pGAPAirAttackModifier << fReinforcementPrice << fFuel << allowedPlaneManuvers << shipEffects << boardedMechUnitPosition << bDestructableCorpse << pInnerUnitBonus << pAmphibianStats << pAntiAviationModifier << pHelicopterStats << pExtendedStats << antiChemicalArmors;
+	checkSum << SUnitBaseRPGStats::CalcCheckSum() << eUnitType << platforms << slots << armors << fTowingForce << nCrew << nPassangers << fTurnRadius << exhaustPoints << damagePoints << peoplePointIndices << szFatalitySmokePoint << szShootDustPoint << vTowPoint << vEntrancePoint << peoplePoints << vAmmoPoint << gunners << vHookPoint << vFrontWheel << vBackWheel << smokeTrails << jx << jy << jz << bLeavesTracks << fTrackWidth << fTrackOffset << fTrackStart << fTrackEnd << fTrackIntensity << nTrackLifetime << fTrackFrequency << fMaxHeight << fDivingAngle << fClimbAngle << fTiltAngle << fTiltRatio << fTiltAcceleration << fTiltSpeed << pGAPAirAttackModifier << fReinforcementPrice << fFuel << allowedPlaneManuvers << shipEffects << boardedMechUnitPosition << bDestructableCorpse << pInnerUnitBonus << pAmphibianStats << pAntiAviationModifier << pHelicopterStats << pExtendedStats << antiChemicalArmors << pPersonalExpLevels;
 	__dwCheckSum = checkSum.GetCheckSum();
 	if ( __dwCheckSum == 0 )
 		__dwCheckSum = 1;
@@ -6192,6 +6277,7 @@ void SSquadRPGStats::ReportMetaInfo() const
 	NMetaInfo::ReportStructMetaInfo( "availUserExposures", &availUserExposures, pThis );
 	NMetaInfo::ReportMetaInfo( "ReinforcementPrice", (uint8_t*)&fReinforcementPrice - pThis, sizeof(fReinforcementPrice), NTypeDef::TYPE_TYPE_FLOAT );
 	NMetaInfo::ReportMetaInfo( "EntrenchCover", (uint8_t*)&fEntrenchCover - pThis, sizeof(fEntrenchCover), NTypeDef::TYPE_TYPE_FLOAT );
+	NMetaInfo::ReportMetaInfo( "PersonalExpLevels", (uint8_t*)&pPersonalExpLevels - pThis, sizeof(pPersonalExpLevels), NTypeDef::TYPE_TYPE_REF );
 	NMetaInfo::FinishMetaInfoReport();
 }
 
@@ -6210,6 +6296,7 @@ int SSquadRPGStats::operator&( IXmlSaver &saver )
 	saver.Add( "availUserExposures", &availUserExposures );
 	saver.Add( "ReinforcementPrice", &fReinforcementPrice );
 	saver.Add( "EntrenchCover", &fEntrenchCover );
+	saver.Add( "PersonalExpLevels", &pPersonalExpLevels );
 
 	return 0;
 }
@@ -6228,6 +6315,7 @@ int SSquadRPGStats::operator&( IBinSaver &saver )
 	saver.Add( 10, &availUserExposures );
 	saver.Add( 11, &fReinforcementPrice );
 	saver.Add( 12, &fEntrenchCover );
+	saver.Add( 13, &pPersonalExpLevels );
 
 	return 0;
 }
@@ -6240,7 +6328,7 @@ uint32_t SSquadRPGStats::CalcCheckSum() const
 	__dwCheckSum = 1;
 
 	CCheckSum checkSum;
-	checkSum << SHPObjectRPGStats::CalcCheckSum() << eSquadType << szIcon << etype << members << formations << availCommands << availExposures << availUserActions << availUserExposures << fReinforcementPrice << fEntrenchCover;
+	checkSum << SHPObjectRPGStats::CalcCheckSum() << eSquadType << szIcon << etype << members << formations << availCommands << availExposures << availUserActions << availUserExposures << fReinforcementPrice << fEntrenchCover << pPersonalExpLevels;
 	__dwCheckSum = checkSum.GetCheckSum();
 	if ( __dwCheckSum == 0 )
 		__dwCheckSum = 1;
@@ -7074,6 +7162,7 @@ REGISTER_DATABASE_CLASS( STATS_B2_M1, 0x1711A340, SArmorPattern )
 REGISTER_DATABASE_CLASS( STATS_B2_M1, 0x11069B81, SInfantryRPGStats )
 REGISTER_DATABASE_CLASS( STATS_B2_M1, 0x1919A2C0, SHelicopterStats )
 REGISTER_DATABASE_CLASS( STATS_B2_M1, 0x1919A2D0, SExtendedStats )
+REGISTER_DATABASE_CLASS( STATS_B2_M1, 0x1919A2D1, SPersonalExpLevels )
 REGISTER_DATABASE_CLASS( STATS_B2_M1, 0x11069B80, SMechUnitRPGStats )
 REGISTER_DATABASE_CLASS( STATS_B2_M1, 0x7DA66901, SAmphibianStats )
 REGISTER_DATABASE_CLASS( STATS_B2_M1, 0x11069BC2, SSquadRPGStats )

@@ -1,6 +1,9 @@
 #pragma once
 
 #include "AIUnit.h"
+#include "UnitStatsModifiers.h"
+
+#include "AILogic_export.h"
 
 #include <cstdint>
 
@@ -17,6 +20,10 @@ class CArtillery : public CAIUnit
 	OBJECT_NOCOPY_METHODS( CArtillery );
 
 	CDBPtr<SMechUnitRPGStats> pStats;
+	// The gun survives capture and crew replacement.
+	CPersonalExperience personalExperience;
+
+	void AwardPersonalExperience( float fReward ) override;
 
 	// Defaults cover construction before Init/load; explicit constructor values still take precedence.
 	int nInitialPlayer = {};
@@ -85,6 +92,8 @@ public:
 	{
 		return pStats;
 	}
+
+	void GetRPGStats( struct SAINotifyRPGStats *pRPGStats ) override;
 
 	IStatesFactory *GetStatesFactory() const override;
 
@@ -286,7 +295,8 @@ public:
 	const NTimer::STime GetBehUpdateDuration() const override;
 	//
 	bool IsBeingCaptured() const;
-	void SetCapturingUnit( CFormation *pFormation );
+	AILOGIC_EXPORT void StartCrewApproach( CFormation *pFormation );
+	void CancelCrewApproach( CFormation *pFormation );
 
 	CFormation *GetCapturedUnit()
 	{

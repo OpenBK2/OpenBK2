@@ -23,9 +23,11 @@
 #include "Common_RTS_AI/CommonPathFinder.h"
 #include "Common_RTS_AI/GroupSmoothPath.h"
 #include "Common_RTS_AI/StaticPath.h"
+#include "Common_RTS_AI/Terrain.h"
 #include "libdb/Db.h"
 #include "libdb/EditorDb.h"
 #include "libdb/ObjMan.h"
+#include "Stats_B2_M1/Actions.h"
 #include "Stats_B2_M1/ArtillerySetup.h"
 #include "System/BinSaver.h"
 #include "System/RandomGen.h"
@@ -68,6 +70,7 @@ protected:
 	CPtr<IAILogic> logic;
 	CPtr<CUnitGuns> guns;
 	CDBPtr<NDb::SMechUnitRPGStats> stats;
+	NDb::SMechUnitRPGStats *artilleryStats = nullptr;
 	CPtr<NDb::SUnitStatsModifier> modifier;
 
 	CPtr<CFormation> crew;
@@ -173,7 +176,7 @@ protected:
 		modifier = MakeRecord<NDb::SUnitStatsModifier>( "UnitStatsModifier" );
 		objects.push_back( modifier.GetPtr() );
 		external.emplace_back( 1000, modifier );
-		auto *artilleryStats = MakeRecord<NDb::SMechUnitRPGStats>( "MechUnitRPGStats" );
+		artilleryStats = MakeRecord<NDb::SMechUnitRPGStats>( "MechUnitRPGStats" );
 		artilleryStats->etype = NDb::RPG_TYPE_ART_GUN;
 		artilleryStats->pActions = MakeRecord<NDb::SUnitActions>( "UnitActions" );
 		artilleryStats->fSight = 4;
@@ -237,6 +240,56 @@ protected:
 		SFields soldierFields{ [&]( IBinSaver &saver ) { saver.Add( 1, &soldierAI ); } };
 		LoadFields( soldier, [&]( IBinSaver &saver ) { saver.Add( 1, &soldierFields ); } );
 		artillery->SetCurState( MakeObject<IUnitState>( 0x1508D494 ) );
+	}
+
+	// Use a hidden enemy so the real kill callback runs without voice or rendering services.
+	CArtillery *MakeTarget( uint8_t player, float reward, NDb::SPersonalExpLevels *levels = nullptr )
+	{
+		auto *target = MakeObject<CArtillery>( AI_ARTILLERY );
+		auto *targetStats = MakeRecord<NDb::SMechUnitRPGStats>( "MechUnitRPGStats" );
+		targetStats->etype = NDb::RPG_TYPE_ART_GUN;
+		targetStats->fExpPrice = reward;
+		targetStats->pPersonalExpLevels = levels;
+		CDBPtr<NDb::SMechUnitRPGStats> pointer = targetStats;
+		std::vector<int> visibility( 3, false );
+		SFields ai{ [&]( IBinSaver &saver )
+		            {
+									saver.Add( 6, &player );
+									saver.Add( 51, &visibility );
+								} };
+		LoadFields( target,
+		            [&]( IBinSaver &saver )
+		            {
+									saver.Add( 1, &ai );
+									saver.Add( 2, &pointer );
+								} );
+		return target;
+	}
+
+	NDb::SPersonalExpLevels *MakeLevels()
+	{
+		auto *levels = MakeRecord<NDb::SPersonalExpLevels>( "PersonalExpLevels" );
+		levels->levels.resize( 2 );
+		for ( int i = 0; i < 2; ++i )
+		{
+			auto *bonus = MakeRecord<NDb::SUnitStatsModifier>( "UnitStatsModifier" );
+			bonus->weaponDamage.fMultBonus = 2.0f + i;
+			levels->levels[i].fExperience = 2.0f + i;
+			levels->levels[i].pStatsBonus = bonus;
+		}
+		return levels;
+	}
+
+	void Reload( CObjectBase *object )
+	{
+		CMemoryStream stream;
+		{
+			CPtr<IBinSaver> saver = CreateBinSaver( &stream, SAVER_MODE_WRITE, external );
+			saver->AddPolymorphicBase( 1, object );
+		}
+		stream.Seek( 0 );
+		CPtr<IBinSaver> loader = CreateBinSaver( &stream, SAVER_MODE_READ, external );
+		loader->AddPolymorphicBase( 1, object );
 	}
 
 	void PrepareSoldierObserver()
@@ -329,6 +382,210 @@ protected:
 };
 
 std::filesystem::path ArtilleryCaptureVisibility::directory;
+
+TEST_P( ArtilleryCaptureVisibility, SquadSharesEachKillOnceAndIgnoresFriendlyFire )
+{
+	auto *squad = MakeRecord<NDb::SSquadRPGStats>( "SquadRPGStats" );
+	squad->pPersonalExpLevels = MakeLevels();
+	CDBPtr<NDb::SSquadRPGStats> pointer = squad;
+	CPtr<CSoldier> other = MakeObject<CSoldier>( AI_INFANTRY );
+	std::vector<CPtr<CSoldier>> members{ soldier, other };
+	uint8_t owner = crew->GetPlayer();
+	LoadFields( crew,
+	            [&]( IBinSaver &saver )
+	            {
+								saver.Add( 5, &owner );
+								saver.Add( 8, &pointer );
+								saver.Add( 24, &members );
+							} );
+	SFields ai{ [&]( IBinSaver &saver ) { saver.Add( 6, &owner ); } };
+	SFields member{ [&]( IBinSaver &saver )
+	                {
+										saver.Add( 1, &ai );
+										saver.Add( 18, &crew );
+									} };
+	for ( const CPtr<CSoldier> &unit : members )
+	{
+		LoadFields( unit, [&]( IBinSaver &saver ) { saver.Add( 1, &member ); } );
+	}
+
+	soldier->EnemyKilled( MakeTarget( owner, 5.0f ) );
+	soldier->EnemyKilled( MakeTarget( GetParam(), 1.0f ) );
+	EXPECT_EQ( soldier->GetStatsModifier()->weaponDamage.Get( 10 ), 10 );
+	// The squad owns the progress shown in the mission card, even before its first promotion.
+	SAINotifyRPGStats progress;
+	crew->GetRPGStats( &progress );
+	EXPECT_EQ( progress.nPersonalExpLevel, 0 );
+	EXPECT_FLOAT_EQ( progress.fPersonalExperience, 1.0f );
+	Reload( crew );
+	other->EnemyKilled( MakeTarget( GetParam(), 1.0f ) );
+	EXPECT_EQ( soldier->GetStatsModifier()->weaponDamage.Get( 10 ), 20 );
+	EXPECT_EQ( other->GetStatsModifier()->weaponDamage.Get( 10 ), 20 );
+	EXPECT_EQ( artillery->GetStatsModifier()->weaponDamage.Get( 10 ), 10 );
+
+	// Splitting the squad temporarily replaces the active formation but keeps the original roster.
+	CPtr<CFormation> temporary = MakeObject<CFormation>( 0x1108D498 );
+	SFields detached{ [&]( IBinSaver &saver )
+	                  {
+											saver.Add( 1, &ai );
+											saver.Add( 18, &temporary );
+											saver.Add( 19, &crew );
+										} };
+	LoadFields( other, [&]( IBinSaver &saver ) { saver.Add( 1, &detached ); } );
+	other->EnemyKilled( MakeTarget( GetParam(), 1.0f ) );
+	EXPECT_EQ( soldier->GetStatsModifier()->weaponDamage.Get( 10 ), 30 );
+	EXPECT_EQ( other->GetStatsModifier()->weaponDamage.Get( 10 ), 30 );
+}
+
+TEST_P( ArtilleryCaptureVisibility, TanksOfTheSameModelEarnRanksIndependently )
+{
+	auto *model = MakeRecord<NDb::SMechUnitRPGStats>( "MechUnitRPGStats" );
+	model->pPersonalExpLevels = MakeLevels();
+	CDBPtr<NDb::SMechUnitRPGStats> pointer = model;
+	uint8_t owner = 1 - GetParam();
+	SFields ai{ [&]( IBinSaver &saver ) { saver.Add( 6, &owner ); } };
+	SFields vehicle{ [&]( IBinSaver &saver )
+	                 {
+										 saver.Add( 1, &ai );
+										 saver.Add( 2, &pointer );
+									 } };
+	auto *first = MakeObject<CAIUnit>( AI_TANK );
+	auto *second = MakeObject<CAIUnit>( AI_TANK );
+	for ( auto *tank : { first, second } )
+	{
+		LoadFields( tank, [&]( IBinSaver &saver ) { saver.Add( 1, &vehicle ); } );
+	}
+
+	// Both tanks share the database record. Only the shooter should receive the promotion.
+	first->EnemyKilled( MakeTarget( GetParam(), 2.0f ) );
+	SAINotifyRPGStats veteran;
+	SAINotifyRPGStats rookie;
+	first->GetRPGStats( &veteran );
+	second->GetRPGStats( &rookie );
+	EXPECT_EQ( veteran.nPersonalExpLevel, 1 );
+	EXPECT_EQ( rookie.nPersonalExpLevel, 0 );
+	EXPECT_FLOAT_EQ( rookie.fPersonalExperience, 0.0f );
+	EXPECT_EQ( first->GetStatsModifier()->weaponDamage.Get( 10 ), 20 );
+	EXPECT_EQ( second->GetStatsModifier()->weaponDamage.Get( 10 ), 10 );
+}
+
+TEST_P( ArtilleryCaptureVisibility, TransportCreditsOnlyEnemyPassengersStillAboard )
+{
+	SetVisibilitySnapshot( true, false, true );
+	artilleryStats->pPersonalExpLevels = MakeLevels();
+	auto *transport = MakeObject<CAITransportUnit>( AI_TRANSPORT_UNIT );
+	auto *model = MakeRecord<NDb::SMechUnitRPGStats>( "MechUnitRPGStats" );
+	model->fExpPrice = 1.0f;
+	CDBPtr<NDb::SMechUnitRPGStats> pointer = model;
+	uint8_t enemy = GetParam();
+	std::vector<int> hidden( 3, false );
+	SFields ai{ [&]( IBinSaver &saver )
+	            {
+								saver.Add( 6, &enemy );
+								saver.Add( 51, &hidden );
+							} };
+	std::list<CPtr<CSoldier>> passengers;
+	auto addPassenger = [&]( uint8_t player, CAIUnit *aboard )
+	{
+		auto *member = MakeObject<CSoldier>( AI_INFANTRY );
+		auto *infantry = MakeRecord<NDb::SInfantryRPGStats>( "InfantryRPGStats" );
+		infantry->fExpPrice = 0.5f;
+		CDBPtr<NDb::SInfantryRPGStats> record = infantry;
+		int inside = 2; // CSoldier::EOIO_TRANSPORT in the saved roster.
+		SFields owner{ [&]( IBinSaver &saver ) { saver.Add( 6, &player ); } };
+		SFields fields{ [&]( IBinSaver &saver )
+		                {
+											saver.Add( 1, &owner );
+											saver.Add( 3, &inside );
+											saver.Add( 4, &record );
+										} };
+		LoadFields( member, [&]( IBinSaver &saver ) { saver.Add( 1, &fields ); } );
+		member->SetRestInside( true, aboard );
+		passengers.push_back( member );
+	};
+	addPassenger( enemy, transport );
+	addPassenger( enemy, transport );
+	addPassenger( artillery->GetPlayer(), transport );
+	addPassenger( enemy, MakeObject<CAITransportUnit>( AI_TRANSPORT_UNIT ) );
+	SFields vehicle{ [&]( IBinSaver &saver )
+	                 {
+										 saver.Add( 1, &ai );
+										 saver.Add( 2, &pointer );
+										 saver.Add( 5, &passengers );
+									 } };
+	LoadFields( transport, [&]( IBinSaver &saver ) { saver.Add( 1, &vehicle ); } );
+
+	// Follow the lethal hit sequence. The hull and two passengers together reach the first rank.
+	artillery->EnemyKilled( transport );
+	transport->SendNTotalKilledUnits( artillery->GetPlayer(), artillery );
+	SAINotifyRPGStats progress;
+	artillery->GetRPGStats( &progress );
+	EXPECT_FLOAT_EQ( progress.fPersonalExperience, 2.0f );
+	EXPECT_EQ( progress.nPersonalExpLevel, 1 );
+}
+
+TEST_P( ArtilleryCaptureVisibility, GunReportsPersonalProgressBetweenPromotions )
+{
+	SetVisibilitySnapshot( true, false, true );
+	// Read a fresh snapshot like the RPG update transformer does for each notification.
+	auto expectProgress = [&]( int rank, float experience )
+	{
+		SAINotifyRPGStats progress;
+		artillery->GetRPGStats( &progress );
+		EXPECT_EQ( progress.nObjUniqueID, artillery->GetUniqueId() );
+		EXPECT_EQ( progress.nPersonalExpLevel, rank );
+		EXPECT_FLOAT_EQ( progress.fPersonalExperience, experience );
+	};
+
+	expectProgress( -1, 0.0f );
+	artilleryStats->pPersonalExpLevels = MakeLevels();
+	expectProgress( 0, 0.0f );
+	artillery->EnemyKilled( MakeTarget( GetParam(), 2.0f ) );
+	expectProgress( 1, 2.0f );
+	artillery->EnemyKilled( MakeTarget( GetParam(), 0.5f ) );
+	expectProgress( 1, 2.5f );
+}
+
+TEST_P( ArtilleryCaptureVisibility, GunKeepsRankAcrossCrewReplacementAndReload )
+{
+	artilleryStats->pPersonalExpLevels = MakeLevels();
+	artillery->SetCrew( crew, false );
+	artillery->EnemyKilled( MakeTarget( GetParam(), 2.0f ) );
+	EXPECT_EQ( artillery->GetStatsModifier()->weaponDamage.Get( 10 ), 20 );
+	EXPECT_EQ( soldier->GetStatsModifier()->weaponDamage.Get( 10 ), 10 );
+	artillery->DelCrew();
+	Reload( artillery );
+
+	// A crew from the other party captures this gun. Another gun of the same model starts at zero.
+	CPtr<CFormation> replacement = MakeObject<CFormation>( 0x1108D498 );
+	uint8_t owner = GetParam();
+	LoadFields( replacement, [&]( IBinSaver &saver ) { saver.Add( 5, &owner ); } );
+	artillery->SetCrew( replacement, false );
+	EXPECT_EQ( artillery->GetPlayer(), owner );
+	EXPECT_EQ( artillery->GetStatsModifier()->weaponDamage.Get( 10 ), 20 );
+	artillery->EnemyKilled( MakeTarget( 1 - owner, 1.0f ) );
+	EXPECT_EQ( artillery->GetStatsModifier()->weaponDamage.Get( 10 ), 30 );
+
+	auto *fresh = MakeObject<CArtillery>( AI_ARTILLERY );
+	LoadFields( fresh, [&]( IBinSaver &saver ) { saver.Add( 2, &stats ); } );
+	EXPECT_EQ( fresh->GetStatsModifier()->weaponDamage.Get( 10 ), 10 );
+}
+
+TEST_P( ArtilleryCaptureVisibility, CarriedWeaponsDoNotAccumulateExperience )
+{
+	SetVisibilitySnapshot( true, false, true );
+	artilleryStats->pPersonalExpLevels = MakeLevels();
+	for ( const auto type : { NDb::RPG_TYPE_ART_MORTAR, NDb::RPG_TYPE_ART_HEAVY_MG } )
+	{
+		artilleryStats->etype = type;
+		artillery->EnemyKilled( MakeTarget( GetParam(), 3.0f ) );
+		EXPECT_EQ( artillery->GetStatsModifier()->weaponDamage.Get( 10 ), 10 );
+		SAINotifyRPGStats progress;
+		artillery->GetRPGStats( &progress );
+		EXPECT_EQ( progress.nPersonalExpLevel, -1 );
+		EXPECT_FLOAT_EQ( progress.fPersonalExperience, 0.0f );
+	}
+}
 
 TEST_P( ArtilleryCaptureVisibility, VisibleNeutralGunRevealsPreviouslyHiddenCrew )
 {
@@ -645,7 +902,7 @@ protected:
 	CPtr<CSoldier> remaining;
 	CPtr<CAICommand> move;
 
-	void PrepareTransfer( bool gunPresent = true, bool splitCrew = true )
+	void PrepareTransfer( bool gunPresent = true, bool splitCrew = true, const CVec3 &center = CVec3( 400, 400, 0 ) )
 	{
 		// Resume the tick after the replacement crew was created, before the original men disappear.
 		source = MakeObject<CFormation>( 0x1108D498 );
@@ -658,15 +915,17 @@ protected:
 		CArray1Bit available( 128 );
 		available.FillZero();
 		available.SetData( ACTION_COMMAND_MOVE_TO );
+		uint8_t owner = crew->GetPlayer();
 		LoadFields( source,
 		            [&]( IBinSaver &saver )
 		            {
 									saver.Add( 4, &available );
+									saver.Add( 5, &owner );
 									saver.Add( 8, &squadStats );
 									saver.Add( 24, &members );
 								} );
 		source->nUniqueID = 103;
-		source->CBasePathUnit::Init( CVec3( 400, 400, 0 ), 0, map, nullptr, nullptr );
+		source->CBasePathUnit::Init( center, 0, map, nullptr, Singleton<CCommonPathFinder>() );
 		auto *path = dynamic_cast<CGroupSmoothPath *>( source->GetSmoothPath() );
 		ASSERT_NE( path, nullptr );
 		path->AddGeometry( { SGeometryCellInfo( CVec2( 0, 16 ), -1 ), SGeometryCellInfo( CVec2( 0, -16 ), -1 ) } );
@@ -675,12 +934,19 @@ protected:
 		actions->availCommands.SetData( ACTION_COMMAND_MOVE_TO );
 		actions->availCommands.SetData( ACTION_COMMAND_STOP );
 		infantry->pActions = actions;
+		infantry->fExpPrice = 0.5f;
 		CDBPtr<NDb::SInfantryRPGStats> infantryStats = infantry;
 		int id = 104;
 		for ( CSoldier *member : members )
 		{
 			CPtr<CAIUnitInfoForGeneral> info = MakeObject<CAIUnitInfoForGeneral>( 0x1508D4AC );
-			SFields ai{ [&]( IBinSaver &saver ) { saver.Add( 32, &info ); } };
+			std::vector<int> visibility( 3, false );
+			SFields ai{ [&]( IBinSaver &saver )
+			            {
+										saver.Add( 6, &owner );
+										saver.Add( 32, &info );
+										saver.Add( 51, &visibility );
+									} };
 			SFields fields{ [&]( IBinSaver &saver )
 			                {
 												saver.Add( 1, &ai );
@@ -690,7 +956,7 @@ protected:
 											} };
 			LoadFields( member, [&]( IBinSaver &saver ) { saver.Add( 1, &fields ); } );
 			member->nUniqueID = id++;
-			member->CBasePathUnit::Init( CVec3( 400, 400, 0 ), 0, map, nullptr, nullptr );
+			member->CBasePathUnit::Init( center, 0, map, nullptr, Singleton<CCommonPathFinder>() );
 			member->SetCurState( MakeObject<IUnitState>( 0x1915DB80 ) );
 			ASSERT_TRUE( path->AddUnit( member, -1 ) );
 		}
@@ -715,7 +981,74 @@ protected:
 		ASSERT_TRUE( transferred->IsAlive() );
 		ASSERT_FALSE( source->IsCurCmdFinished() );
 	}
+
+	void StartReplacement()
+	{
+		// This formation only accepts move orders. The original squad already requested capture.
+		timed->gunners.resize( 1 );
+		timed->gunners[0].gunners.push_back( VNULL2 );
+		artillery->DelCrew();
+		artillery->StartCrewApproach( source );
+		ASSERT_EQ( artillery->GetCapturedUnit(), source.GetPtr() );
+		ASSERT_FALSE( artillery->HasServeCrew() );
+		ASSERT_NE( source->GetState(), nullptr );
+		ASSERT_EQ( source->GetState()->GetName(), EUSN_GUN_CAPTURE );
+		ASSERT_FALSE( source->IsCurCmdFinished() );
+		ASSERT_EQ( source->GetNextCommand(), nullptr );
+	}
 };
+
+TEST_P( InfantryCrewTransfer, DestroyedGunCreditsEachServingSoldierOnce )
+{
+	ASSERT_NO_FATAL_FAILURE( PrepareTransfer( true, false ) );
+	auto *shooter = MakeTarget( GetParam(), 0.0f, MakeLevels() );
+	auto *gun = MakeTarget( source->GetPlayer(), 1.0f );
+	LoadFields( gun, [&]( IBinSaver &saver ) { saver.Add( 16, &source ); } );
+	// Resume after the hull reached zero HP. The first death changes the live crew roster.
+	ASSERT_EQ( gun->GetHitPoints(), 0.0f );
+	shooter->EnemyKilled( gun );
+	gun->TakeDamage( 0.0f, nullptr, shooter->GetPlayer(), shooter );
+	SAINotifyRPGStats progress;
+	shooter->GetRPGStats( &progress );
+	EXPECT_FLOAT_EQ( progress.fPersonalExperience, 2.0f );
+	EXPECT_EQ( progress.nPersonalExpLevel, 1 );
+}
+
+TEST_P( InfantryCrewTransfer, ReplacementStartsPathToVacantGun )
+{
+	map->GetTerrain()->FinishInitMode();
+	ASSERT_NO_FATAL_FAILURE( PrepareTransfer( true, false ) );
+	ASSERT_NO_FATAL_FAILURE( StartReplacement() );
+	ASSERT_NE( source->GetCenterTile(), artillery->GetCenterTile() );
+	// Tick just the capture state so the group path has not advanced yet.
+	source->GetState()->Segment();
+	EXPECT_FALSE( source->IsCurCmdFinished() );
+	EXPECT_FALSE( source->GetSmoothPath()->IsFinished() );
+	EXPECT_EQ( artillery->GetCapturedUnit(), source.GetPtr() );
+	EXPECT_FALSE( artillery->HasServeCrew() );
+}
+
+TEST_P( InfantryCrewTransfer, InterruptedReplacementReleasesGun )
+{
+	ASSERT_NO_FATAL_FAILURE( PrepareTransfer( true, false ) );
+	ASSERT_NO_FATAL_FAILURE( StartReplacement() );
+	source->UnitCommand( move, false, false );
+	EXPECT_EQ( artillery->GetCapturedUnit(), nullptr );
+	EXPECT_FALSE( artillery->HasServeCrew() );
+	EXPECT_EQ( source->GetNextCommand(), move.GetPtr() );
+}
+
+TEST_P( InfantryCrewTransfer, ReplacementOnGunTileTakesOverWithoutAnotherCaptureOrder )
+{
+	ASSERT_NO_FATAL_FAILURE( PrepareTransfer( true, false, artillery->GetCenter() ) );
+	ASSERT_NO_FATAL_FAILURE( StartReplacement() );
+	ASSERT_EQ( source->GetCenterTile(), artillery->GetCenterTile() );
+	source->Segment();
+	source->Segment();
+	EXPECT_EQ( artillery->GetCrew(), source.GetPtr() );
+	EXPECT_EQ( artillery->GetCapturedUnit(), nullptr );
+	EXPECT_EQ( artillery->GetPlayer(), source->GetPlayer() );
+}
 
 TEST_P( InfantryCrewTransfer, LegacyMoveCanInterruptBeforeRemoval )
 {

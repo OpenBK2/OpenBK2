@@ -43,6 +43,7 @@ public:
 		int nIconGroup = 0;
 		int nIconLevelup = 0;
 		int nIconDamagedBuilding = 0;
+		int nPersonalExpLevel = 0;
 
 		//
 		SObjIcon() {}
@@ -91,6 +92,12 @@ private:
 	CObjIconsHash objIcons;
 	CDBPtr<NDb::STexture> pTexture;
 	CRectLayout rectLayout;
+	CDBPtr<NDb::STexture> pPersonalVeterancyStarTexture;
+	CRectLayout personalVeterancyLayout;
+	uint32_t nPersonalVeterancyStarColor = 0xFFFFFFFF;
+	float fPersonalVeterancyStarSize = 0.0f;
+	float fPersonalVeterancyStarGapX = 0.0f;
+	float fPersonalVeterancyStarGapY = 0.0f;
 	int nHPBarColorsNum;
 	float fHPColOffset;
 	float fHPColExpand;

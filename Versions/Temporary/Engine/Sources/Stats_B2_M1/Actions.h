@@ -139,6 +139,8 @@ struct SAINotifyRPGStats : public SSuspendedUpdate
 	int nSupply = {};
 	// Multiplayer rank belongs to the unit after a donation; -1 keeps the campaign's leader display.
 	int nExpLevel = -1;
+	int nPersonalExpLevel = -1;
+	float fPersonalExperience = 0.0f;
 
 	ZEND int operator&( IBinSaver &f )
 	{
@@ -149,6 +151,11 @@ struct SAINotifyRPGStats : public SSuspendedUpdate
 		f.Add( 7, &ammo );
 		f.Add( 8, &nSupply );
 		f.Add( 9, &nExpLevel );
+		if ( !f.IsReading() || f.HasChunk( 10 ) )
+		{
+			f.Add( 10, &nPersonalExpLevel );
+		}
+		f.Add( 11, &fPersonalExperience );
 		return 0;
 	}
 

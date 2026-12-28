@@ -353,19 +353,25 @@ void CMilitaryCar::PrepareToDelete()
 	CAIUnit::PrepareToDelete();
 }
 
-void CMilitaryCar::SendNTotalKilledUnits( const int nPlayerOfShoot,
-                                          NDb::EReinforcementType eKillerType,
-                                          NDb::EReinforcementType eDeadType )
+void CMilitaryCar::SendNTotalKilledUnits( int nPlayerOfShoot, CAIUnit *pShotUnit )
 {
-	for ( std::list<CPtr<CSoldier>>::const_iterator iter = pass.begin(); iter != pass.end(); ++iter )
+	const auto eKillerType = pShotUnit ? pShotUnit->GetReinforcementType() : NDb::_RT_NONE;
+	for ( const CPtr<CSoldier> &pUnit : pass )
 	{
-		CAIUnit *pUnit = *iter;
-
+		if ( !IsValidObj( pUnit ) )
+		{
+			continue;
+		}
+		// Match PrepareToDelete: stale entries may have died or boarded a different vehicle.
+		if ( pShotUnit && pUnit->IsAlive() && pUnit->IsInTransport() && pUnit->GetTransportUnit() == this )
+		{
+			pShotUnit->CreditKilledOccupant( pUnit );
+		}
 		theStatistics.UnitKilled(
-				nPlayerOfShoot, pUnit->GetPlayer(), pUnit->GetStats()->fExpPrice, eKillerType, eDeadType, true );
+				nPlayerOfShoot, pUnit->GetPlayer(), pUnit->GetStats()->fExpPrice, eKillerType, GetReinforcementType(), true );
 	}
 
-	theStatistics.UnitKilled( nPlayerOfShoot, GetPlayer(), GetStats()->fExpPrice, eKillerType, eDeadType, false );
+	CAIUnit::SendNTotalKilledUnits( nPlayerOfShoot, pShotUnit );
 }
 
 const CVec2 CMilitaryCar::GetPassengerCoordinates( const int n )
@@ -501,6 +507,19 @@ void CMilitaryCar::Lock( CFormation *_pLockingUnit )
 {
 	NI_ASSERT( pLockingUnit == 0, "Transport is already locked" );
 	pLockingUnit = _pLockingUnit;
+}
+
+void CMilitaryCar::GetRPGStats( SAINotifyRPGStats *pRPGStats )
+{
+	CAIUnit::GetRPGStats( pRPGStats );
+
+	const NDb::SPersonalExpLevels *pLevels = pStats ? pStats->pPersonalExpLevels.GetPtr() : nullptr;
+	pRPGStats->nPersonalExpLevel = -1;
+	if ( pLevels && !pLevels->levels.empty() )
+	{
+		pRPGStats->nPersonalExpLevel = personalExperience.GetLevel();
+		pRPGStats->fPersonalExperience = personalExperience.GetExperience();
+	}
 }
 
 int CMilitaryCar::GetNGuns() const

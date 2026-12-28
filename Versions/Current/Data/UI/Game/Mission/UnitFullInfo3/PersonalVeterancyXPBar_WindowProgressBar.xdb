@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<WindowProgressBar ObjectRecordID="1100400">
+	<ClassTypeID>285694856</ClassTypeID>
+	<Shared href="PersonalVeterancyXPBar_WindowProgressBarShared.xdb#xpointer(/WindowProgressBarShared)" />
+	<Name>PersonalVeterancyXPBar</Name>
+	<Tooltip href="" />
+	<TooltipFileRef href="" />
+	<Visible>false</Visible>
+	<Priority>0</Priority>
+	<GameMessageReactions />
+	<Placement>
+		<Position>
+			<First>
+				<x>2</x>
+				<y>14</y>
+			</First>
+			<Second>true</Second>
+		</Position>
+		<VerAllign>
+			<First>EPA_LOW_END</First>
+			<Second>true</Second>
+		</VerAllign>
+		<HorAllign>
+			<First>EPA_LOW_END</First>
+			<Second>true</Second>
+		</HorAllign>
+		<Size>
+			<First>
+				<x>60</x>
+				<y>3</y>
+			</First>
+			<Second>true</Second>
+		</Size>
+	</Placement>
+	<Enabled>true</Enabled>
+	<TextString href="" />
+	<Progress>0</Progress>
+</WindowProgressBar>

@@ -3,6 +3,7 @@
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 forward class SMaterial;
 forward class STexture;
+forward class SBackgroundSimpleTexture;
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 [typeID = 0x1311B302; no_checksum]
 class SIconsSet
@@ -79,5 +80,15 @@ class SVisObjIconsSet
 	SVisObjIcon _icons[1..];
 	// (%HP) hp to change hp-bar color
 	float _hpBarRanges[1..];
+	// Texture for earned personal veterancy stars above the health bar. Leave empty to hide them.
+	STexture *_PersonalVeterancyStarTexture;
+	// Width and height of a displayed star, in screen pixels.
+	float _PersonalVeterancyStarSize = 8.0;
+	// Horizontal gap between star rectangles, in screen pixels.
+	float _PersonalVeterancyStarGapX = 0.0;
+	// Vertical gap between the stars and the health bar, in screen pixels.
+	float _PersonalVeterancyStarGapY = 1.0;
+	// Shared texture and tint for earned stars. Takes precedence over PersonalVeterancyStarTexture.
+	SBackgroundSimpleTexture *_PersonalVeterancyStarBackground;
 };
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

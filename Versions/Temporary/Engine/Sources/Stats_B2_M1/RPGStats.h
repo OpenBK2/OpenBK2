@@ -2474,6 +2474,49 @@ namespace NDb
 		uint32_t CalcCheckSum() const override;
 	};
 
+	struct STATS_B2_M1_EXPORT SPersonalExpLevels : public CResource
+	{
+		OBJECT_BASIC_METHODS( SPersonalExpLevels )
+	public:
+		enum { typeID = 0x1919A2D1 };
+	private:
+		mutable uint32_t __dwCheckSum;
+	public:
+
+		struct SLevel
+		{
+		private:
+			mutable uint32_t __dwCheckSum;
+		public:
+			float fExperience;
+			CDBPtr< SUnitStatsModifier > pStatsBonus;
+
+			SLevel() :
+				__dwCheckSum( 0 ),
+				fExperience( 1.0000f )
+			{ }
+			//
+			void ReportMetaInfo( const std::string &szAddName, uint8_t *pThis ) const;
+			//
+			int operator&( IBinSaver &saver );
+			int operator&( IXmlSaver &saver );
+			uint32_t CalcCheckSum() const;
+		};
+		std::vector< SLevel > levels;
+
+		SPersonalExpLevels() :
+			__dwCheckSum( 0 )
+		{ }
+		//
+		int GetTypeID() const override { return typeID; }
+		//
+		void ReportMetaInfo() const;
+		//
+		int operator&( IBinSaver &saver ) override;
+		int operator&( IXmlSaver &saver ) override;
+		uint32_t CalcCheckSum() const override;
+	};
+
 	struct SMechUnitRPGStats : public SUnitBaseRPGStats
 	{
 		typedef NDb::SJoggingParams SJoggingParams;
@@ -2759,6 +2802,7 @@ namespace NDb
 		CDBPtr< SHelicopterStats > pHelicopterStats;
 		CDBPtr< SExtendedStats > pExtendedStats;
 		std::vector< SArmor > antiChemicalArmors;
+		CDBPtr< SPersonalExpLevels > pPersonalExpLevels;
 
 		#include "include_MechUnitRPGStats.h"
 
@@ -2965,6 +3009,7 @@ namespace NDb
 		CUserActions availUserExposures;
 		float fReinforcementPrice;
 		float fEntrenchCover;
+		CDBPtr< SPersonalExpLevels > pPersonalExpLevels;
 
 		#include "include_SquadRPGStats.h"
 

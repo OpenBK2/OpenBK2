@@ -3,6 +3,8 @@
 #include "3DLib/Transform.h"
 #include "3Dmotor/G2DView.h"
 #include "Camera.h"
+#include "UI/Background.h"
+#include "UI/DBUserInterface.h"
 #include "VisObjIconsManager.h"
 
 #include <algorithm>
@@ -22,6 +24,17 @@ const int MAX_SMALL_HITBARS = 6;
 void CVisObjIconsManager::Init( const NDb::SVisObjIconsSet *pIconsSet )
 {
 	pTexture = pIconsSet->pTexture;
+	pPersonalVeterancyStarTexture = pIconsSet->pPersonalVeterancyStarTexture;
+	nPersonalVeterancyStarColor = 0xFFFFFFFF;
+	// The active star background also supplies the tint and texture in the unit card.
+	if ( const NDb::SBackgroundSimpleTexture *pBackground = pIconsSet->pPersonalVeterancyStarBackground )
+	{
+		pPersonalVeterancyStarTexture = pBackground->pTexture;
+		nPersonalVeterancyStarColor = pBackground->nColor;
+	}
+	fPersonalVeterancyStarSize = (std::max)( 0.0f, pIconsSet->fPersonalVeterancyStarSize );
+	fPersonalVeterancyStarGapX = (std::max)( 0.0f, pIconsSet->fPersonalVeterancyStarGapX );
+	fPersonalVeterancyStarGapY = (std::max)( 0.0f, pIconsSet->fPersonalVeterancyStarGapY );
 	NI_ASSERT( pTexture, "Texture is not set for icons" );
 	if ( !pTexture )
 	{
@@ -172,14 +185,43 @@ inline void CVisObjIconsManager::RegenerateIconRects( CVisObjIconsManager::SObjI
 			rectLayout.rects.push_back( rect );
 		}
 
-		// levelup icon
+		float fLevelupBottomY = fIconsAboveOffsetY;
+		if ( icon.nPersonalExpLevel > 0 && pPersonalVeterancyStarTexture && fPersonalVeterancyStarSize > 0.0f &&
+		     pPersonalVeterancyStarTexture->nWidth > 0 && pPersonalVeterancyStarTexture->nHeight > 0 )
+		{
+			float fStarBottomY = fScrOffsetY - fPersonalVeterancyStarGapY;
+			// Passenger health bars stack above the main bar.
+			if ( icon.hpBars.size() > 1 && icon.hpBars[1].fLength > 0 )
+			{
+				const float fBarHeight = hpBarTexCoords[0].y2 - hpBarTexCoords[0].y1;
+				fStarBottomY -= ( icon.hpBars.size() - 1 ) * ( fBarHeight + DEF_HP_GAP_Y );
+			}
+
+			CRectLayout::SRect star;
+			star.fSizeX = fPersonalVeterancyStarSize;
+			star.fSizeY = fPersonalVeterancyStarSize;
+			star.fX = fScrOffsetX + fHPBarLength - star.fSizeX;
+			star.fY = fStarBottomY - star.fSizeY;
+			star.sTex = CRectLayout::STextureCoord(
+					0.0f, 0.0f, pPersonalVeterancyStarTexture->nWidth, pPersonalVeterancyStarTexture->nHeight );
+			star.sColor = FadeColor( nPersonalVeterancyStarColor, rect.sColor.a / 255.0f );
+			// Keep the first star anchored to the full bar as more ranks are earned.
+			for ( int i = 0; i < icon.nPersonalExpLevel; ++i )
+			{
+				personalVeterancyLayout.AddRect( star );
+				star.fX -= star.fSizeX + fPersonalVeterancyStarGapX;
+			}
+			fLevelupBottomY = star.fY - DEF_ICONS_ABOVE_Y;
+		}
+
+		// Show the general rank or new ability above the personal stars when both are present.
 		if ( icon.nIconLevelup >= 0 )
 		{
 			const SSingleIcon &baseIcon = singleIcons[icon.nIconLevelup];
 			rect.fSizeX = baseIcon.texCoords.x2 - baseIcon.texCoords.x1;
 			rect.fSizeY = baseIcon.texCoords.y2 - baseIcon.texCoords.y1;
 			rect.fX = fScrOffsetX + fHPBarLength - rect.fSizeX;
-			rect.fY = fIconsAboveOffsetY - rect.fSizeY;
+			rect.fY = fLevelupBottomY - rect.fSizeY;
 			rect.sTex.rcTexRect = baseIcon.texCoords;
 			rectLayout.rects.push_back( rect );
 		}
@@ -260,6 +302,7 @@ static std::vector<CVisObjIconsManager::SObjIcon> regenIcons( 256 );
 void CVisObjIconsManager::RegenerateAllIconsRects()
 {
 	rectLayout.rects.resize( 0 );
+	personalVeterancyLayout.RemoveAllRects();
 
 	regenIcons.resize( 0 );
 	for ( CObjIconsHash::const_iterator it = objIcons.begin(); it != objIcons.end(); ++it )
@@ -336,6 +379,7 @@ void CVisObjIconsManager::SetIcon( const SSceneObjIconInfo &iconInfo, const CVec
 	const int nCol = Clamp( Float2Int( iconInfo.fAlpha * 255.0f ), 0, 255 );
 	icon.nColor = ( nCol << 24 ) | ( nCol << 16 ) | ( nCol << 8 ) | ( nCol );
 	icon.nHPBarBaseLength = iconInfo.nHPBarBaseLength;
+	icon.nPersonalExpLevel = iconInfo.nPersonalExpLevel;
 
 	icon.hpBars.resize( 1 + (std::min<size_t>)( iconInfo.smallHitbars.size(), MAX_SMALL_HITBARS ) );
 	SObjIcon::SHPBar &hpBar = icon.hpBars[0];
@@ -429,6 +473,11 @@ void CVisObjIconsManager::DrawIcons()
 		CTRect<float> scrRect( CVec2( 0, 0 ), p2DView->GetViewportSize() );
 		//p2DView->CreateDynamicClearRects( rectLayout, CTPoint<float>( 0, 0 ), scrRect );
 		p2DView->CreateDynamicRects( pTexture, rectLayout, CTPoint<float>( 0, 0 ), scrRect );
+		if ( !personalVeterancyLayout.rects.empty() )
+		{
+			p2DView->CreateDynamicRects(
+					pPersonalVeterancyStarTexture, personalVeterancyLayout, CTPoint<float>( 0, 0 ), scrRect );
+		}
 	}
 }
 

@@ -125,6 +125,7 @@ int CArtillery::operator&( IBinSaver &f )
 
 	f.Add( 22, &lastCheckToInstall );
 	f.Add( 23, &behUpdateDuration );
+	f.Add( 24, &personalExperience );
 	return 0;
 }
 #ifndef _FINALRELEASE

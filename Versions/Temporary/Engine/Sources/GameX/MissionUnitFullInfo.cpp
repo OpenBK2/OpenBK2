@@ -14,7 +14,7 @@
 
 #include "GameX_export.h"
 
-#include <fmt/format.h>
+#include <fmt/xchar.h>
 
 const int SUPPLIES_COUNT = 1000; // CRAP - magic number
 const int SUPPLIES_COUNT_INFINITE = 1000000;
@@ -22,6 +22,141 @@ const int SUPPLIES_COUNT_INFINITE = 1000000;
 const int BASE_ID_3D_OBJECT = 10000;
 const int BASE_ID_3D_REINF = 20000;
 const int BASE_ID_3D_SUPER_WEAPON = 30000;
+
+namespace
+{
+
+constexpr int PERSONAL_VETERANCY_STAR_SLOTS = 4;
+
+const NDb::SPersonalExpLevels *GetPersonalVeterancyLevels( const NDb::SHPObjectRPGStats *pStats )
+{
+	if ( const auto *pMech = dynamic_cast<const NDb::SMechUnitRPGStats *>( pStats ) )
+	{
+		return pMech->pPersonalExpLevels.GetPtr();
+	}
+	if ( const auto *pSquad = dynamic_cast<const NDb::SSquadRPGStats *>( pStats ) )
+	{
+		return pSquad->pPersonalExpLevels.GetPtr();
+	}
+	return nullptr;
+}
+
+template <typename... TArgs>
+std::wstring FormatVeterancyText( const char *pszResource, const TArgs &...args )
+{
+	const std::wstring &wszFormat =
+			NText::GetText( fmt::format( "Other/Text/Game/PersonalVeterancy/{}.txt", pszResource ) );
+	if ( wszFormat.empty() )
+	{
+		return NStr::ToUnicode( fmt::format( "Missing text: PersonalVeterancy/{}", pszResource ) );
+	}
+	try
+	{
+		return fmt::vformat( fmt::wstring_view( wszFormat ), fmt::make_wformat_args( args... ) );
+	}
+	catch ( const fmt::format_error & )
+	{
+		// Show the affected resource without interrupting the mission UI.
+		return NStr::ToUnicode( fmt::format( "Invalid text: PersonalVeterancy/{}", pszResource ) );
+	}
+}
+
+std::wstring FormatPersonalVeterancyBonus( const NDb::SUnitStatsModifier *pBonus )
+{
+	if ( !pBonus )
+	{
+		return {};
+	}
+
+	using SModifier = NDb::SUnitStatsModifier;
+
+	struct SModifierLabel
+	{
+		const char *pszResource;
+		SModifier::SParameterModifier SModifier::*pMember;
+		int nBeneficialDirection;
+	};
+
+	// Lower values are beneficial for incoming damage, exposure, dispersion and delays.
+	static constexpr SModifierLabel modifierLabels[] = {
+		{ "Durability", &SModifier::durability, -1 },
+		{ "SmallAABBCoeff", &SModifier::smallAABBCoeff, -1 },
+		{ "Camouflage", &SModifier::camouflage, 1 },
+		{ "SightPower", &SModifier::sightPower, 1 },
+		{ "SightRange", &SModifier::sightRange, 1 },
+		{ "Speed", &SModifier::speed, 1 },
+		{ "RotateSpeed", &SModifier::rotateSpeed, 1 },
+		{ "WeaponDispersion", &SModifier::weaponDispersion, -1 },
+		{ "WeaponDamage", &SModifier::weaponDamage, 1 },
+		{ "WeaponPiercing", &SModifier::weaponPiercing, 1 },
+		{ "WeaponTrackDamageProb", &SModifier::weaponTrackDamageProb, 1 },
+		{ "WeaponRelaxTime", &SModifier::weaponRelaxTime, -1 },
+		{ "WeaponAimTime", &SModifier::weaponAimTime, -1 },
+		{ "WeaponShellSpeed", &SModifier::weaponShellSpeed, 1 },
+		{ "WeaponArea", &SModifier::weaponArea, 1 },
+		{ "WeaponArea2", &SModifier::weaponArea2, 1 },
+		{ "Cover", &SModifier::cover, -1 },
+	};
+
+	std::wstring wszBonus;
+	for ( const SModifierLabel &entry : modifierLabels )
+	{
+		const SModifier::SParameterModifier &parameter = pBonus->*entry.pMember;
+		const bool bHasAdd = parameter.fAddBonus != 0.0f;
+		const bool bHasMultiplier = parameter.fMultBonus != 1.0f;
+		if ( !bHasAdd && !bHasMultiplier && parameter.nZeroCount == 0 )
+		{
+			continue;
+		}
+
+		const double fMultiplierChange = static_cast<double>( parameter.fMultBonus ) - 1.0;
+		double fDirection = 0.0;
+		std::wstring wszChange;
+		if ( parameter.nZeroCount != 0 )
+		{
+			wszChange = FormatVeterancyText( "SetToZero" );
+			fDirection = -1.0;
+		}
+		else
+		{
+			std::wstring wszAdd;
+			if ( bHasAdd )
+			{
+				const bool bTime = entry.pMember == &SModifier::weaponRelaxTime || entry.pMember == &SModifier::weaponAimTime;
+				wszAdd = bTime ? FormatVeterancyText( "Seconds", parameter.fAddBonus / 1000.0 )
+				               : fmt::format( L"{:+}", parameter.fAddBonus );
+			}
+			const std::wstring wszPercent =
+					bHasMultiplier ? FormatVeterancyText( "Percent", fMultiplierChange * 100.0 ) : std::wstring();
+			if ( bHasAdd && bHasMultiplier )
+			{
+				// Addition comes first. The net change depends on the base stat.
+				wszChange = FormatVeterancyText( "Combined", wszAdd, wszPercent );
+			}
+			else
+			{
+				wszChange = bHasAdd ? wszAdd : wszPercent;
+				fDirection = bHasAdd ? parameter.fAddBonus : fMultiplierChange;
+			}
+		}
+
+		wszBonus += L"<br>";
+		const double fBenefit = fDirection * entry.nBeneficialDirection;
+		if ( fBenefit != 0.0 )
+		{
+			wszBonus += fBenefit > 0.0 ? L"<color=green>" : L"<color=red>";
+		}
+		wszBonus += FormatVeterancyText( entry.pszResource, wszChange );
+		if ( fBenefit != 0.0 )
+		{
+			// The text renderer keeps the color across line breaks.
+			wszBonus += L"<color=white>";
+		}
+	}
+	return wszBonus;
+}
+
+} // namespace
 
 // CMissionUnitFullInfo
 
@@ -81,6 +216,17 @@ void CMissionUnitFullInfo::InitPrivate( IWindow *_pInfo, IWindow *pAppearanceWnd
 	pArmorTopView = GetChildChecked<ITextView>( pArmorsWnd, "ArmorTop", true );
 
 	pHPView = GetChildChecked<ITextView>( pAppearanceWnd, "HPView", true );
+	if ( eType == ET_OBJECT && pAppearanceWnd )
+	{
+		pPersonalVeterancyView = pAppearanceWnd->GetChild( "PersonalVeterancy" );
+		if ( pPersonalVeterancyView )
+		{
+			// Older layouts and custom skins can omit the experience bar.
+			pPersonalVeterancyXPBar =
+					dynamic_cast<IProgressBar *>( pPersonalVeterancyView->GetChild( "PersonalVeterancyXPBar" ) );
+		}
+	}
+
 	pHPBarUnit = GetChildChecked<IProgressBar>( pAppearanceWnd, "HPBarUnit", true );
 	pHitbarPanel = GetChildChecked<IWindow>( pAppearanceWnd, "HitbarPanel", true );
 
@@ -243,6 +389,10 @@ void CMissionUnitFullInfo::HideSpecific()
 	{
 		pHitbarPanel->ShowWindow( false );
 	}
+	if ( pPersonalVeterancyView )
+	{
+		pPersonalVeterancyView->ShowWindow( false );
+	}
 	if ( pFuelPanel )
 	{
 		pFuelPanel->ShowWindow( false );
@@ -305,6 +455,8 @@ void CMissionUnitFullInfo::SetObject( CMapObj *pMO )
 
 	pBaseStats = pStats;
 	pSelStats = pStats;
+
+	UpdatePersonalVeterancyTooltips();
 
 	//	MakeName();
 	MakeMembers( &members );
@@ -1072,6 +1224,102 @@ void CMissionUnitFullInfo::ShowHP()
 	}
 }
 
+void CMissionUnitFullInfo::ShowPersonalVeterancy()
+{
+	if ( !pPersonalVeterancyView )
+	{
+		return;
+	}
+
+	SObjectStatus status;
+	if ( IsValid( pBaseMO ) && pBaseMO->IsFriend() )
+	{
+		pBaseMO->GetStatus( &status );
+	}
+
+	const NDb::SPersonalExpLevels *pLevels = GetPersonalVeterancyLevels( pBaseStats.GetPtr() );
+	if ( status.nPersonalExpLevel < 0 || !pLevels || pLevels->levels.empty() )
+	{
+		pPersonalVeterancyView->ShowWindow( false );
+		return;
+	}
+
+	const int nLevelCount = static_cast<int>( pLevels->levels.size() );
+	for ( int i = 1; i <= PERSONAL_VETERANCY_STAR_SLOTS; ++i )
+	{
+		IWindow *pStar = pPersonalVeterancyView->GetChild( fmt::format( "VeterancyStartStar{}", i ) );
+		if ( !pStar )
+		{
+			continue;
+		}
+
+		// The card reuses these slots when switching between units with different level counts.
+		const bool bHasLevel = i <= nLevelCount;
+		pStar->ShowWindow( bHasLevel );
+		if ( !bHasLevel )
+		{
+			continue;
+		}
+
+		IWindow *pActive = pStar->GetChild( "VeterancyStartActive" );
+		IWindow *pInactive = pStar->GetChild( "VeterancyStartInactive" );
+		if ( pActive && pInactive )
+		{
+			// Each star represents one promotion.
+			const bool bEarned = i <= status.nPersonalExpLevel;
+			pActive->ShowWindow( bEarned );
+			pInactive->ShowWindow( !bEarned );
+		}
+	}
+
+	if ( pPersonalVeterancyXPBar )
+	{
+		const int nRank = status.nPersonalExpLevel;
+		float fProgress = 1.0f;
+		if ( nRank < nLevelCount )
+		{
+			const float fPrevious = nRank == 0 ? 0.0f : pLevels->levels[nRank - 1].fExperience;
+			const float fNext = pLevels->levels[nRank].fExperience;
+			const float fInterval = fNext - fPrevious;
+			fProgress = fInterval > 0.0f ? ( status.fPersonalExperience - fPrevious ) / fInterval : 0.0f;
+		}
+		pPersonalVeterancyXPBar->SetPosition( fProgress );
+		pPersonalVeterancyXPBar->ShowWindow( true );
+	}
+
+	pPersonalVeterancyView->ShowWindow( true );
+}
+
+void CMissionUnitFullInfo::UpdatePersonalVeterancyTooltips()
+{
+	if ( !pPersonalVeterancyView )
+	{
+		return;
+	}
+
+	const NDb::SPersonalExpLevels *pLevels = GetPersonalVeterancyLevels( pBaseStats.GetPtr() );
+
+	for ( int i = 1; i <= PERSONAL_VETERANCY_STAR_SLOTS; ++i )
+	{
+		CWindow *pStar =
+				dynamic_cast<CWindow *>( pPersonalVeterancyView->GetChild( fmt::format( "VeterancyStartStar{}", i ) ) );
+		if ( !pStar )
+		{
+			continue;
+		}
+		if ( !pLevels || i > static_cast<int>( pLevels->levels.size() ) )
+		{
+			pStar->SetTooltip( L"" );
+			continue;
+		}
+
+		const std::wstring wszBonus = FormatPersonalVeterancyBonus( pLevels->levels[i - 1].pStatsBonus.GetPtr() );
+		std::wstring wszTooltip = FormatVeterancyText( "Rank", i );
+		wszTooltip += wszBonus.empty() ? L"<br>" + FormatVeterancyText( "NoChanges" ) : wszBonus;
+		pStar->SetTooltipAbove3D( wszTooltip );
+	}
+}
+
 void CMissionUnitFullInfo::ShowFuel()
 {
 	if ( fFuel == -1.0f )
@@ -1103,6 +1351,7 @@ void CMissionUnitFullInfo::ShowCurrent()
 	ShowArmor();
 	Show3DObjects();
 	ShowHP();
+	ShowPersonalVeterancy();
 	ShowFuel();
 }
 

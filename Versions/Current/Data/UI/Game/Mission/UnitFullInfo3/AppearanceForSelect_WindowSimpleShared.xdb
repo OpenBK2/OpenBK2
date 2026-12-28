@@ -3,6 +3,7 @@
 	<Crap>false</Crap>
 	<Children>
 		<Item href="AppearanceBlock_WindowSimple.xdb#xpointer(/WindowSimple)" />
+		<Item href="PersonalVeterancy_WindowSimple.xdb#xpointer(/WindowSimple)" />
 	</Children>
 	<Background href="" />
 	<Foreground href="" />

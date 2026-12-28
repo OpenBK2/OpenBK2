@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AIUnit.h"
+#include "UnitStatsModifiers.h"
 
 #include "AILogic_export.h"
 
@@ -23,6 +24,7 @@ class CMilitaryCar : public CAIUnit
 
 	ZDATA_( CAIUnit )
 	CDBPtr<SMechUnitRPGStats> pStats;
+	CPersonalExperience personalExperience;
 
 	// орудийные стволы
 	CPtr<CUnitGuns> pGuns;
@@ -62,6 +64,7 @@ public:
 		f.Add( 11, &boardOrder );
 		f.Add( 12, &bCanUnload );
 		f.Add( 13, &supportAAGuns );
+		f.Add( 14, &personalExperience );
 		return 0;
 	}
 
@@ -71,6 +74,11 @@ private:
 	const CVec2 GetPassengerCoordinates( const int n );
 
 protected:
+	void AwardPersonalExperience( float fReward ) override
+	{
+		personalExperience.Award( this, pStats->pPersonalExpLevels, fReward );
+	}
+
 	void InitGuns() override;
 
 	const class CUnitGuns *GetGuns() const override
@@ -114,6 +122,8 @@ public:
 	{
 		return pStats;
 	}
+
+	void GetRPGStats( struct SAINotifyRPGStats *pRPGStats ) override;
 
 	IStatesFactory *GetStatesFactory() const override = 0;
 
@@ -212,9 +222,7 @@ public:
 	const CVec3 GetHookPoint3D() const;
 
 	// killed: this unit + all units inside
-	void SendNTotalKilledUnits( const int nPlayerOfShoot,
-	                            NDb::EReinforcementType eKillerType,
-	                            NDb::EReinforcementType eDeadType ) override;
+	void SendNTotalKilledUnits( int nPlayerOfShoot, CAIUnit *pShotUnit ) override;
 	void LookForTarget( CAIUnit *pCurTarget,
 	                    const bool bDamageUpdated,
 	                    CAIUnit **pBestTarget,
