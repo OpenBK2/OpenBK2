@@ -81,6 +81,23 @@ enum EReplayUIEvent
 	RUIE_REINF_BUTTON = 9,
 	// nParam is visibility. The origin is normalized, the moving corner follows the cursor track.
 	RUIE_SELECTION_RECT = 10,
+	// nParam holds the visible overlays for the current selection.
+	RUIE_UNIT_AREAS = 11,
+	// One left click on a notification. Its camera movement is already in the camera track.
+	// A positive nParam identifies a dismissed button (creation index + 1), fX1 its notification type.
+	// fY1 suppresses the click sound for a right-click dismissal or silent restoration.
+	RUIE_NOTIFICATION_CLICK = 12,
+	// The resolved object shown in the hover panel, or -1 when the cursor left it.
+	RUIE_HOVER_OBJECT = 13,
+};
+
+// Distinguish a legacy track with no hover information from an explicitly empty hover.
+constexpr int REPLAY_HOVER_UNRECORDED = -2;
+
+enum EReplayUnitArea
+{
+	REPLAY_AREA_SHOOT = 1,
+	REPLAY_AREA_DETECTION = 2
 };
 
 // What the player saw and pointed at in one frame.
@@ -501,8 +518,21 @@ class CReplayUIPlayback
 	size_t nNext = 0;
 	bool bRestoreState = false;
 	SReplayUIEvent selectionRect;
+	// Older tracks have no overlay state. Leave the viewer's controls alone for them.
+	int nUnitAreas = -1;
+	int nHoverObject = REPLAY_HOVER_UNRECORDED;
 
 public:
+	int GetHoverObject() const
+	{
+		return nHoverObject;
+	}
+
+	int GetUnitAreas() const
+	{
+		return nUnitAreas;
+	}
+
 	const SReplayUIEvent &GetSelectionRect() const
 	{
 		return selectionRect;
@@ -514,6 +544,8 @@ public:
 		if ( !bFollowing )
 		{
 			selectionRect = {};
+			nUnitAreas = -1;
+			nHoverObject = REPLAY_HOVER_UNRECORDED;
 			bRestoreState = true;
 			return;
 		}
@@ -523,8 +555,21 @@ public:
 		{
 			bool bHaveReinf = false;
 			bool bHaveTab = false;
+			bool bHaveAreas = false;
+			nUnitAreas = -1;
+			nHoverObject = REPLAY_HOVER_UNRECORDED;
 			selectionRect = {};
-			for ( size_t i = nEnd; i > 0 && !( bHaveReinf && bHaveTab && selectionRect.nType ); --i )
+			// A skipped dismissal still affects the list when following resumes. Never replay its input or sound.
+			for ( size_t i = nEnd < nNext ? 0 : nNext; i < nEnd; ++i )
+			{
+				const auto &event = track.events[i];
+				if ( event.nType == RUIE_NOTIFICATION_CLICK && event.nParam > 0 )
+				{
+					pDue->push_back( event );
+					pDue->back().fY1 = 1.0f;
+				}
+			}
+			for ( size_t i = nEnd; i > 0; --i )
 			{
 				const SReplayUIEvent &event = track.events[i - 1];
 				if ( event.nType == RUIE_REINF_PANEL && !bHaveReinf )
@@ -541,6 +586,19 @@ public:
 				{
 					selectionRect = event;
 				}
+				else if ( event.nType == RUIE_UNIT_AREAS && !bHaveAreas )
+				{
+					nUnitAreas = event.nParam;
+					bHaveAreas = true;
+				}
+				else if ( event.nType == RUIE_HOVER_OBJECT && nHoverObject == REPLAY_HOVER_UNRECORDED )
+				{
+					nHoverObject = event.nParam;
+				}
+				if ( bHaveReinf && bHaveTab && selectionRect.nType && bHaveAreas && nHoverObject != REPLAY_HOVER_UNRECORDED )
+				{
+					break;
+				}
 			}
 			bRestoreState = false;
 		}
@@ -553,6 +611,14 @@ public:
 				if ( event.nType == RUIE_SELECTION_RECT )
 				{
 					selectionRect = event;
+				}
+				else if ( event.nType == RUIE_UNIT_AREAS )
+				{
+					nUnitAreas = event.nParam;
+				}
+				else if ( event.nType == RUIE_HOVER_OBJECT )
+				{
+					nHoverObject = event.nParam;
 				}
 				else
 				{

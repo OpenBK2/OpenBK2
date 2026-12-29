@@ -577,11 +577,6 @@ void CSelector::SetPreselection( CMapObj *_pMO )
 		}
 	}
 
-	if ( pPreselectedObject == pMO )
-	{
-		return;
-	}
-
 	// show squad or served gun for infantry
 	if ( pMO && pMO->GetTypeID() == NDb::SInfantryRPGStats::typeID )
 	{
@@ -601,6 +596,17 @@ void CSelector::SetPreselection( CMapObj *_pMO )
 		}
 	}
 
+	SetPreselectedObject( pMO );
+}
+
+void CSelector::SetPreselectedObject( CMapObj *pMO )
+{
+	// The replay stores the same resolved squad, gun or vehicle that the panel actually displayed.
+	if ( pPreselectedObject == pMO )
+	{
+		return;
+	}
+	bNeedUpdatePreselectedObject = false;
 	if ( pMO )
 	{
 		NInput::PostEvent( "mission_preselect_mode", 0, 0 );
@@ -744,7 +750,10 @@ void CSelector::Segment()
 	if ( bNeedUpdatePreselectedObject )
 	{
 		bNeedUpdatePreselectedObject = false;
-		NInput::PostEvent( "mission_update_unit_stats", pPreselectedObject->GetID(), 0 );
+		if ( IsValid( pPreselectedObject ) )
+		{
+			NInput::PostEvent( "mission_update_unit_stats", pPreselectedObject->GetID(), 0 );
+		}
 	}
 	if ( bNeedUpdateSelectionInterior )
 	{

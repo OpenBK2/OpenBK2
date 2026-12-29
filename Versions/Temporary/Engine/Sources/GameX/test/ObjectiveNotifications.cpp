@@ -572,6 +572,30 @@ TEST_F( ObjectiveNotifications, SaveLoadRetainsPinsAndHiddenPostfixes )
 	EXPECT_EQ( ReadNotifications().events.back()->wszText, L"Objective: Hold the \u017d bridge - 20" );
 }
 
+TEST_F( ObjectiveNotifications, ReplayDismissesOnlyTheMatchingNotificationInstance )
+{
+	IVisualNotifications::SEventParams transient;
+	transient.eEventType = NDb::NEVT_OBJECTIVE_RECEIVED;
+	notifications->OnEvent( transient );
+	notifications->OnEvent( transient );
+	notifications->OnEvent( transient );
+	auto state = ReadNotifications();
+	ASSERT_EQ( state.events.size(), 3u );
+	const std::string first = state.events.front()->szName;
+	const auto closed = notifications->OnBtn( state.events.back()->szName, false );
+	ASSERT_GT( closed.nButton, 1 );
+	EXPECT_EQ( closed.eType, transient.eEventType );
+	// The second of three consecutive instances is still present.
+	const int nSecond = closed.nButton - 1;
+	notifications->DismissReplayButton( nSecond, NDb::NEVT_PLAYER_ELIMINATED );
+	ASSERT_EQ( ReadNotifications().events.size(), 2u );
+	notifications->DismissReplayButton( nSecond, closed.eType );
+	notifications->DismissReplayButton( nSecond, closed.eType );
+	state = ReadNotifications();
+	ASSERT_EQ( state.events.size(), 1u );
+	EXPECT_EQ( state.events.front()->szName, first );
+}
+
 TEST_F( ObjectiveNotifications, PinnedEntriesSurviveNotificationCapacityRemoval )
 {
 	notifications->KeepObjectiveNotified( 0, true );

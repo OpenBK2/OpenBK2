@@ -29,6 +29,8 @@ class CReplayCameraView
 	int nPreviousTime = 0;
 	SReplayViewFrame previous;
 	SReplayUIEvent recordedRect;
+	int nRecordedUnitAreas = -1;
+	int nRecordedHover = REPLAY_HOVER_UNRECORDED;
 	bool bCheckedRect = false;
 	CPtr<ISelection> pSelectionWindow;
 	bool bCheckedWindow = false;
