@@ -130,6 +130,8 @@ private:
 	bool bDetectionAreasShown = false;
 	SShootAreas detectionAreas;
 	void UpdateDetectionAreas();
+	void SetShootAreasShown( bool bShow );
+	void ShowDetectionAreas();
 	void HideDetectionAreas();
 
 	SMapCommandAck mapCommandAck;
@@ -161,6 +163,7 @@ private:
 	std::vector<int> uiVisSelections; // don't save
 	// Pending feedback is transient. Only the recorded track is saved.
 	std::vector<NGameX::SReplayUIEvent> replayUIEvents;
+	bool bReplayHover = false;
 
 	typedef det_map<int, CPtr<CMapObj>> CObjMap;
 	CObjMap ownAvia;
@@ -528,6 +531,14 @@ public:
 	// that are gone are skipped. Only what changes is touched, so the selection
 	// acknowledgement plays for what was added, the way it did for the player.
 	void ApplyReplaySelection( const std::vector<int> &ids );
+	int GetUnitAreaMask() const;
+	void ApplyReplayUnitAreas( int nMask );
+	void ApplyReplayHover( int nID );
+
+	int GetHoverObjectID() const
+	{
+		return pSelector->GetPreselectedID();
+	}
 
 	//
 	void GetSelectionActions( CUserActions *pActions )

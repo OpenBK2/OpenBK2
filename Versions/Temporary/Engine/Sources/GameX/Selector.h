@@ -359,6 +359,12 @@ public:
 	}
 
 	void SetPreselection( CMapObj *pMO );
+	void SetPreselectedObject( CMapObj *pMO );
+
+	int GetPreselectedID() const
+	{
+		return IsValid( pPreselectedObject ) ? pPreselectedObject->GetID() : -1;
+	}
 
 	void AssignSelectionToGroup( int nIndex );
 	void AssignGroupToSelection( int nIndex, bool bAddToCurrent );

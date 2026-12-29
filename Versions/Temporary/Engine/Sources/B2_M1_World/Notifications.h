@@ -99,7 +99,18 @@ struct IVisualNotifications : public CObjectBase
 
 	virtual void Step( const NTimer::STime nDeltaTime, bool bAppActive ) = 0;
 
-	virtual void OnBtn( const std::string &szSender, bool bRightBtn ) {}
+	struct SButtonDismissal
+	{
+		int nButton = 0; // Creation index + 1. Zero means the notification stayed open.
+		NDb::ENotificationEventType eType{};
+	};
+
+	virtual SButtonDismissal OnBtn( const std::string &szSender, bool bRightBtn )
+	{
+		return {};
+	}
+
+	virtual void DismissReplayButton( int nButton, int nType ) {}
 
 	virtual void OnEvent( const SEventParams &params ) {}
 

@@ -41,7 +41,7 @@ const float KEY_OBJECT_TEXTURE_POINT_X = 8.0f;
 const float KEY_OBJECT_TEXTURE_POINT_Y = 6.0f;
 
 const int EVENT_ITEMS_INTERVAL = 5;
-const char *EVENT_NAME_PREFIX = "Btn";
+constexpr char EVENT_NAME_PREFIX[] = "Btn";
 
 const int CLIENT_UNIQUE_ID_MAP_POINTER = -10000; // look for other CLIENT_UNIQUE_ID_xxx (криво, но менять поздно)
 
@@ -862,7 +862,7 @@ void CVisualNotifications::UpdateMarkers()
 	pMiniMap->SetMarkers( markers );
 }
 
-void CVisualNotifications::OnBtn( const std::string &szSender, bool bRightBtn )
+IVisualNotifications::SButtonDismissal CVisualNotifications::OnBtn( const std::string &szSender, bool bRightBtn )
 {
 	for ( std::list<CObj<SEvent>>::iterator it = events.begin(); it != events.end(); ++it )
 	{
@@ -870,35 +870,46 @@ void CVisualNotifications::OnBtn( const std::string &szSender, bool bRightBtn )
 
 		if ( pEvent->szName == szSender )
 		{
-			if ( bRightBtn )
+			bool bErase = !pEvent->bPersistentObjective;
+			if ( !bRightBtn )
 			{
-				if ( pEvent->bPersistentObjective )
-				{
-					return;
-				}
+				EventLeftClick( pEvent, &bErase );
+			}
+			if ( bErase )
+			{
+				// The generated button name survives saves and remains unique after list reordering.
+				const SButtonDismissal closed{ NStr::ToInt( szSender.c_str() + sizeof( EVENT_NAME_PREFIX ) - 1 ) + 1,
+				                               pEvent->pDBEvent->eType };
 				if ( pParent )
 				{
 					pParent->RemoveChild( pEvent->pItemWnd );
 				}
 				events.erase( it );
 				RearrangeEvents();
+				return closed;
 			}
-			else
-			{
-				bool bErase;
-				EventLeftClick( *it, &bErase );
-				if ( bErase )
-				{
-					if ( pParent )
-					{
-						pParent->RemoveChild( pEvent->pItemWnd );
-					}
-					events.erase( it );
-					RearrangeEvents();
-				}
-			}
+			break;
+		}
+	}
+	return {};
+}
 
-			return;
+void CVisualNotifications::DismissReplayButton( int nButton, int nType )
+{
+	const std::string szName = fmt::format( "{}{}", EVENT_NAME_PREFIX, nButton - 1 );
+	for ( auto it = events.begin(); it != events.end(); ++it )
+	{
+		SEvent *pEvent = *it;
+		if ( pEvent->szName == szName && pEvent->pDBEvent->eType == nType && !pEvent->bPersistentObjective )
+		{
+			// Only remove the item. EventLeftClick also moves the camera and can open dialogs.
+			if ( pParent )
+			{
+				pParent->RemoveChild( pEvent->pItemWnd );
+			}
+			events.erase( it );
+			RearrangeEvents();
+			break;
 		}
 	}
 }

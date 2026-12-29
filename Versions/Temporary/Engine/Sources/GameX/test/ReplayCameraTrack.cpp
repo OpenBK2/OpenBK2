@@ -428,6 +428,97 @@ TEST( ReplayCameraTrack, ReattachingRestoresOnlyTheLatestPanelStates )
 	EXPECT_EQ( due.front().nParam, 12 );
 }
 
+TEST( ReplayCameraTrack, UnitAreasRestoreBothHeldKeysAndReleaseIndependently )
+{
+	SReplayCameraTrack track;
+	const int both = NGameX::REPLAY_AREA_SHOOT | NGameX::REPLAY_AREA_DETECTION;
+	track.RecordEvent( 10, { NGameX::RUIE_UNIT_AREAS, NGameX::REPLAY_AREA_SHOOT } );
+	track.RecordEvent( 10, { NGameX::RUIE_UNIT_AREAS, both } );
+	track.RecordEvent( 20, { NGameX::RUIE_UNIT_AREAS, NGameX::REPLAY_AREA_DETECTION } );
+	track.RecordEvent( 30, { NGameX::RUIE_UNIT_AREAS, 0 } );
+	NGameX::CReplayUIPlayback playback;
+	std::vector<NGameX::SReplayUIEvent> due;
+	playback.Advance( track, 10, true, &due );
+	EXPECT_EQ( playback.GetUnitAreas(), both );
+	playback.Advance( track, 11, false, &due );
+	EXPECT_EQ( playback.GetUnitAreas(), -1 );
+	playback.Advance( track, 15, true, &due );
+	EXPECT_EQ( playback.GetUnitAreas(), both );
+	EXPECT_TRUE( due.empty() );
+	playback.Advance( track, 20, true, &due );
+	EXPECT_EQ( playback.GetUnitAreas(), NGameX::REPLAY_AREA_DETECTION );
+	playback.Advance( track, 30, true, &due );
+	EXPECT_EQ( playback.GetUnitAreas(), 0 );
+	playback.Advance( track, 0, true, &due );
+	EXPECT_EQ( playback.GetUnitAreas(), -1 );
+}
+
+TEST( ReplayCameraTrack, NotificationClicksPlayOnceAndOnlyWhileFollowing )
+{
+	SReplayCameraTrack track;
+	for ( int nTime : { 10, 20, 30 } )
+	{
+		track.RecordEvent( nTime, { NGameX::RUIE_NOTIFICATION_CLICK } );
+	}
+	NGameX::CReplayUIPlayback playback;
+	std::vector<NGameX::SReplayUIEvent> due;
+	playback.Advance( track, 10, true, &due );
+	ASSERT_EQ( due.size(), 1u );
+	EXPECT_EQ( due.front().nType, NGameX::RUIE_NOTIFICATION_CLICK );
+	playback.Advance( track, 10, true, &due );
+	EXPECT_TRUE( due.empty() );
+	playback.Advance( track, 20, false, &due );
+	EXPECT_TRUE( due.empty() );
+	playback.Advance( track, 25, true, &due );
+	EXPECT_TRUE( due.empty() );
+	playback.Advance( track, 30, true, &due );
+	ASSERT_EQ( due.size(), 1u );
+	EXPECT_EQ( due.front().nType, NGameX::RUIE_NOTIFICATION_CLICK );
+}
+
+TEST( ReplayCameraTrack, ReattachingAppliesSkippedDismissalsSilentlyAndRestoresHover )
+{
+	SReplayCameraTrack track;
+	track.RecordEvent( 0, { NGameX::RUIE_HOVER_OBJECT, -1 } );
+	track.RecordEvent( 5, { NGameX::RUIE_HOVER_OBJECT, 17 } );
+	track.RecordEvent( 6, { NGameX::RUIE_NOTIFICATION_CLICK, 4, 2.0f } );
+	track.RecordEvent( 7, { NGameX::RUIE_NOTIFICATION_CLICK } ); // Legacy sound-only click.
+	track.RecordEvent( 8, { NGameX::RUIE_HOVER_OBJECT, 31 } );
+	track.RecordEvent( 9, { NGameX::RUIE_HOVER_OBJECT, -1 } );
+	NGameX::CReplayUIPlayback playback;
+	std::vector<NGameX::SReplayUIEvent> due;
+	playback.Advance( track, 5, true, &due );
+	EXPECT_EQ( playback.GetHoverObject(), 17 );
+	playback.Advance( track, 6, false, &due );
+	EXPECT_EQ( playback.GetHoverObject(), NGameX::REPLAY_HOVER_UNRECORDED );
+	playback.Advance( track, 8, true, &due );
+	EXPECT_EQ( playback.GetHoverObject(), 31 );
+	ASSERT_EQ( due.size(), 1u );
+	EXPECT_EQ( due.front().nParam, 4 );
+	EXPECT_EQ( due.front().fX1, 2.0f );
+	EXPECT_EQ( due.front().fY1, 1.0f );
+	playback.Advance( track, 9, true, &due );
+	EXPECT_EQ( playback.GetHoverObject(), -1 );
+	EXPECT_TRUE( due.empty() );
+	playback.Advance( track, 9, false, &due );
+	playback.Advance( track, 9, true, &due );
+	EXPECT_TRUE( due.empty() );
+}
+
+TEST( ReplayCameraTrack, OlderTrackLeavesViewerAreaControlsAvailable )
+{
+	SReplayCameraTrack track;
+	track.RecordEvent( 5, { NGameX::RUIE_ACTION_TAB, 2 } );
+	NGameX::CReplayUIPlayback playback;
+	std::vector<NGameX::SReplayUIEvent> due;
+	playback.Advance( track, 0, false, &due );
+	playback.Advance( track, 10, true, &due );
+	EXPECT_EQ( playback.GetUnitAreas(), -1 );
+	EXPECT_EQ( playback.GetHoverObject(), NGameX::REPLAY_HOVER_UNRECORDED );
+	ASSERT_EQ( due.size(), 1u );
+	EXPECT_EQ( due.front().nType, NGameX::RUIE_ACTION_TAB );
+}
+
 TEST( ReplayCameraTrack, SelectionRectSurvivesReattachingMidDragWithoutReplayingInput )
 {
 	SReplayCameraTrack track;

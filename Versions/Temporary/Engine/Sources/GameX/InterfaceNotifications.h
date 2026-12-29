@@ -145,7 +145,7 @@ private:
 	CPtr<IWindow> pItemTemplateWnd;
 
 	std::list<CObj<SEvent>> events;
-	int nFreeEvent;
+	int nFreeEvent = 0;
 	int nMaxEventCount;
 	int nEventItemHeight;
 	int nEventBottom;
@@ -275,7 +275,8 @@ public:
 	bool Notify( EVisualNotification eType, CMapObj *pMO ) override;
 	void Step( const NTimer::STime nDeltaGameTime, bool bAppActive ) override;
 
-	void OnBtn( const std::string &szSender, bool bRightBtn ) override;
+	SButtonDismissal OnBtn( const std::string &szSender, bool bRightBtn ) override;
+	void DismissReplayButton( int nButton, int nType ) override;
 
 	void OnEvent( const SEventParams &params ) override;
 	void OnRemoveEvent( NDb::ENotificationEventType eEventType, int nID ) override;

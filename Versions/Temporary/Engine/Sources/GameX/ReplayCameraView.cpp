@@ -175,6 +175,19 @@ void CReplayCameraView::Step( CCommandsHistory *pHistory,
 		{
 			pHistory->GetCameraTrack().RecordEvent( nTime, event );
 		}
+		// Sample the visible state, including clears on focus loss and the first frame after a load.
+		const int nAreas = pWorld->GetUnitAreaMask();
+		if ( nAreas != nRecordedUnitAreas )
+		{
+			pHistory->GetCameraTrack().RecordEvent( nTime, { RUIE_UNIT_AREAS, nAreas } );
+			nRecordedUnitAreas = nAreas;
+		}
+		const int nHover = pWorld->GetHoverObjectID();
+		if ( nHover != nRecordedHover )
+		{
+			pHistory->GetCameraTrack().RecordEvent( nTime, { RUIE_HOVER_OBJECT, nHover } );
+			nRecordedHover = nHover;
+		}
 	}
 
 	// A script movie drives the camera itself, in the recording and in the
@@ -295,7 +308,12 @@ void CReplayCameraView::Play( const SReplayCameraTrack &track,
 
 	const bool bWasFollowing = bFollowing;
 	bFollowing = bCanFollow && bFollow;
+	const bool bHadAreas = playback.GetUnitAreas() >= 0;
 	playback.Advance( track, nTime, bFollowing, pInterfaceEvents );
+	if ( pWorld && bHadAreas && playback.GetUnitAreas() < 0 )
+	{
+		pWorld->ApplyReplayUnitAreas( 0 );
+	}
 	if ( !bFollowing )
 	{
 		HidePointer();
@@ -307,6 +325,10 @@ void CReplayCameraView::Play( const SReplayCameraTrack &track,
 			pWorld->ClearReplayMarkers();
 		}
 		HideSelection( pWorld );
+		if ( bWasFollowing && pWorld )
+		{
+			pWorld->ApplyReplayHover( REPLAY_HOVER_UNRECORDED );
+		}
 		return;
 	}
 
@@ -314,6 +336,14 @@ void CReplayCameraView::Play( const SReplayCameraTrack &track,
 	// screen edge do not move a camera that is about to be put back.
 	SetLocked( true );
 	PlaySelection( track, pWorld, nTime );
+	if ( pWorld )
+	{
+		pWorld->ApplyReplayHover( playback.GetHoverObject() );
+	}
+	if ( pWorld && playback.GetUnitAreas() >= 0 )
+	{
+		pWorld->ApplyReplayUnitAreas( playback.GetUnitAreas() );
+	}
 	SReplayViewFrame frame;
 	if ( bScriptMovie || !track.Sample( nTime, &frame ) )
 	{

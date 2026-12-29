@@ -955,8 +955,57 @@ void CWorldClient::ApplyReplaySelection( const std::vector<int> &ids )
 		// As Select does, not DoneSelection, which would also close the
 		// reinforcement panel and reset the cursor's action.
 		pSelector->UpdateSelection( true, false );
+		// A held firing overlay follows the recorded selection even without another key transition.
+		if ( bAreasShown )
+		{
+			Scene()->ClearMarkers( ESMT_SHOOT_AREA, -1 );
+			pSelector->SetShowAreas( ACTION_NOTIFY_SHOOT_AREA, true );
+		}
+		UpdateDetectionAreas();
 	}
 	pSelector->SetApplyingReplay( false );
+}
+
+int CWorldClient::GetUnitAreaMask() const
+{
+	return ( bAreasShown ? NGameX::REPLAY_AREA_SHOOT : 0 ) | ( bDetectionAreasShown ? NGameX::REPLAY_AREA_DETECTION : 0 );
+}
+
+void CWorldClient::ApplyReplayHover( int nID )
+{
+	if ( nID == NGameX::REPLAY_HOVER_UNRECORDED )
+	{
+		if ( bReplayHover )
+		{
+			bReplayHover = false;
+			pSelector->SetPreselection( bActive ? PickTopMapObj( Cursor()->GetPos() ) : nullptr );
+		}
+		return;
+	}
+	bReplayHover = true;
+	CMapObj *pObject = nID >= 0 ? GetMapObj( nID ) : nullptr;
+	pSelector->SetPreselectedObject( pObject && pObject->IsVisible() ? pObject : nullptr );
+}
+
+void CWorldClient::ApplyReplayUnitAreas( int nMask )
+{
+	const bool bShoot = ( nMask & NGameX::REPLAY_AREA_SHOOT ) != 0;
+	if ( bShoot != bAreasShown )
+	{
+		SetShootAreasShown( bShoot );
+	}
+	const bool bDetection = ( nMask & NGameX::REPLAY_AREA_DETECTION ) != 0;
+	if ( bDetection != bDetectionAreasShown )
+	{
+		if ( bDetection )
+		{
+			ShowDetectionAreas();
+		}
+		else
+		{
+			HideDetectionAreas();
+		}
+	}
 }
 
 void CWorldClient::DeSelect( CMapObj *pMapObj )
@@ -1985,13 +2034,9 @@ void CWorldClient::DoMouseMove( const CVec2 &vPos )
 	}
 
 	// preselection: show info about the object under cursor
-	if ( bActive )
+	if ( !bReplayHover )
 	{
-		pSelector->SetPreselection( PickTopMapObj( vPos ) );
-	}
-	else
-	{
-		pSelector->SetPreselection( 0 );
+		pSelector->SetPreselection( bActive ? PickTopMapObj( vPos ) : nullptr );
 	}
 
 	switch ( eBuildObjectState )
@@ -2078,7 +2123,10 @@ void CWorldClient::OnLeave()
 {
 	bActive = false;
 	SetCursor( GetForcedAction() );
-	pSelector->SetPreselection( 0 );
+	if ( !bReplayHover )
+	{
+		pSelector->SetPreselection( 0 );
+	}
 }
 
 void CWorldClient::OnEnter()
@@ -2279,15 +2327,22 @@ void CWorldClient::GetOwnAvia( std::vector<CMapObj *> *pObjects ) const
 
 void CWorldClient::MsgAreasUp( const SGameMessage &msg )
 {
-	pSelector->SetShowAreas( ACTION_NOTIFY_SHOOT_AREA, false );
-	Scene()->ClearMarkers( ESMT_SHOOT_AREA, -1 );
-	bAreasShown = false;
+	SetShootAreasShown( false );
 }
 
 void CWorldClient::MsgAreasDown( const SGameMessage &msg )
 {
-	pSelector->SetShowAreas( ACTION_NOTIFY_SHOOT_AREA, true );
-	bAreasShown = true;
+	SetShootAreasShown( true );
+}
+
+void CWorldClient::SetShootAreasShown( bool bShow )
+{
+	bAreasShown = bShow;
+	pSelector->SetShowAreas( ACTION_NOTIFY_SHOOT_AREA, bShow );
+	if ( !bShow )
+	{
+		Scene()->ClearMarkers( ESMT_SHOOT_AREA, -1 );
+	}
 }
 
 void CWorldClient::MsgRangesUp( const SGameMessage &msg )
@@ -2299,13 +2354,18 @@ void CWorldClient::MsgRangesUp( const SGameMessage &msg )
 
 void CWorldClient::MsgDetectionAreasDown( const SGameMessage &msg )
 {
-	bDetectionAreasShown = true;
-	UpdateDetectionAreas();
+	ShowDetectionAreas();
 }
 
 void CWorldClient::MsgDetectionAreasUp( const SGameMessage &msg )
 {
 	HideDetectionAreas();
+}
+
+void CWorldClient::ShowDetectionAreas()
+{
+	bDetectionAreasShown = true;
+	UpdateDetectionAreas();
 }
 
 void CWorldClient::HideDetectionAreas()

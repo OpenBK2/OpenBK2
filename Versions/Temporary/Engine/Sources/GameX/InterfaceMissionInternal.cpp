@@ -2342,6 +2342,17 @@ void CInterfaceMission::PlayReplayInterface( const NGameX::SReplayUIEvent &event
 {
 	switch ( event.nType )
 	{
+		case NGameX::RUIE_NOTIFICATION_CLICK:
+			// The click may have dismissed the notification. The screen can play the same sound.
+			if ( event.fY1 == 0.0f )
+			{
+				PlayButtonClickSound( GetScreen() );
+			}
+			if ( pNotifications && event.nParam > 0 && event.fX1 >= 0 && event.fX1 < NDb::NEVT_COUNT )
+			{
+				pNotifications->DismissReplayButton( event.nParam, static_cast<int>( event.fX1 ) );
+			}
+			break;
 		case NGameX::RUIE_ACTION_BUTTON:
 		case NGameX::RUIE_REINF_BUTTON:
 		{
@@ -2423,7 +2434,29 @@ void CInterfaceMission::StepReplayView()
 			nReplayTab = -1;
 		}
 	}
-	else if ( pActionTab && nReplayTab >= 0 && pActionTab->GetActive() != nReplayTab )
+	if ( pHistory->IsPlayingReplay() && pReinf )
+	{
+		// Both viewer clicks and recorded selections show the contents without entering reinforcement targeting mode.
+		const bool bShowContents = pReinf->IsOpen() && pReinf->GetSelected() != NDb::_RT_NONE;
+		const bool bContentsTab = pMultiFunctionTab && pMultiFunctionTab->GetActive() == TAB_REINF_SELECT;
+		const bool bAppearanceTab = pAppearanceTab && pAppearanceTab->GetActive() == TAB_APPEARANCE_REINF;
+		if ( bShowContents )
+		{
+			if ( pMultiFunctionTab && !bContentsTab )
+			{
+				pMultiFunctionTab->SetActive( TAB_REINF_SELECT );
+			}
+			if ( pAppearanceTab && !bAppearanceTab )
+			{
+				pAppearanceTab->SetActive( TAB_APPEARANCE_REINF );
+			}
+		}
+		else if ( bContentsTab || bAppearanceTab )
+		{
+			UpdateSelectMode();
+		}
+	}
+	if ( replayCamera.IsFollowing() && pActionTab && nReplayTab >= 0 && pActionTab->GetActive() != nReplayTab )
 	{
 		// Selection refreshes can reset the visible tab between recorded changes.
 		pActionTab->SetActive( nReplayTab );
@@ -4588,7 +4621,14 @@ bool CInterfaceMission::OnNewActionButtonRightClick( const std::string &szSender
 
 bool CInterfaceMission::OnNotificationEventBtn( const std::string &szSender, bool bRightBtn )
 {
-	pNotifications->OnBtn( szSender, bRightBtn );
+	const auto closed = pNotifications->OnBtn( szSender, bRightBtn );
+	if ( !bRightBtn || closed.nButton > 0 )
+	{
+		pWorld->QueueReplayUIEvent( { NGameX::RUIE_NOTIFICATION_CLICK,
+		                              closed.nButton,
+		                              static_cast<float>( closed.eType ),
+		                              bRightBtn ? 1.0f : 0.0f } );
+	}
 
 	return true;
 }
