@@ -265,6 +265,7 @@ namespace
 
 	const NResources::SMenuItem MENU_IDM_MAPINFO_5[] =
 	{
+		{ "Fill Selected Cliff", ID_TOOLS_FILL_SELECTED_CLIFF, nullptr, 0 },
 		{ "Create Script Path Points", ID_TOOLS_CREATE_SCRIPT_PATH_POINTS, nullptr, 0 },
 		{ nullptr, 0, nullptr, 0 },
 		{ "De&bug Check Map", ID_TOOLS_DEBUG_CHECK_MAP, nullptr, 0 },

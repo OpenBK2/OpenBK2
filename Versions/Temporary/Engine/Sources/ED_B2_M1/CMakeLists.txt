@@ -25,6 +25,7 @@ set(SOURCES
     CF_SceneB2.cpp
     ChapterExporter.cpp
     ClientGameConstsExporter.cpp
+    CliffFill.cpp
     CoastState.cpp
     CragState.cpp
     dbadvclipboard.cll

@@ -2,6 +2,7 @@
 
 #include "AIGeneralState.h"
 #include "CameraPositionState.h"
+#include "CliffFill.h"
 #include "EditorMethods.h"
 #include "EditorScene.h"
 #include "FieldState.h"
@@ -26,8 +27,12 @@
 #include "ScriptCameraState.h"
 #include "ScriptPathPointsState.h"
 #include "SimpleObjectInfoData.h"
+#include "Stats_B2_M1/Vis2AI.h"
 #include "UnitStartCmdState.h"
 #include "VSOMultiState.h"
+
+#include <algorithm>
+#include <vector>
 
 #include <fmt/format.h>
 
@@ -218,6 +223,112 @@ CMapInfoState::CMapInfoState( CMapInfoEditor *_pMapInfoEditor )
 	}
 	// Keep temporary tools outside IS_COUNT so palette indices and saved settings stay stable.
 	nScriptPathInputState = AddInputState( new CScriptPathPointsState() );
+}
+
+CCragState *CMapInfoState::GetSelectedCliff()
+{
+	// Only the active palette owns a selection. Other spline types can reuse the same ID.
+	auto *pObjects = dynamic_cast<CMultiInputState *>( GetActiveInputState() );
+	auto *pSplines = pObjects ? dynamic_cast<CVSOMultiState *>( pObjects->GetActiveInputState() ) : nullptr;
+	auto *pCliff = pSplines ? dynamic_cast<CCragState *>( pSplines->GetActiveInputState() ) : nullptr;
+	if ( !pCliff || pCliff->GetSelectedVSOID() == INVALID_NODE_ID )
+	{
+		return nullptr;
+	}
+	return pCliff->GetVSO( pCliff->GetSelectedVSOID(), nullptr ) ? pCliff : nullptr;
+}
+
+void CMapInfoState::RefreshCliffSelection( int nID )
+{
+	// Escape must restore the latest heights, including after undo and redo.
+	CCragState *pCliff = GetSelectedCliff();
+	if ( pCliff && pCliff->GetSelectedVSOID() == nID )
+	{
+		pCliff->BeginSelectionEdit();
+	}
+}
+
+bool CMapInfoState::FillSelectedCliff()
+{
+	CCragState *pCliff = GetSelectedCliff();
+	IEditorScene *pScene = EditorScene();
+	ITerraManager *pTerrain = pScene ? pScene->GetTerraManager() : nullptr;
+	if ( !pCliff || !pTerrain )
+	{
+		return false;
+	}
+
+	// A dragged cliff is only a preview until confirmed. Commit it as its own undo step
+	// before reading the generated face, then keep the cliff selected for further edits.
+	const int nID = pCliff->GetSelectedVSOID();
+	if ( pCliff->HasPendingEdit() )
+	{
+		auto &points = pCliff->GetVSO( nID, nullptr )->points;
+		if ( points.size() < 2 )
+		{
+			return false;
+		}
+		points.front().vPos.z = 0.0f;
+		points.back().vPos.z = 0.0f;
+		pCliff->UpdateVSO( nID, CVSOState::UT_FINISH, CVSOManager::SVSOSelection::ST_UNKNOWN, 0 );
+		pCliff->BeginSelectionEdit();
+	}
+
+	const STerrainInfo *pInfo = pTerrain->GetTerraInfo();
+	CArray2D<float> brush;
+	CTPoint<int> center;
+	std::vector<float> baseRises;
+	if ( !pInfo || !NCliffFill::BuildBrush( *pInfo, nID, &brush, &center, &baseRises ) )
+	{
+		return true;
+	}
+
+	// Undoing a deletion can append the selection to the collector in a different
+	// order from the map record. Resolve the property index in the record itself.
+	const auto &crags = pMapInfoEditor->pMapInfo->crags;
+	const auto it = std::find_if( crags.begin(), crags.end(), [nID]( const auto &v ) { return v.nVSOID == nID; } );
+	if ( it == crags.end() )
+	{
+		return false;
+	}
+	const int nIndex = int( it - crags.begin() );
+	const auto *pOriginal = pCliff->GetVSO( nID, nullptr );
+	CPtr<CMapInfoController> pController = pMapInfoEditor->CreateController();
+	if ( !pController || !pOriginal || !pOriginal->pDescriptor || pOriginal->points.size() != baseRises.size() )
+	{
+		return false;
+	}
+
+	// CragsBuilder reverses the samples of right-sided cliffs. Only change the
+	// relative height, leaving the authored curve, width and border jitter intact.
+	const auto *pDesc = static_cast<const NDb::SCragDesc *>( pOriginal->pDescriptor.GetPtr() );
+	NDb::SVSOInstance updated = *pOriginal;
+	for ( size_t i = 0; i < baseRises.size(); ++i )
+	{
+		const float fRise = baseRises[pDesc->bLeftSided ? i : baseRises.size() - 1 - i];
+		if ( fRise <= 0.0f )
+		{
+			continue;
+		}
+		updated.points[i].vPos.z -= Vis2AIFast( fRise );
+		if ( !pController->AddChangeOperation( fmt::format( "Crags.[{}].points.[{}].Pos.z", nIndex, i ),
+		                                       updated.points[i].vPos.z,
+		                                       pMapInfoEditor->GetViewManipulator() ) )
+		{
+			pController->Undo( true, false, pMapInfoEditor );
+			return false;
+		}
+	}
+	if ( !pController->undoDataList.empty() )
+	{
+		pController->AddChangeVSOOperation( CMapInfoController::SVSOUndoData::VSO_CRAG, *pOriginal, updated );
+		pController->Redo( false, true, pMapInfoEditor );
+	}
+	pController->bFillCliff = true;
+	pController->AddChangeHeightOperation( brush, center );
+	pMapInfoEditor->Redo( pController );
+	Singleton<IControllerContainer>()->Add( pController );
+	return true;
 }
 
 void CMapInfoState::ToggleScriptPathPoints()

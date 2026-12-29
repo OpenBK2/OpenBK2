@@ -7,6 +7,7 @@
 #include <cstdint>
 
 class CMapInfoEditor;
+class CCragState;
 
 class CMapInfoState : public CMultiInputState, public ICommandHandler
 {
@@ -24,6 +25,9 @@ class CMapInfoState : public CMultiInputState, public ICommandHandler
 	void SaveEnterConfig();
 	void SetShowStatistic( bool _bShowStatistic );
 	void ShowStatistic();
+	CCragState *GetSelectedCliff();
+	void RefreshCliffSelection( int nID );
+	bool FillSelectedCliff();
 
 	//конструкторы и операторы присваивания
 	CMapInfoState( CMapInfoEditor *_pMapInfoEditor );

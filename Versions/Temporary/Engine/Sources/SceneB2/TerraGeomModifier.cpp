@@ -70,7 +70,8 @@ void CTerraGen::ModifyTerraGeometryByBrush( const int nVisTileX,
 			}
 
 			terrainInfo.heights[nIndY][nIndX] = fVal;
-			if ( terrainInfo.waterHeightCoeffs[nIndY][nIndX] < ( 1.0f - EPS_VALUE ) )
+			// A sparse brush (e.g. cliff fill) must leave water offsets at untouched vertices alone.
+			if ( fReallyAdded != 0.0f && terrainInfo.waterHeightCoeffs[nIndY][nIndX] < ( 1.0f - EPS_VALUE ) )
 			{
 				terrainInfo.waterAddHeights[nIndY][nIndX] = fReallyAdded;
 			}

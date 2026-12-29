@@ -20,6 +20,11 @@ class CVSOStateEx : public CVSOState
 	bool bVSOChanged;
 
 protected:
+	bool HasPendingEdit() const
+	{
+		return bVSOChanged;
+	}
+
 	// CVSOState
 	bool CanEdit() override;
 	//

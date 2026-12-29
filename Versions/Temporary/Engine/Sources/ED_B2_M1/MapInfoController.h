@@ -71,6 +71,7 @@ public:
 	CTileUndoDataList tileUndoDataList;
 	CHeightUndoDataList heightUndoDataList;
 	CVSOUndoDataList vsoUndoDataList;
+	bool bFillCliff = false;
 
 	// IManipulator
 	bool IsEmpty() const override

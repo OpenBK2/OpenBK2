@@ -2,6 +2,9 @@
 add_unit_test(IconCapture System Misc)
 target_compile_definitions(IconCapture_test PRIVATE NOMINMAX)
 
+add_unit_test(CliffFill B2_M1_Terrain Stats_B2_M1 libdb System Misc zlib gr2 SOURCES ../CliffFill.cpp)
+target_compile_definitions(CliffFill_test PRIVATE NOMINMAX)
+
 add_unit_test(MechIconPak MapEditorLib UI 3Dmotor Stats_B2_M1 Image libdb System Misc gr2 zlib wx::wx
     SOURCES ../StatsIconPak.cpp)
 target_compile_definitions(MechIconPak_test PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN

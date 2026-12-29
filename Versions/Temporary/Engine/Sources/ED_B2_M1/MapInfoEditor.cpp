@@ -94,7 +94,7 @@ CMapInfoEditor::CMapInfoEditor()
 	Singleton<ICommandHandlerContainer>()->Register(
 			CHID_MAPINFO_EDITOR, ID_TOOLS_RESET_CAMERA, ID_TOOLS_REGEN_VSO_NORMALS );
 	Singleton<ICommandHandlerContainer>()->Register(
-			CHID_MAPINFO_EDITOR, ID_TOOLS_CREATE_SCRIPT_PATH_POINTS, ID_TOOLS_CREATE_SCRIPT_PATH_POINTS );
+			CHID_MAPINFO_EDITOR, ID_TOOLS_CREATE_SCRIPT_PATH_POINTS, ID_TOOLS_FILL_SELECTED_CLIFF );
 	Singleton<ICommandHandlerContainer>()->Register( CHID_MAPINFO_EDITOR, ID_UPDATE_SCENE_SIZE, ID_UPDATE_SCENE_VIEW );
 	Singleton<ICommandHandlerContainer>()->Register( CHID_MAPINFO_EDITOR, ID_MI_VIEW_MINIMAP, ID_MI_VIEW_TOOLS_TOOLBAR );
 }
@@ -560,6 +560,10 @@ bool CMapInfoEditor::HandleCommand( unsigned nCommandID, uintptr_t dwData )
 {
 	switch ( nCommandID )
 	{
+		case ID_TOOLS_FILL_SELECTED_CLIFF:
+		{
+			return pMapInfo && pMapInfoState && pMapInfoState->FillSelectedCliff();
+		}
 		case ID_TOOLS_CREATE_SCRIPT_PATH_POINTS:
 		{
 			if ( !pMapInfo || !pMapInfoState )
@@ -877,6 +881,12 @@ bool CMapInfoEditor::UpdateCommand( unsigned nCommandID, bool *pbEnable, bool *p
 	//
 	switch ( nCommandID )
 	{
+		case ID_TOOLS_FILL_SELECTED_CLIFF:
+		{
+			*pbEnable = pMapInfo && pMapInfoState && pMapInfoState->GetSelectedCliff();
+			*pbCheck = false;
+			return true;
+		}
 		case ID_TOOLS_CREATE_SCRIPT_PATH_POINTS:
 		{
 			*pbEnable = pMapInfo != 0 && pMapInfoState != 0;
@@ -1445,6 +1455,20 @@ void CMapInfoEditor::GetChangesFromController( CObjectBaseController *pObjectCon
 							{
 								++posVSOUndoData;
 							}
+						}
+					}
+					if ( pMapInfoController->bFillCliff )
+					{
+						// Refresh once both the ground and the relative cliff heights are in place.
+						HandleCommand( ID_TOOLS_UPDATE_VSO, 0 );
+						if ( pMapInfoState && !pMapInfoController->vsoUndoDataList.empty() )
+						{
+							pMapInfoState->RefreshCliffSelection( pMapInfoController->vsoUndoDataList.front().newValue.nVSOID );
+						}
+						if ( pMiniMapView )
+						{
+							pMiniMapView->LoadMap( pMapInfo );
+							pMiniMapView->Update();
 						}
 					}
 				}

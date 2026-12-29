@@ -222,6 +222,7 @@ protected:
 	}
 
 	void ClearSelection();
+	void BeginSelectionEdit();
 
 	//IInputState interface
 	void Enter() override;

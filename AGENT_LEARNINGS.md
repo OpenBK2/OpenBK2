@@ -918,3 +918,16 @@ context. Read `git diff` of every touched file before building.
   x64 Debug build even though the object file appeared on the link line.
   fastgltf 0.9.0 checks only the downloaded header. Keep the two files in
   one verified archive and expose the header to the engine's glTF callbacks.
+
+## Editor cliff heights
+
+- The terrain generator orients both cliff types with downhill normals and
+  jitters the face. Use the generated `precVerts` and `precHeights` for edits.
+  The face samples four underlying vertices, and the ridge already contributes
+  `addHeights` to the rendered surface.
+- Protecting all four corners of every face sample left dips on the high side.
+  For the selected cliff, subtract the bilinear ground rise from the relative
+  point height and re-evaluate the ridge. Keep neighbouring faces protected.
+- My terrain fixture linked with an unresolved cast for `NDb::SMaterial`.
+  Include `3Dmotor/DBScene.h` where a test owns an `STerrainInfo` so its
+  material pointers have a complete type at destruction.

@@ -102,6 +102,17 @@ void CVSOSelectState::OnLButtonDown( unsigned nFlags, const CTPoint<int> &rMouse
 	}
 }
 
+void CVSOState::BeginSelectionEdit()
+{
+	// Keep the undo snapshot and the geometry restored by Escape in sync.
+	UpdateVSO( GetSelectedVSOID(), UT_START, CVSOManager::SVSOSelection::ST_UNKNOWN, 0 );
+	if ( const NDb::SVSOInstance *pSelected = GetVSO( GetSelectedVSOID(), nullptr ) )
+	{
+		startVSOInstance.points = pSelected->points;
+		startVSOInstance.controlPoints = pSelected->controlPoints;
+	}
+}
+
 void CVSOSelectState::OnLButtonUp( unsigned nFlags, const CTPoint<int> &rMousePoint )
 {
 	if ( pParentState->CanEdit() )
@@ -112,14 +123,7 @@ void CVSOSelectState::OnLButtonUp( unsigned nFlags, const CTPoint<int> &rMousePo
 		if ( !pParentState->pickVSOIDList.empty() )
 		{
 			pParentState->ValidateSelectedIndex();
-			//
-			pParentState->UpdateVSO(
-					pParentState->GetSelectedVSOID(), CVSOState::UT_START, CVSOManager::SVSOSelection::ST_UNKNOWN, 0 );
-			{
-				NDb::SVSOInstance *pSelectedVSO = pParentState->GetVSO( pParentState->GetSelectedVSOID(), 0 );
-				pParentState->startVSOInstance.points = pSelectedVSO->points;
-				pParentState->startVSOInstance.controlPoints = pSelectedVSO->controlPoints;
-			}
+			pParentState->BeginSelectionEdit();
 			pParentState->SetActiveInputState( CVSOState::IS_EDIT, true, false );
 			//
 			Singleton<ICommandHandlerContainer>()->HandleCommand( CHID_SCENE, ID_SCENE_UPDATE, 0 );
@@ -843,19 +847,7 @@ bool CVSOAddState::InsertVSO()
 		pParentState->pickVSOIDList.push_back( nNewVSOID );
 		pParentState->nSelectedIndex = 0;
 		//
-		pParentState->UpdateVSO(
-				pParentState->GetSelectedVSOID(), CVSOState::UT_START, CVSOManager::SVSOSelection::ST_UNKNOWN, 0 );
-		//
-		DebugTrace( "CVSOAddState::InsertVSO(): pParentState->UpdateVSO(): %g", NHPTimer::GetTimePassed( &time ) );
-		//
-		{
-			NDb::SVSOInstance *pSelectedVSO = pParentState->GetVSO( pParentState->GetSelectedVSOID(), 0 );
-			//
-			DebugTrace( "CVSOAddState::InsertVSO(): pParentState->GetVSO(): %g", NHPTimer::GetTimePassed( &time ) );
-			//
-			pParentState->startVSOInstance.points = pSelectedVSO->points;
-			pParentState->startVSOInstance.controlPoints = pSelectedVSO->controlPoints;
-		}
+		pParentState->BeginSelectionEdit();
 		pParentState->SetActiveInputState( CVSOState::IS_EDIT, true, false );
 	}
 	else
