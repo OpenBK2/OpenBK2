@@ -112,6 +112,7 @@ set_tests_properties(TowingPrecision_test PROPERTIES TIMEOUT 60)
 if(WIN32)
     set_tests_properties(BallisticOffset_test TowingPrecision_test TowingApproach_test UnitTransferSelection_test UnitTransferAttachments_test RepairTarget_test PROPERTIES
         ENVIRONMENT_MODIFICATION "PATH=path_list_append:${FFMPEG_BIN}")
+    set_property(TARGET TowingApproach_test APPEND PROPERTY LINK_DEPENDS $<TARGET_FILE:AILogic>)
 endif()
 
 add_unit_test(BoredAcknowledgments AILogic Common_RTS_AI Stats_B2_M1 System Misc zlib gr2)

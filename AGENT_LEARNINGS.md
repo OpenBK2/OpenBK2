@@ -941,3 +941,10 @@ context. Read `git diff` of every touched file before building.
 - On Windows a rebuilt AILogic DLL left the old copy beside the targeting
   test because the import library did not change. Check the DLL hashes and
   use the test target's LINK_DEPENDS to refresh its runtime copy.
+
+## Mine clearing
+
+- The truck checks for mines on a timer, but the build state checks for
+  arrival every segment and finishes an idle truck's order immediately.
+  Test arrival between scans. The crew's existing clear command already
+  moves the formation to the destination before each engineer searches.

@@ -262,9 +262,11 @@ protected:
 		}
 		int phase = -1;
 		SFixtureFields fields{ [&]( IBinSaver &saver ) { saver.Add( 3, &phase ); } };
+		SFixtureFields buildState{ [&]( IBinSaver &saver ) { saver.Add( 1, &fields ); } };
 		stream.Seek( 0 );
 		CPtr<IBinSaver> loader = CreateBinSaver( &stream, SAVER_MODE_READ, external );
-		loader->Add( 1, &fields );
+		// Mine clearing inherits its approach phase from CTransportBuildState.
+		loader->Add( 1, state->GetName() == EUSN_CLEAR_MINE ? &buildState : &fields );
 		return phase;
 	}
 
@@ -277,6 +279,59 @@ protected:
 };
 
 std::filesystem::path TowingApproach::directory;
+
+class MineClearingApproach : public TowingApproach
+{
+protected:
+	static constexpr int approaching = 3;
+	static constexpr int createSquad = 4;
+
+	void SetUp() override
+	{
+		Initialize( 0 );
+		truck->SetPlayer( 1 );
+		state = MakeObject<IUnitState>( 0x1508D4A6 );
+		truck->SetCurState( state );
+		// The last mine scan found nothing. Arrival must still deploy the crew before the next scan.
+		NTimer::STime nextCheck = 100;
+		int phase = approaching;
+		CVec2 destination = artilleryPosition;
+		SFixtureFields build{ [&]( IBinSaver &saver )
+		                      {
+														saver.Add( 2, &truck );
+														saver.Add( 3, &phase );
+														saver.Add( 6, &destination );
+													} };
+		LoadFields( state,
+		            [&]( IBinSaver &saver )
+		            {
+									saver.Add( 1, &build );
+									saver.Add( 3, &nextCheck );
+								} );
+	}
+};
+
+TEST_F( MineClearingApproach, StopsAndDeploysEngineersForTheLastClearingRadius )
+{
+	SetMovementSnapshot( 10 * SConsts::TILE_SIZE );
+	state->Segment();
+	ASSERT_EQ( GetPhase(), approaching );
+	ASSERT_FALSE( truck->IsIdle() );
+
+	SetMovementSnapshot( 6 * SConsts::TILE_SIZE );
+	state->Segment();
+	EXPECT_EQ( GetPhase(), createSquad );
+	EXPECT_TRUE( truck->IsIdle() );
+	EXPECT_FALSE( truck->IsCurCmdFinished() );
+}
+
+TEST_F( MineClearingApproach, AlreadyStoppedNearbyStillDeploysEngineers )
+{
+	SetMovementSnapshot( 2 * SConsts::TILE_SIZE, true );
+	state->Segment();
+	EXPECT_EQ( GetPhase(), createSquad );
+	EXPECT_FALSE( truck->IsCurCmdFinished() );
+}
 
 class TowingPrecisionApproach : public TowingApproach
 {

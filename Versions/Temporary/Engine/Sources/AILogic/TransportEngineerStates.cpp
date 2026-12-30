@@ -1160,7 +1160,9 @@ bool CTransportClearMineState::HaveToSendEngeneersNow()
 			}
 		}
 	}
-	return false;
+
+	// Even after an empty scan, let the crew walk the last clearing radius and search the ordered point.
+	return fabs2( vStartPoint - pUnit->GetCenterPlain() ) <= sqr( float( SConsts::MINE_CLEAR_RADIUS ) );
 }
 
 bool CTransportClearMineState::IsEnoughResources() const
