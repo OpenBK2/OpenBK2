@@ -507,7 +507,7 @@ protected:
 		}
 		enemy->nUniqueID = 123;
 		enemy->Mem2UniqueIdObjs();
-		PlaceUnit( owner, 0, true, 0, command, entrenched );
+		PlaceUnit( owner, 0, true, owner->GetPlayer(), command, entrenched );
 		IUnitState *attack = owner->GetStatesFactory()->ProduceState( owner, command );
 		EXPECT_NE( attack, nullptr );
 		if ( attack )
@@ -1367,6 +1367,29 @@ protected:
 		EXPECT_EQ( estimator->GetBestGun(), expected );
 	}
 
+	void ExpectComputerScan( float distance, CBasicGun *expected )
+	{
+		// A known target would bypass the scan radius. Start with an empty cache and no reserve position.
+		cacheDuration = 0;
+		PlaceUnit( owner, 0, true, 1 );
+		owner->SetBattlePos( CVec2( -1, -1 ) );
+		PlaceUnit( enemy, distance, true, 0 );
+		ASSERT_TRUE( theDipl.IsAIPlayer( owner->GetPlayer() ) );
+		ASSERT_NE( owner->GetFirstArtilleryGun(), nullptr );
+		ASSERT_FALSE( owner->GetFirstArtilleryGun()->CanShootToUnitWOMove( enemy ) );
+		ASSERT_TRUE( expected->CanShootToUnitWOMove( enemy ) );
+		enemy->nUniqueID = 123;
+		units.AddUnitToUnits( enemy, enemy->GetPlayer(), enemy->GetStats()->etype );
+		units.AddUnitToMap( enemy );
+
+		EXPECT_FLOAT_EQ( owner->GetTargetScanRadius(), expected->GetFireRange( 0 ) );
+		CAIUnit *target = nullptr;
+		CBasicGun *selectedGun = nullptr;
+		owner->LookForTarget( nullptr, false, &target, &selectedGun );
+		EXPECT_EQ( target, enemy.GetPtr() );
+		EXPECT_EQ( selectedGun, expected );
+	}
+
 	void TearDown() override
 	{
 		theWarFog.Clear();
@@ -1444,6 +1467,11 @@ TEST_F( MechFlamethrower, KeepsMachineGunOutsideFlameRangeAndWithNoFuel )
 	PlaceUnit( enemy, 100 );
 	ammo->nAmmo = 0;
 	ExpectGun( machineGun );
+}
+
+TEST_F( MechFlamethrower, ComputerScansBeyondFlameRangeForDirectFire )
+{
+	ExpectComputerScan( 180, machineGun );
 }
 
 TEST_F( MechFlamethrower, RespectsMountLimitsAndNonInfantryTargets )
@@ -1750,6 +1778,26 @@ protected:
 		MechFlamethrower::TearDown();
 	}
 };
+
+TEST_F( MechMixedPriorityZeroWeapons, ComputerFindsArmorAndFiresTurretCannonBeyondHullFlameRange )
+{
+	// Recreate the OT-34's short hull flame weapon and longer direct-fire turret cannon.
+	machineGunWeapon->shells[0].etrajectory = NDb::SWeaponRPGStats::SShell::TRAJECTORY_FLAME_THROWER;
+	machineGunWeapon->fRangeMax = 18 * SConsts::TILE_SIZE;
+	weapon->fRangeMax = 60 * SConsts::TILE_SIZE;
+	weapon->shells[0].nRelaxTime = 0;
+	InitializeWeapons();
+	ASSERT_EQ( owner->GetFirstArtilleryGun(), machineGun.GetPtr() );
+	ASSERT_NO_FATAL_FAILURE( ExpectComputerScan( 30 * SConsts::TILE_SIZE, gun ) );
+
+	IUnitState *attack = StartAutomaticAttack( false );
+	ASSERT_NE( attack, nullptr );
+	attack->Segment();
+	attack->Segment();
+	EXPECT_EQ( ReadSelectedGun( attack ), gun.GetPtr() );
+	EXPECT_TRUE( gun->IsCommonGunFiring() );
+	EXPECT_FALSE( machineGun->IsCommonGunFiring() );
+}
 
 TEST_F( MechMixedPriorityZeroWeapons, SelectsCannonWhenMachineGunCannotPierceInEitherOrder )
 {

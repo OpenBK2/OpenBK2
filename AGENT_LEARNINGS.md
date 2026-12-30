@@ -931,3 +931,13 @@ context. Read `git diff` of every touched file before building.
 - My terrain fixture linked with an unresolved cast for `NDb::SMaterial`.
   Include `3Dmotor/DBScene.h` where a test owns an `STerrainInfo` so its
   material pointers have a complete type at destruction.
+
+## AI target scans
+
+- Passing an enemy directly to the weapon estimator bypasses the map scan.
+  My first scan test also left the battle position at zero, which counts as
+  an assigned reserve. Use the normal (-1, -1) position, an empty cache
+  and a computer player to exercise the artillery scan on a flame tank.
+- On Windows a rebuilt AILogic DLL left the old copy beside the targeting
+  test because the import library did not change. Check the DLL hashes and
+  use the test target's LINK_DEPENDS to refresh its runtime copy.

@@ -1879,10 +1879,19 @@ const float CAIUnit::GetTargetScanRadius()
 		return GetMaxFireRange();
 	}
 
-	// дальнобойное AI орудие
+	// The first artillery slot can hold a short-range flamethrower. Scan far enough for the other guns too.
 	if ( theDipl.IsAIPlayer( GetPlayer() ) && GetFirstArtilleryGun() != 0 && !DoesReservePosExist() )
 	{
-		return GetFirstArtilleryGun()->GetFireRange( 0 );
+		float fFireRange = GetFirstArtilleryGun()->GetFireRange( 0 );
+		for ( int i = 0; i < GetNGuns(); ++i )
+		{
+			const CBasicGun *pGun = GetGun( i );
+			if ( pGun->GetShell().eDamageType == NDb::SWeaponRPGStats::SShell::DAMAGE_HEALTH )
+			{
+				fFireRange = (std::max)( fFireRange, pGun->GetFireRange( 0 ) );
+			}
+		}
+		return fFireRange;
 	}
 	else if ( GetStats()->etype == RPG_TYPE_OFFICER )
 	{

@@ -48,6 +48,8 @@ set_tests_properties(AggressiveAttacker_test PROPERTIES TIMEOUT 60)
 if(WIN32)
     set_tests_properties(AggressiveAttacker_test PROPERTIES
         ENVIRONMENT_MODIFICATION "PATH=path_list_append:${FFMPEG_BIN}")
+    # Refresh the DLL beside the test even when the import library did not change.
+    set_property(TARGET AggressiveAttacker_test APPEND PROPERTY LINK_DEPENDS $<TARGET_FILE:AILogic>)
 endif()
 
 # Exercise bounded distance queries against real party fog and script reveals.
