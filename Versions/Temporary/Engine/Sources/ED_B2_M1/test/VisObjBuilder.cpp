@@ -19,6 +19,7 @@
 #include "MapEditorLib/Interface_MOD.h"
 #include "MapEditorLib/ManipulatorManager.h"
 #include "MapEditorLib/ObjectController.h"
+#include "MapEditorLib/ResourceDefines.h"
 #include "MapEditorLib/SourceFilePath.h"
 #include "MapEditorLib/Tools_HashSet.h"
 #include "MapEditorLib/Tools_Resources.h"
@@ -40,6 +41,7 @@
 #include <wx/debug.h>
 #include <wx/frame.h>
 #include <wx/propgrid/manager.h>
+#include <wx/treectrl.h>
 
 namespace
 {
@@ -715,7 +717,7 @@ TEST_F( EditorViews, BuilderWarningsRefreshAfterEditsAndUndo )
 	EXPECT_TRUE( error.empty() );
 }
 
-TEST_F( EditorViews, BrowserDeletionClearsSelectedExistingAndStaleRows )
+TEST_F( EditorViews, BrowserCommandsFollowSelectionAndDeletion )
 {
 	ASSERT_TRUE( Singleton<IFolderCallback>()->InsertObject( "VisObj", "one.xdb" ) );
 	ASSERT_TRUE( Singleton<IFolderCallback>()->InsertObject( "VisObj", "two.xdb" ) );
@@ -731,9 +733,44 @@ TEST_F( EditorViews, BrowserDeletionClearsSelectedExistingAndStaleRows )
 	tree->GetView()->SetViewManipulator( folder, objects, "" );
 	tree->CreateTree();
 	wxTheApp->ProcessPendingEvents();
+	auto *commands = dynamic_cast<ICommandHandler *>( tree );
+	ASSERT_NE( commands, nullptr );
+	auto enabled = [commands]( unsigned id )
+	{
+		bool enable = false;
+		bool check = false;
+		EXPECT_TRUE( commands->UpdateCommand( id, &enable, &check ) );
+		return enable;
+	};
+
+	// Prime the toolbar cache, then change the selection through wx and through the browser.
+	wxTreeCtrl *control = nullptr;
+	for ( wxWindow *child : window->GetChildren() )
+	{
+		if ( auto *candidate = dynamic_cast<wxTreeCtrl *>( child ) )
+		{
+			control = candidate;
+			break;
+		}
+	}
+	ASSERT_NE( control, nullptr );
+	control->UnselectAll();
+	EXPECT_FALSE( enabled( ID_SELECTION_COPY ) );
+	wxTreeItemIdValue cookie;
+	const wxTreeItemId first = control->GetFirstChild( control->GetRootItem(), cookie );
+	ASSERT_TRUE( first.IsOk() );
+	const wxTreeItemId second = control->GetNextSibling( first );
+	ASSERT_TRUE( second.IsOk() );
+	control->SelectItem( first );
+	EXPECT_TRUE( enabled( ID_OBJECT_LOAD ) );
+	control->SelectItem( second );
+	EXPECT_TRUE( enabled( ID_SELECTION_COPY ) );
+	EXPECT_FALSE( enabled( ID_OBJECT_LOAD ) );
+
 	for ( const char *name : { "one.xdb", "two.xdb" } )
 	{
 		ASSERT_TRUE( tree->SetCurrentTreeItemName( name, true ) );
+		EXPECT_TRUE( enabled( ID_OBJECT_LOAD ) );
 		// The second row still exists in the tree after the database entry is gone.
 		if ( std::string( name ) == "two.xdb" )
 		{
@@ -744,7 +781,9 @@ TEST_F( EditorViews, BrowserDeletionClearsSelectedExistingAndStaleRows )
 		std::string selected;
 		tree->GetCurrentTreeItemName( &selected );
 		EXPECT_NE( selected, name );
+		EXPECT_EQ( enabled( ID_OBJECT_LOAD ), !selected.empty() );
 	}
+	EXPECT_FALSE( enabled( ID_SELECTION_COPY ) );
 }
 
 TEST_F( VisObjBuilder, DeletesCreatedResourceGraphAndMissingDependencies )

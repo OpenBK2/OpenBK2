@@ -38,6 +38,7 @@
 #include <functional>
 #include <list>
 #include <memory>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <unordered_map>
@@ -295,6 +296,16 @@ class CWxObjectTree : public CDefaultView, public ICommandHandler, public IObjec
 	bool bCreateControls = false;
 	bool bStrongSelection = false;
 
+	// wxTreeCtrl::GetSelections walks even collapsed branches. Keep what the
+	// toolbar needs between idle updates, without holding on to deleted rows.
+	struct SCommandSelection
+	{
+		size_t nCount;
+		bool bSingleObject;
+	};
+
+	std::optional<SCommandSelection> commandSelection;
+
 	// Lowered path to row.
 	std::unordered_map<std::string, wxTreeItemId> rows;
 
@@ -407,6 +418,7 @@ public:
 		StopBuild();
 		bCreateControls = true;
 		pTree->DeleteAllItems();
+		commandSelection.reset();
 		rows.clear();
 		clipboard.clear();
 		pTree->AddRoot( wxString() );
@@ -456,14 +468,16 @@ public:
 	// CTreeGDBBrowserBase::UpdateSelectionManipulator.
 	void UpdateSelectionManipulator( bool bUpdate ) override
 	{
-		std::string szCurrentObject;
-		GetCurrentTreeItemName( &szCurrentObject );
-		const bool bStrong = bStrongSelection;
-		bStrongSelection = false;
-		if ( bStrong && ( szCurrentObject != CurrentObject() ) )
+		if ( bStrongSelection )
 		{
-			SetCurrentTreeItemName( CurrentObject(), true );
-			return;
+			bStrongSelection = false;
+			std::string szCurrentObject;
+			GetCurrentTreeItemName( &szCurrentObject );
+			if ( szCurrentObject != CurrentObject() )
+			{
+				SetCurrentTreeItemName( CurrentObject(), true );
+				return;
+			}
 		}
 		SObjectSet objectSet;
 		GetCurrentObjectSet( &objectSet );
@@ -741,8 +755,7 @@ public:
 		( *pbCheck ) = false;
 		const wxTextCtrl *const pLabelText = LabelEditor();
 		const bool bNotEditing = !labelEditItem.IsOk();
-		wxArrayTreeItemIds selected;
-		const size_t nSelected = pTree->GetSelections( selected );
+		const size_t nSelected = GetCommandSelection().nCount;
 		switch ( nCommandID )
 		{
 			case ID_OBJECT_LOAD:
@@ -896,6 +909,17 @@ public:
 	}
 
 private:
+	const SCommandSelection &GetCommandSelection()
+	{
+		if ( !commandSelection )
+		{
+			wxArrayTreeItemIds selected;
+			const size_t nCount = pTree->GetSelections( selected );
+			commandSelection = SCommandSelection{ nCount, nCount == 1 && TypeOf( selected[0] ) == GDBO_OBJECT };
+		}
+		return *commandSelection;
+	}
+
 	std::string &CurrentObject()
 	{
 		return Singleton<IUserDataContainer>()->Get()->objectTypeDataMap[GetObjectSet().szObjectTypeName].szCurrentObject;
@@ -1089,6 +1113,7 @@ private:
 		const bool bWasCreating = bCreateControls;
 		bCreateControls = true;
 		pTree->Delete( rItem );
+		commandSelection.reset();
 		bCreateControls = bWasCreating;
 		if ( !bCreateControls )
 		{
@@ -1277,6 +1302,7 @@ private:
 		pTree->SelectItem( rItem );
 		pTree->SetFocusedItem( rItem );
 		pTree->EnsureVisible( rItem );
+		commandSelection.reset();
 		bCreateControls = false;
 	}
 
@@ -1287,8 +1313,7 @@ private:
 		if ( !GetObjectSet().szObjectTypeName.empty() )
 		{
 			const wxTreeItemId focused = pTree->GetFocusedItem();
-			wxArrayTreeItemIds selected;
-			const bool bAnySelected = ( pTree->GetSelections( selected ) > 0 );
+			const bool bAnySelected = GetCommandSelection().nCount > 0;
 			CurrentObject() = ( bAnySelected && focused.IsOk() ) ? NameOf( focused ) : std::string();
 		}
 		UpdateSelectionManipulator( true );
@@ -2385,8 +2410,7 @@ private:
 	// CTreeGDBBrowser::CanLoad and CTreeGDBLinkBrowser::CanLoad.
 	bool CanLoad()
 	{
-		wxArrayTreeItemIds selected;
-		if ( ( pTree == nullptr ) || ( pTree->GetSelections( selected ) != 1 ) || ( TypeOf( selected[0] ) != GDBO_OBJECT ) )
+		if ( ( pTree == nullptr ) || !GetCommandSelection().bSingleObject )
 		{
 			return false;
 		}
@@ -2465,6 +2489,8 @@ private:
 	void OnSelectionChanged( wxTreeEvent &rEvent )
 	{
 		rEvent.Skip();
+		// Even when suppressing property updates, the selection can change.
+		commandSelection.reset();
 		if ( bCreateControls )
 		{
 			return;
