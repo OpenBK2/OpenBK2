@@ -3,7 +3,15 @@
 
 #include "stdafx.h"
 
+#include "port/unicode.h"
 #include "port/virtualkey.h"
+#include "System/WinFrame.h"
+
+#include <algorithm>
+#include <cstring>
+#include <cwchar>
+#include <cwctype>
+#include <list>
 
 #include <boost/predef.h>
 
@@ -19,7 +27,10 @@
 
 REGISTER_SAVELOAD_CLASS( UI, 0x11075B83, CWindowEditLine )
 
-// CWindowEditLine
+namespace
+{
+constexpr float CURSOR_WIDTH = 2.0f;
+}
 
 CWindowEditLine::CWindowEditLine()
 	: timeSegment( 0 )
@@ -28,7 +39,6 @@ CWindowEditLine::CWindowEditLine()
 	, nBeginSel( -1 )
 	, nEndSel( -1 )
 	, m_nBeginDragSel( -1 )
-	, nBeginText( 0 )
 	, bRegistered( false )
 	, bMouseButton1Down( false )
 {
@@ -65,16 +75,8 @@ bool CWindowEditLine::OnMouseMove( const CVec2 &_vPos, const int nButton )
 	if ( bMouseButton1Down ) // selection is in progress
 	{
 		nCursorPos = GetSelection( _vPos.x );
-		if ( nBeginText + nCursorPos > m_nBeginDragSel )
-		{
-			nBeginSel = m_nBeginDragSel;
-			nEndSel = nBeginText + nCursorPos;
-		}
-		else
-		{
-			nBeginSel = nBeginText + nCursorPos;
-			nEndSel = m_nBeginDragSel;
-		}
+		nBeginSel = (std::min)( nCursorPos, m_nBeginDragSel );
+		nEndSel = (std::max)( nCursorPos, m_nBeginDragSel );
 		EnsureCursorVisible();
 		return true;
 	}
@@ -105,7 +107,8 @@ bool CWindowEditLine::OnButtonDown( const CVec2 &_vPos, const int nButton )
 			{
 				bMouseButton1Down = true;
 				nCursorPos = GetSelection( _vPos.x );
-				m_nBeginDragSel = nBeginSel = nEndSel = nCursorPos + nBeginText;
+				m_nBeginDragSel = nBeginSel = nEndSel = nCursorPos;
+				EnsureCursorVisible();
 			}
 			SetFocus( true );
 			return true;
@@ -152,95 +155,53 @@ void CWindowEditLine::SetFocus( const bool bFocus )
 	}
 	else
 	{
+		bMouseButton1Down = false;
 		m_nBeginDragSel = nBeginSel = nEndSel = -1;
 
 		GetScreen()->RegisterToSegment( this, false );
 	}
 }
 
-int CWindowEditLine::GetSelection( const int _nX )
+int CWindowEditLine::GetSelection( float fX ) const
 {
-	CTRect<float> editRect;
-	FillWindowRectEditLine( &editRect );
-
-	// rectsLayout - in screen coordinates :)
-	CTPoint<float> vScreen( _nX - editRect.left, 0 );
-	VirtualToScreen( vScreen, &vScreen );
-	const int nX = vScreen.x;
-
-	int nCur = 0, nPrev = 0;
-
-	int i = 0; // char number
-	//nCur += editRect.left;
-	for ( std::list<CTRect<float>>::const_iterator it = rectsList.begin(); it != rectsList.end(); ++it )
+	CTPoint<float> point( fX, 0 );
+	VirtualToScreen( &point );
+	const float fTextX = point.x - GetEditRect().left + fScrollX;
+	for ( int i = 1; i < cursorEdges.size(); ++i )
 	{
-		nCur += it->Width();
-		if ( nCur > nX )
+		if ( fTextX < ( cursorEdges[i - 1] + cursorEdges[i] ) * 0.5f )
 		{
-			if ( nX - nPrev < nCur - nX && i > 0 ) //ближе к левой букве чем к правой
-			{
-				i--;
-			}
-			break;
+			return i - 1;
 		}
-		nPrev = nCur;
-		++i;
 	}
-
-	//if ( nCur <= nX && i > 0 )		//нажато правее края текста
-	//i--;
-	NI_ASSERT( i >= 0 && i <= wszFullText.size(), "Error in CWindowEditLine::GetSelection()" );
-	return i;
+	return wszFullText.size();
 }
 
 void CWindowEditLine::SetCursor( const int nPos )
 {
-	if ( nPos < 0 )
-	{
-		//nCursorPos = wszFullText.length();
-		nCursorPos = rectsList.size();
-	}
-	else
-	{
-		nCursorPos = nPos;
-	}
+	const int nLength = wszFullText.size();
+	nCursorPos = nPos < 0 ? nLength : (std::min)( nPos, nLength );
+	EnsureCursorVisible();
 }
 
 bool CWindowEditLine::DeleteSelection()
 {
-	if ( nEndSel == nBeginSel )
+	if ( nBeginSel < 0 || nBeginSel == nEndSel )
 	{
 		return false;
 	}
-
-	if ( nBeginSel != -1 )
-	{
-		if ( nEndSel < 0 || nEndSel > wszFullText.size() )
-		{
-			nEndSel = wszFullText.size();
-		}
-		if ( nBeginSel > nEndSel )
-		{
-			nBeginSel = nEndSel;
-		}
-		wszFullText.erase( nBeginSel, nEndSel - nBeginSel );
-		nCursorPos = nBeginSel - nBeginText;
-		nBeginSel = nEndSel = -1;
-		return true;
-	}
-	return false;
+	wszFullText.erase( nBeginSel, nEndSel - nBeginSel );
+	nCursorPos = nBeginSel;
+	nBeginSel = nEndSel = -1;
+	return true;
 }
 
 bool CWindowEditLine::IsValidSymbol( const wchar_t chr ) const
 {
-	static const std::wstring szInValidSymbols = L"<>";
-	static const int nLen = szInValidSymbols.size();
-	for ( int i = 0; i < nLen; i++ )
+	// Apply the same single-line and markup rules to typing and paste.
+	if ( chr < 32 || ( chr >= 0x7f && chr <= 0x9f ) || chr == 0x2028 || chr == 0x2029 || chr == L'<' || chr == L'>' )
 	{
-		if ( chr == szInValidSymbols[i] )
-		{
-			return false;
-		}
+		return false;
 	}
 
 	switch ( pInstance->eTextEntryType )
@@ -329,95 +290,71 @@ namespace
 bool GetClipboardText( std::wstring *pRes )
 {
 #if BOOST_OS_WINDOWS
-	if ( !IsClipboardFormatAvailable( CF_TEXT ) )
+	if ( !OpenClipboard( NWinFrame::GetWnd() ) )
 	{
 		return false;
 	}
-	if ( !OpenClipboard( 0 ) )
+
+	// Windows supplies UTF-16, including when it converts legacy text formats.
+	const HANDLE hText = GetClipboardData( CF_UNICODETEXT );
+	const auto *pText = hText ? static_cast<const wchar_t *>( GlobalLock( hText ) ) : nullptr;
+	bool bRead = false;
+	if ( pText )
 	{
-		return false;
-	}
-	HANDLE h = GetClipboardData( CF_TEXT );
-	if ( h == NULL )
-	{
-		CloseClipboard();
-		return false;
-	}
-	LPTSTR lptstr = (LPTSTR)GlobalLock( h );
-	if ( lptstr == NULL )
-	{
-		CloseClipboard();
-		return false;
-	}
-	*pRes = NStr::ToUnicode( lptstr );
-	GlobalUnlock( h );
-	CloseClipboard();
-	return true;
-#else
-	// SDL owns the buffer and hands over UTF-8, so there is no handle to open,
-	// lock or close, and nothing to allocate.
-	if ( !SDL_HasClipboardText() )
-	{
-		return false;
-	}
-	char *pszText = SDL_GetClipboardText();
-	if ( pszText == 0 )
-	{
-		return false;
-	}
-	const char *pszRead = pszText;
-	size_t nLeft = SDL_strlen( pszText );
-	while ( nLeft > 0 )
-	{
-		const Uint32 nCodePoint = SDL_StepUTF8( &pszRead, &nLeft );
-		if ( nCodePoint == 0 || nCodePoint == SDL_INVALID_UNICODE_CODEPOINT )
+		const wchar_t *pEnd = std::wmemchr( pText, 0, GlobalSize( hText ) / sizeof( wchar_t ) );
+		if ( pEnd )
 		{
-			continue;
+			pRes->assign( pText, pEnd );
+			bRead = true;
 		}
-		// wchar_t is four bytes here, so a code point is one of them
-		*pRes += static_cast<wchar_t>( nCodePoint );
+		GlobalUnlock( hText );
 	}
+	CloseClipboard();
+	return bRead;
+#else
+	// SDL supplies UTF-8. Use the same locale-independent conversion as the
+	// rest of the engine, including for non-BMP characters.
+	char *pszText = SDL_GetClipboardText();
+	if ( !pszText )
+	{
+		return false;
+	}
+	*pRes = UTF8ToWide( pszText );
 	SDL_free( pszText );
-	return true;
+	return !pRes->empty();
 #endif
 }
 
-void SetClipboardText( const std::wstring &wszText )
+bool SetClipboardText( const std::wstring &wszText )
 {
 #if BOOST_OS_WINDOWS
-	if ( !OpenClipboard( 0 ) )
+	const size_t nBytes = ( wszText.size() + 1 ) * sizeof( wchar_t );
+	const HGLOBAL hText = GlobalAlloc( GMEM_MOVEABLE, nBytes );
+	void *pText = hText ? GlobalLock( hText ) : nullptr;
+	if ( !pText )
 	{
-		return;
+		GlobalFree( hText );
+		return false;
 	}
-	EmptyClipboard();
+	std::memcpy( pText, wszText.c_str(), nBytes );
+	GlobalUnlock( hText );
 
-	// Allocate a global memory object for the text.
-	HGLOBAL hglbCopy = GlobalAlloc( GMEM_MOVEABLE, ( wszText.size() + 1 ) * sizeof( char ) );
-	if ( hglbCopy == NULL )
+	// EmptyClipboard needs an owner. Windows takes the handle only on success.
+	bool bCopied = false;
+	const HWND hOwner = NWinFrame::GetWnd();
+	if ( hOwner && OpenClipboard( hOwner ) )
 	{
+		bCopied = EmptyClipboard() && SetClipboardData( CF_UNICODETEXT, hText );
 		CloseClipboard();
-		return;
 	}
-	const std::string szToCopy( NStr::ToMBCS( wszText ) );
-
-	// Lock the handle and copy the text to the buffer.
-	LPTSTR lptstrCopy = (LPTSTR)GlobalLock( hglbCopy );
-
-	memcpy( lptstrCopy, szToCopy.c_str(), ( szToCopy.size() ) * sizeof( char ) );
-	lptstrCopy[szToCopy.size()] = (char)0; // null character
-	GlobalUnlock( hglbCopy );
-
-	SetClipboardData( CF_TEXT, hglbCopy );
-	CloseClipboard();
-#else
-	std::string szUtf8;
-	char szCodePoint[8];
-	for ( std::wstring::const_iterator it = wszText.begin(); it != wszText.end(); ++it )
+	if ( !bCopied )
 	{
-		const char *pszEnd = SDL_UCS4ToUTF8( static_cast<Uint32>( *it ), szCodePoint );
-		szUtf8.append( szCodePoint, pszEnd - szCodePoint );
+		GlobalFree( hText );
 	}
-	SDL_SetClipboardText( szUtf8.c_str() );
+	return bCopied;
+#else
+	const std::string szUtf8 = WideToUTF8( wszText );
+	return !szUtf8.empty() && SDL_SetClipboardText( szUtf8.c_str() );
 #endif
 }
 } // namespace
@@ -430,34 +367,10 @@ void CWindowEditLine::OnPaste( const struct SGameMessage &msg )
 	}
 
 	std::wstring szInserted;
-	if ( !GetClipboardText( &szInserted ) )
+	if ( GetClipboardText( &szInserted ) )
 	{
-		return;
+		InsertText( szInserted );
 	}
-
-	const std::wstring wszOldText = wszFullText;
-	const int nOldCursorPos = nCursorPos;
-	const int nStrLen = szInserted.size();
-	for ( int i = 0; i < nStrLen; ++i )
-	{
-		if ( !IsValidSymbol( szInserted[i] ) )
-		{
-			return;
-		}
-	}
-
-	DeleteSelection();
-	wszFullText.insert( (std::max)( 0, nBeginText + nCursorPos ), szInserted.c_str() );
-
-	nCursorPos += szInserted.size();
-	if ( !CheckTextInsideEditLine() )
-	{
-		wszFullText = wszOldText;
-		nCursorPos = nOldCursorPos;
-		EnsureCursorVisible();
-		return;
-	}
-	EnsureCursorVisible();
 }
 
 void CWindowEditLine::OnCopy( const struct SGameMessage &msg )
@@ -477,10 +390,10 @@ void CWindowEditLine::OnCut( const struct SGameMessage &msg )
 		return;
 	}
 
-	CopySelectionToClipboard();
-
-	DeleteSelection();
-	EnsureCursorVisible();
+	if ( CopySelectionToClipboard() && DeleteSelection() )
+	{
+		FinishEdit();
+	}
 }
 
 void CWindowEditLine::OnSelectAll( const struct SGameMessage &msg )
@@ -494,50 +407,20 @@ void CWindowEditLine::OnSelectAll( const struct SGameMessage &msg )
 	nEndSel = wszFullText.size();
 }
 
-void CWindowEditLine::CopySelectionToClipboard()
+bool CWindowEditLine::CopySelectionToClipboard()
 {
-	if ( pInstance->bPassword )
+	if ( pInstance->bPassword || nBeginSel < 0 || nBeginSel == nEndSel )
 	{
-		return;
+		return false;
 	}
-
-	// If text is selected
-	if ( nBeginSel == nEndSel )
-	{
-		return;
-	}
-
-	// get selection
-	std::wstring wszToCopy = &wszFullText[nBeginSel];
-	wszToCopy.resize( nEndSel - nBeginSel );
-	SetClipboardText( wszToCopy );
+	return SetClipboardText( wszFullText.substr( nBeginSel, nEndSel - nBeginSel ) );
 }
 
 void CWindowEditLine::OnTab( const struct SGameMessage &msg )
 {
-	if ( !IsFocused() )
+	if ( IsFocused() )
 	{
-		return;
-	}
-
-	const std::wstring wszOldText = wszFullText;
-	const int nOldCursorPos = nCursorPos;
-
-	if ( pInstance->eTextEntryType != NDb::ETET_NUMERIC && pInstance->eTextEntryType != NDb::ETET_GAME_SPY &&
-	     pInstance->eTextEntryType != NDb::ETET_FILENAME )
-	{
-		DeleteSelection();
-		wszFullText.insert( wszFullText.begin() + nBeginText + nCursorPos, VK_SPACE );
-		wszFullText.insert( wszFullText.begin() + nBeginText + nCursorPos, VK_SPACE );
-		wszFullText.insert( wszFullText.begin() + nBeginText + nCursorPos, VK_SPACE );
-		wszFullText.insert( wszFullText.begin() + nBeginText + nCursorPos, VK_SPACE );
-		nCursorPos += 4;
-		if ( !CheckTextInsideEditLine() )
-		{
-			wszFullText = wszOldText;
-			nCursorPos = nOldCursorPos;
-		}
-		EnsureCursorVisible();
+		InsertText( L"    " );
 	}
 }
 
@@ -547,14 +430,16 @@ void CWindowEditLine::OnBack( const struct SGameMessage &msg )
 	{
 		return;
 	}
-
-	if ( !DeleteSelection() && nBeginText + nCursorPos > 0 )
+	if ( !DeleteSelection() )
 	{
-		wszFullText.erase( nBeginText + nCursorPos - 1, 1 );
-		nCursorPos--;
+		if ( nCursorPos == 0 )
+		{
+			return;
+		}
+		--nCursorPos;
+		wszFullText.erase( nCursorPos, 1 );
 	}
-	CheckTextInsideEditLine();
-	EnsureCursorVisible();
+	FinishEdit();
 }
 
 void CWindowEditLine::OnDelete( const struct SGameMessage &msg )
@@ -563,13 +448,15 @@ void CWindowEditLine::OnDelete( const struct SGameMessage &msg )
 	{
 		return;
 	}
-
-	if ( !DeleteSelection() && nBeginText + nCursorPos < wszFullText.size() )
+	if ( !DeleteSelection() )
 	{
-		wszFullText.erase( nBeginText + nCursorPos, 1 );
+		if ( nCursorPos >= wszFullText.size() )
+		{
+			return;
+		}
+		wszFullText.erase( nCursorPos, 1 );
 	}
-	CheckTextInsideEditLine();
-	EnsureCursorVisible();
+	FinishEdit();
 }
 
 void CWindowEditLine::OnLeft( const struct SGameMessage &msg )
@@ -580,7 +467,7 @@ void CWindowEditLine::OnLeft( const struct SGameMessage &msg )
 	}
 
 	nBeginSel = nEndSel = -1;
-	if ( nBeginText + nCursorPos == 0 )
+	if ( nCursorPos == 0 )
 	{
 		return;
 	}
@@ -597,28 +484,28 @@ void CWindowEditLine::OnCtrlLeft( const struct SGameMessage &msg )
 	}
 
 	nBeginSel = nEndSel = -1;
-	if ( nBeginText + nCursorPos == 0 )
+	if ( nCursorPos == 0 )
 	{
 		return;
 	}
 
 	//Если нажата crtl и стрелка влево, то сдвигаемся влево на одно слово
-	while ( nBeginText + nCursorPos > 0 && isspace( wszFullText[nBeginText + nCursorPos - 1] ) )
+	while ( nCursorPos > 0 && std::iswspace( wszFullText[nCursorPos - 1] ) )
 	{
 		nCursorPos--;
 	}
-	if ( nBeginText + nCursorPos > 0 )
+	if ( nCursorPos > 0 )
 	{
-		if ( isalpha( wszFullText[nBeginText + nCursorPos - 1] ) )
+		if ( std::iswalpha( wszFullText[nCursorPos - 1] ) )
 		{
-			while ( nBeginText + nCursorPos > 0 && isalpha( wszFullText[nBeginText + nCursorPos - 1] ) )
+			while ( nCursorPos > 0 && std::iswalpha( wszFullText[nCursorPos - 1] ) )
 			{
 				nCursorPos--;
 			}
 		}
 		else
 		{
-			while ( nBeginText + nCursorPos > 0 && !isalpha( wszFullText[nBeginText + nCursorPos - 1] ) )
+			while ( nCursorPos > 0 && !std::iswalpha( wszFullText[nCursorPos - 1] ) )
 			{
 				nCursorPos--;
 			}
@@ -635,7 +522,7 @@ void CWindowEditLine::OnRight( const struct SGameMessage &msg )
 	}
 
 	nBeginSel = nEndSel = -1;
-	if ( nBeginText + nCursorPos == wszFullText.size() )
+	if ( nCursorPos == wszFullText.size() )
 	{
 		return;
 	}
@@ -652,25 +539,26 @@ void CWindowEditLine::OnCtrlRight( const struct SGameMessage &msg )
 	}
 
 	//Если нажата crtl и стрелка вправо, то сдвигаемся вправо на одно слово
-	if ( nBeginText + nCursorPos < wszFullText.size() )
+	nBeginSel = nEndSel = -1;
+	if ( nCursorPos < wszFullText.size() )
 	{
-		if ( isalpha( wszFullText[nBeginText + nCursorPos] ) )
+		if ( std::iswalpha( wszFullText[nCursorPos] ) )
 		{
-			while ( nBeginText + nCursorPos < wszFullText.size() && isalpha( wszFullText[nBeginText + nCursorPos] ) )
+			while ( nCursorPos < wszFullText.size() && std::iswalpha( wszFullText[nCursorPos] ) )
 			{
 				nCursorPos++;
 			}
 		}
 		else
 		{
-			while ( nBeginText + nCursorPos < wszFullText.size() && !isalpha( wszFullText[nBeginText + nCursorPos] ) )
+			while ( nCursorPos < wszFullText.size() && !std::iswalpha( wszFullText[nCursorPos] ) )
 			{
 				nCursorPos++;
 			}
 		}
 	}
 
-	while ( nBeginText + nCursorPos < wszFullText.size() && isspace( wszFullText[nBeginText + nCursorPos] ) )
+	while ( nCursorPos < wszFullText.size() && std::iswspace( wszFullText[nCursorPos] ) )
 	{
 		nCursorPos++;
 	}
@@ -685,7 +573,6 @@ void CWindowEditLine::OnHome( const struct SGameMessage &msg )
 	}
 	nBeginSel = nEndSel = -1;
 	//на начало строки
-	nBeginText = 0;
 	nCursorPos = 0;
 	EnsureCursorVisible();
 }
@@ -699,7 +586,7 @@ void CWindowEditLine::OnEnd( const struct SGameMessage &msg )
 
 	nBeginSel = nEndSel = -1;
 	//на конец строки
-	nCursorPos = wszFullText.size() - nBeginText;
+	nCursorPos = wszFullText.size();
 	EnsureCursorVisible();
 }
 
@@ -721,20 +608,8 @@ bool CWindowEditLine::OnChar( const SGameMessage &msg )
 		return false;
 	}
 
-	const wchar_t chr = msg.nParam1; //.wCharCode;
-
-	// Text input is Unicode; CRT iswprint depends on the process locale and
-	// rejects non-ASCII text in the C locale on some platforms. Only exclude
-	// control characters and line separators here; field rules live in AddChar.
-	if ( msg.nParam1 < 32 || ( msg.nParam1 >= 0x7f && msg.nParam1 <= 0x9f ) || msg.nParam1 == 0x2028 ||
-	     msg.nParam1 == 0x2029 )
-	{
-		return false;
-	}
-
-	//Если печатный символ, то просто выводим его
-	AddChar( chr );
-	NotifyTextChanged();
+	const wchar_t chr = msg.nParam1;
+	InsertText( std::wstring_view( &chr, 1 ) );
 	return false;
 }
 
@@ -772,31 +647,34 @@ bool CWindowEditLine::OnKey( const SGameMessage &msg )
 	return false;
 }
 
-bool CWindowEditLine::AddChar( const wchar_t chr )
+void CWindowEditLine::InsertText( std::wstring_view text )
 {
-	const std::wstring wszOldText = wszFullText;
-	const int nOldCursorPos = nCursorPos;
-	if ( IsValidSymbol( chr ) )
+	// Validate the full replacement before changing the selection. A failed
+	// paste leaves the edit intact, even when its beginning is off screen.
+	const size_t nSelected = nEndSel - nBeginSel;
+	const size_t nLength = wszFullText.size() - nSelected + text.size();
+	if ( text.empty() || ( pInstance->nMaxLength >= 0 && nLength > pInstance->nMaxLength ) )
 	{
-		DeleteSelection();
-		wszFullText.insert( wszFullText.begin() + (std::min)( int( wszFullText.size() ), nBeginText + nCursorPos ), chr );
-		nCursorPos++;
-		if ( !CheckTextInsideEditLine() )
-		{
-			wszFullText = wszOldText;
-			nCursorPos = nOldCursorPos;
-			EnsureCursorVisible();
-			return false;
-		}
-		EnsureCursorVisible();
+		return;
 	}
-	return true;
+	for ( wchar_t chr : text )
+	{
+		if ( !IsValidSymbol( chr ) )
+		{
+			return;
+		}
+	}
+
+	DeleteSelection();
+	wszFullText.insert( nCursorPos, text );
+	nCursorPos += text.size();
+	FinishEdit();
 }
 
 void CWindowEditLine::Init()
 {
 	CWindow::Init();
-	InitLocal();
+	UpdateLayout();
 
 	UpdateFocus();
 	static int nTabOrder = 0;
@@ -811,24 +689,6 @@ void CWindowEditLine::Init()
 	}
 }
 
-void CWindowEditLine::InitLocal()
-{
-	CreateText();
-}
-
-void CWindowEditLine::CreateText()
-{
-	if ( !pGfxText )
-	{
-		pGfxText = CreateML( this );
-		CUIFactory::RegisterMLHandlers( pGfxText );
-		SetTextToGfx( L"" );
-		CTRect<float> rc;
-		FillWindowRectEditLine( &rc );
-		pGfxText->Generate( VirtualToScreenX( rc.GetSizeX() ) );
-	}
-}
-
 int CWindowEditLine::operator&( IBinSaver &saver )
 {
 	saver.Add( 1, static_cast<CWindow *>( this ) );
@@ -839,7 +699,9 @@ int CWindowEditLine::operator&( IBinSaver &saver )
 	saver.Add( 7, &nBeginSel );        //начало выделения
 	saver.Add( 8, &nEndSel );          //конец выделения
 	saver.Add( 10, &m_nBeginDragSel ); //начало выделения мышкой
-	saver.Add( 16, &nBeginText );      //с этой позиции начинается отображение текста szFullText
+	// Old saves stored a cursor relative to the first visible character.
+	int nBeginText = 0;
+	saver.Add( 16, &nBeginText );
 	saver.Add( 18, &wszFullText );
 	saver.Add( 27, &bRegistered ); // message sink registered
 	saver.Add( 28, &pShared );
@@ -847,6 +709,8 @@ int CWindowEditLine::operator&( IBinSaver &saver )
 	saver.Add( 30, &bRegistered );
 	if ( saver.IsReading() )
 	{
+		nCursorPos = std::clamp( nCursorPos + nBeginText, 0, int( wszFullText.size() ) );
+		SetSelection( nBeginSel, nEndSel );
 		bMouseButton1Down = false;
 	}
 	return 0;
@@ -858,7 +722,7 @@ void CWindowEditLine::AfterLoad()
 	{
 		pGfxText->SetFontScaleWindow( this );
 	}
-	InitLocal();
+	UpdateLayout();
 	CWindow::AfterLoad();
 }
 
@@ -874,110 +738,124 @@ void CWindowEditLine::InitByDesc( const struct NDb::SUIDesc *_pDesc )
 void CWindowEditLine::Reposition( const CTRect<float> &rcParent )
 {
 	CWindow::Reposition( rcParent );
-	int nW;
-	GetPlacement( 0, 0, &nW, 0 );
-	CreateText();
-	EnsureCursorVisible();
-	pGfxText->Generate( VirtualToScreenX( nW ) );
+	UpdateLayout();
 }
 
-int CWindowEditLine::GetTextWidth( const int nFirstChars )
+void CWindowEditLine::SetPlacement( float x, float y, float sizeX, float sizeY, uint32_t flags )
 {
-	if ( nFirstChars < 0 )
+	CWindow::SetPlacement( x, y, sizeX, sizeY, flags );
+	// Direct resizes only reposition children. The line itself never wraps.
+	if ( flags & EWPF_SIZE_X )
 	{
-		if ( rectsList.empty() )
-		{
-			return 0;
-		}
-		std::list<CTRect<float>>::const_iterator pos = rectsList.end();
-		--pos;
-		return pos->x2;
+		EnsureCursorVisible();
 	}
-	std::list<CTRect<float>>::const_iterator it = rectsList.begin();
+}
 
-	advance( it, nFirstChars );
-	if ( it == rectsList.end() )
+CTRect<float> CWindowEditLine::GetEditRect() const
+{
+	CTRect<float> rect;
+	FillWindowRect( &rect );
+	rect.left += pShared->nLeftSpace;
+	rect.right -= pShared->nRightSpace;
+	rect.top += pShared->nYOffset;
+	// Convert both edges together so a virtual screen offset cancels out.
+	VirtualToScreen( &rect );
+	return rect;
+}
+
+void CWindowEditLine::UpdateLayout()
+{
+	if ( !pGfxText )
 	{
-		return GetTextWidth( -1 );
+		pGfxText = CreateML( this );
+	}
+	if ( pInstance->bPassword )
+	{
+		pGfxText->SetText( std::wstring( wszFullText.size(), L'*' ), IML::LITERAL_LINE );
 	}
 	else
 	{
-		return it->x1;
+		pGfxText->SetText( wszFullText, IML::LITERAL_LINE );
 	}
+
+	// All edit lines scroll, including legacy descriptions with TextScroll
+	// disabled. The viewport only clips the line and never shortens it.
+	pGfxText->Generate( (std::max)( 0, int( GetEditRect().Width() ) ) );
+	std::list<CTRect<float>> rects;
+	pGfxText->Render( &rects, CTPoint<float>( 0, 0 ), CTRect<float>( 0, 0, 0, 0 ) );
+	cursorEdges.clear();
+	cursorEdges.push_back( 0 );
+	for ( const auto &rect : rects )
+	{
+		cursorEdges.push_back( rect.right );
+	}
+	// A font may be unavailable while a screen is loading.
+	cursorEdges.resize( wszFullText.size() + 1, cursorEdges.back() );
+	EnsureCursorVisible();
+}
+
+void CWindowEditLine::EnsureCursorVisible()
+{
+	bShowCursor = true;
+	if ( cursorEdges.empty() )
+	{
+		return;
+	}
+
+	const float fWidth = (std::max)( 0.0f, GetEditRect().Width() - CURSOR_WIDTH );
+	const float fCursor = cursorEdges[nCursorPos];
+	fScrollX = std::clamp( fScrollX, fCursor - fWidth, fCursor );
+	// Reveal the hidden prefix again when deleting or widening the field.
+	fScrollX = std::clamp( fScrollX, 0.0f, (std::max)( 0.0f, cursorEdges.back() - fWidth ) );
 }
 
 void CWindowEditLine::Visit( struct IUIVisitor *pVisitor )
 {
 	CWindow::Visit( pVisitor );
 
-	if ( !IsVisible() )
+	if ( !IsVisible() || cursorEdges.empty() )
 	{
 		return;
 	}
 
-	CTRect<float> wndRect;
-	FillWindowRectEditLine( &wndRect );
-	CTRect<float> textRect( wndRect );
-
-	int nH = pGfxText->GetSize().y;
-	if ( nH == 0 )
+	CTRect<float> textRect = GetEditRect();
+	if ( textRect.Width() <= 0 )
 	{
-		pGfxText->SetText( L"A", 0 );
-		pGfxText->Generate( 1024 );
-		nH = pGfxText->GetSize().y;
-		pGfxText->SetText( L"", 0 );
-		pGfxText->Generate( 1024 );
+		return;
 	}
-	VirtualToScreen( textRect, &textRect );
-	VirtualToScreen( wndRect, &wndRect );
-	textRect.top = wndRect.top + ( wndRect.Height() - nH ) / 2;
-	textRect.bottom = textRect.top + nH;
+	const int nHeight = pGfxText->GetSize().y;
+	textRect.top += ( textRect.Height() - nHeight ) / 2;
+	textRect.bottom = textRect.top + nHeight;
+	const CTPoint<float> origin( textRect.left - fScrollX, textRect.top );
 
-	// рисуем выделение
-	if ( nBeginSel != -1 && nBeginSel != nEndSel )
+	// Selection and caret are separate draw calls, so clip them to the
+	// same viewport as the text, even for a selection spanning both ends.
+	auto DrawRect = [&]( float fLeft, float fRight, uint32_t color )
 	{
-		CRectLayout rectLayout;
-		CTRect<float> rect;
-		int nBegin = 0;
-		if ( nBeginSel - nBeginText >= -1 )
+		fLeft = (std::max)( textRect.left, origin.x + fLeft );
+		fRight = (std::min)( textRect.right, origin.x + fRight );
+		if ( fRight > fLeft )
 		{
-			nBegin = GetTextWidth( nBeginSel - nBeginText );
+			CRectLayout layout;
+			layout.AddRect( fLeft,
+			                textRect.top,
+			                fRight - fLeft,
+			                textRect.Height(),
+			                CTRect<float>( 0, 0, 0, 0 ),
+			                NGfx::SPixel8888( color ) );
+			pVisitor->VisitUIRect( 0, 0, layout );
 		}
-		int nEnd = GetTextWidth( nEndSel - nBeginText );
+	};
 
-		rect.left = wndRect.left + nBegin;
-		rect.right = wndRect.left + nEnd;
-		if ( rect.right > wndRect.right - 1 )
-		{
-			rect.right = wndRect.right - 1;
-		}
-		rect.top = textRect.top;
-		rect.bottom = textRect.bottom;
-
-		rectLayout.AddRect( rect.x1,
-		                    rect.y1,
-		                    rect.Width(),
-		                    rect.Height(),
-		                    CTRect<float>( 0, 0, 0, 0 ),
-		                    NGfx::SPixel8888( pShared->nSelColor ) );
-		pVisitor->VisitUIRect( 0, 0, rectLayout );
+	if ( nBeginSel >= 0 && nBeginSel != nEndSel )
+	{
+		DrawRect( cursorEdges[nBeginSel], cursorEdges[nEndSel], pShared->nSelColor );
 	}
-
-	// рисуем текст
-	pVisitor->VisitUIText( pGfxText, textRect.GetLeftTop(), textRect );
-
-	// рисуем курсор
+	pVisitor->VisitUIText( pGfxText, origin, textRect );
 	if ( IsFocused() && bShowCursor )
 	{
-		CRectLayout rectLayout;
-		int nPos = GetTextWidth( nCursorPos );
-		rectLayout.AddRect( textRect.x1 + nPos,
-		                    textRect.y1,
-		                    2,
-		                    textRect.Height(),
-		                    CTRect<float>( 0, 0, 0, 0 ),
-		                    NGfx::SPixel8888( pShared->nCursorColor ) );
-		pVisitor->VisitUIRect( 0, 0, rectLayout );
+		const float fCursor = cursorEdges[nCursorPos];
+		DrawRect( fCursor, fCursor + CURSOR_WIDTH, pShared->nCursorColor );
 	}
 }
 
@@ -991,172 +869,35 @@ void CWindowEditLine::Segment( const int timeDiff )
 	}
 }
 
-void CWindowEditLine::NotifyTextChanged()
+void CWindowEditLine::FinishEdit()
 {
+	// Edits during a mouse drag invalidate the old selection anchor.
+	bMouseButton1Down = false;
+	m_nBeginDragSel = nBeginSel = nEndSel = -1;
+	UpdateLayout();
 	if ( !IsFocused() )
 	{
 		return;
 	}
 
 	RunAnimationAndCommands( pInstance->sequienceOnTextChanged, pInstance->szOnTextChanged, false, false );
-
-	/*
-	SUIMessage msg;
-	msg.nMessageCode = UI_NOTIFY_EDIT_BOX_TEXT_CHANGED;
-	msg.nFirst = GetWindowID();
-	msg.nSecond = 0;
-	GetParent()->ProcessMessage( msg );
-	*/
 }
 
 void CWindowEditLine::SetText( const wchar_t *pszText )
 {
+	// Preserve existing values supplied by the game, including old saves.
 	wszFullText = pszText;
-	SetTextToGfx( wszFullText );
-	nBeginText = 0;
-	nCursorPos = rectsList.size();
-	if ( IsVisible() )
-	{
-		EnsureCursorVisible();
-	}
+	bMouseButton1Down = false;
+	nCursorPos = wszFullText.size();
 	m_nBeginDragSel = nBeginSel = nEndSel = -1;
-}
-
-void CWindowEditLine::EnsureCursorVisible()
-{
-	bShowCursor = true;
-	CTRect<float> wndRect;
-	FillWindowRectEditLine( &wndRect );
-
-	/*IText *pText = pGfxText->GetText();
-	pText->SetText( wszFullText.c_str() + nBeginText );
-	pGfxText->SetText( pText );
-*/
-	std::wstring wszTmp = wszFullText.c_str() + nBeginText;
-	SetTextToGfx( wszTmp );
-
-	if ( nCursorPos <= 0 && nBeginText > 0 )
-	{
-		NI_ASSERT( pInstance->bTextScroll, "Edit box error: nCursorPos < 0 and pInstance->bTextScroll == true" );
-		//курсор левее левого края edit box, подвинем текст вправо, чтобы курсор стал видимым
-		nBeginText += nCursorPos;
-		nCursorPos = 0;
-		if ( nBeginText < 0 )
-		{
-			nBeginText = 0;
-		}
-		if ( nBeginText > 0 )
-		{
-			nBeginText--;
-			nCursorPos++;
-		}
-		if ( nBeginText > 0 )
-		{
-			nBeginText--;
-			nCursorPos++;
-		}
-		const std::wstring wszTailText = wszFullText.c_str() + nBeginText;
-		SetTextToGfx( wszTailText );
-	}
-	else if ( GetTextWidth( nCursorPos ) > wndRect.Width() - 2 )
-	{
-		//курсор правее правого края edit box, подвинем текст влево, чтобы курсор стал видимым
-		while ( GetTextWidth( nCursorPos ) > wndRect.Width() - 2 ) //2 is the width of cursor
-		{
-			if ( pInstance->bTextScroll )
-			{
-				nBeginText++;
-				nCursorPos--;
-			}
-			else if ( !wszFullText.empty() )
-			{
-				wszFullText.erase( wszFullText.size() - 1 );
-			}
-			if ( !wszFullText.empty() )
-			{
-				const std::wstring wszTailText = wszFullText.c_str() + nBeginText;
-				SetTextToGfx( wszTailText );
-			}
-			else
-			{
-				SetTextToGfx( wszFullText );
-				break;
-			}
-		}
-	}
-}
-
-void CWindowEditLine::SetTextToGfx( const std::wstring &szText )
-{
-	CTRect<float> wndRect;
-	FillWindowRectEditLine( &wndRect );
-	std::wstring wszText;
-	if ( pInstance->bPassword )
-	{
-		for ( int i = szText.size(); i != 0; i-- )
-		{
-			wszText += L"*";
-		}
-	}
-	else
-	{
-		wszText = szText;
-	}
-
-	pGfxText->SetText( wszText, 0 );
-	pGfxText->Generate( VirtualToScreenX( wndRect.Width() ) );
-	rectsList.clear();
-	pGfxText->Render( &rectsList, CTPoint<float>( 0, 0 ), CTRect<float>( 0, 0, 0, 0 ) );
-	//DEBUG{
-	std::list<CTRect<float>>::const_iterator it = rectsList.begin();
-	while ( it != rectsList.end() )
-	{
-		CTRect<float> dbg = *it;
-		++it;
-		//return it->x1;
-	}
-	//DEBUG}
-}
-
-bool CWindowEditLine::CheckTextInsideEditLine()
-{
-	CTRect<float> wndRect;
-	FillWindowRectEditLine( &wndRect );
-
-	std::wstring wszTmp = wszFullText.c_str() + nBeginText;
-	SetTextToGfx( wszTmp );
-
-	//сперва проверим ограничение на максимальную длину текста
-	if ( pInstance->nMaxLength != -1 && rectsList.size() > pInstance->nMaxLength )
-	{
-		return false;
-	}
-
-	if ( pInstance->bTextScroll )
-	{
-		return true;
-	}
-
-	int nTextWidth = 0;
-	for ( std::list<CTRect<float>>::const_iterator it = rectsList.begin(); it != rectsList.end(); ++it )
-	{
-		nTextWidth += it->Width();
-	}
-	return GetTextWidth( -1 ) < wndRect.Width() - 2;
+	UpdateLayout();
 }
 
 void CWindowEditLine::SetSelection( const int nBegin, const int nEnd )
 {
-	nBeginSel = nBegin;
-	nEndSel = nEnd;
-}
-
-void CWindowEditLine::FillWindowRectEditLine( CTRect<float> *pRect )
-{
-	FillWindowRect( pRect );
-	pRect->left += pShared->nLeftSpace;
-	pRect->right -= pShared->nRightSpace;
-	pRect->top += pShared->nYOffset;
+	const int nLength = wszFullText.size();
+	nBeginSel = std::clamp( nBegin, -1, nLength );
+	nEndSel = nBeginSel < 0 ? -1 : std::clamp( nEnd < 0 ? nLength : nEnd, nBeginSel, nLength );
 }
 
 bool CWindowEditLine::ProcessEvent( const struct SGameMessage &msg )

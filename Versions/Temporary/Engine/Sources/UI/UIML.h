@@ -248,6 +248,9 @@ struct UI_EXPORT IMLHandler : public CObjectBase
 
 struct IML : public CObjectBase
 {
+	// Keep every input character, including leading spaces, in one text run.
+	static constexpr int LITERAL_LINE = 1;
+
 	virtual void SetText( const std::wstring &wsText, int nFlags ) = 0;
 	virtual void SetFontScaleWindow( struct IWindow *pWindow ) = 0;
 	virtual void SetFade( float fFade ) = 0;

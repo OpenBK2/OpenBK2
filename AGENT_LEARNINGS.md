@@ -948,3 +948,10 @@ context. Read `git diff` of every touched file before building.
   arrival every segment and finishes an idle truck's order immediately.
   Test arrival between scans. The crew's existing clear command already
   moves the formation to the destination before each engineer searches.
+
+## Edit line scrolling
+
+- I initially updated scrolling on Reposition alone. CWindow::SetPlacement
+  only repositions children, so a direct width change could leave the caret
+  outside the edit field. Exercise both resize paths and check the actual
+  draw origin, clip and caret in screen pixels as well as the stored text.

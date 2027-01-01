@@ -1089,6 +1089,7 @@ private:
 	float fFontScale = 0;
 	CPtr<IWindow> pFontScaleWindow;
 	bool bOriginalScale = false;
+	bool bLiteralLine = false;
 	// Keep the preferred layout's measurements while drawing at 1.0. Testing
 	// those measurements avoids alternating sizes on consecutive frames.
 	CTRect<float> sPreferredInk = CTRect<float>( 0, 0, 0, 0 );
@@ -1182,6 +1183,7 @@ CML::CML()
 void CML::SetText( const std::wstring &_wsText, int nFlags )
 {
 	wsText = _wsText;
+	bLiteralLine = ( nFlags & LITERAL_LINE ) != 0;
 }
 
 void CML::SetHandler( const std::wstring &wsTAG, IMLHandler *pHandler )
@@ -1356,17 +1358,26 @@ void CML::GenerateLayout()
 	SState state = pLayout->GetState();
 	state.sFont.bHud = UsesHudFontScale();
 	state.sFont.bOriginalScale = bOriginalScale;
+	if ( bLiteralLine )
+	{
+		state.eHAlign = SState::HORALIGN_NOWRAP;
+	}
 	pLayout->SetState( state );
 	pStream = new CMLStream();
 	pStream->Seek( 0 );
 	pStream->InsertString( wsText );
+	if ( bLiteralLine )
+	{
+		// Editing positions must survive whitespace, wrapping and markup parsing.
+		pLayout->AddObject( new CMLTextObject( pStream, 0, wsText.size() ) );
+	}
 
 	int nWordBegin = 0;
 	bool bTAG = false, bBracketsBlock = false;
 	ECharType eThisChar = CHAR_NULL, eLastChar = CHAR_NULL;
 	std::vector<std::wstring> paramsSet;
 
-	for ( bool bContinue = true; bContinue; )
+	for ( bool bContinue = !bLiteralLine; bContinue; )
 	{
 		wchar_t wcChar = 0;
 		if ( !pStream->IsEof() )

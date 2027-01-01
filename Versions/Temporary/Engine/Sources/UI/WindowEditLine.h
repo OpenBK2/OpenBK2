@@ -6,7 +6,9 @@
 #include "UIComponents.h"
 #include "Window.h"
 
-struct ISound;
+#include <string>
+#include <string_view>
+#include <vector>
 
 // for edit text. keep focus if being clicked upon
 class CWindowEditLine : public CWindow, public IEditLine
@@ -16,20 +18,16 @@ class CWindowEditLine : public CWindow, public IEditLine
 	CUIMORegConttainer impotantMsgs;
 
 	CObj<IML> pGfxText; // text to display
-	std::list<CTRect<float>> rectsList;
-	//pGfxText->Render( &rectsList, CTPoint<float>( 0, 0 ), CTRect<float>( 0, 0, 0, 0 ) );
-
-	int timeSegment; // for counting segment times
-
-	int nCursorPos;      //позиция курсора в текущей редактируемой строке
-	bool bShowCursor;    //для мигания курсора
-	int nBeginSel;       //начало выделения
-	int nEndSel;         //конец выделения
-	int m_nBeginDragSel; //начало выделения мышкой
-	int nBeginText;      //с этой позиции начинается отображение текста szFullText
-
-	//для скроллинга текста влево и вправо
-	//в pGFXText будет храниться лишь часть отображаемой строки, а в этой переменной полностью текст
+	// Cursor and selection indices refer to the full string. Only the draw
+	// origin scrolls, in the same screen pixels as the glyph advances.
+	std::vector<float> cursorEdges;
+	float fScrollX = 0;
+	int timeSegment;
+	int nCursorPos;
+	bool bShowCursor;
+	int nBeginSel;
+	int nEndSel;
+	int m_nBeginDragSel;
 	std::wstring wszFullText;
 	bool bRegistered; // message sink registered
 	bool bMouseButton1Down;
@@ -39,30 +37,17 @@ class CWindowEditLine : public CWindow, public IEditLine
 
 	CPtr<IFocusNotify> pFocusNotify;
 
-	//selection under mouse position
-	int GetSelection( const int nX );
-	// deletes text under selection
+	int GetSelection( float fX ) const;
 	bool DeleteSelection();
-	// determines weather the sybmbol is valid according to allowable set
-	bool IsValidSymbol( const wchar_t chr ) const;
-	void NotifyTextChanged();
+	bool IsValidSymbol( wchar_t chr ) const;
+	void InsertText( std::wstring_view text );
+	void FinishEdit();
 	void EnsureCursorVisible();
-	bool CheckTextInsideEditLine();
-
-	void FillWindowRectEditLine( CTRect<float> *pRect );
-
-	void CreateText();
-	void InitLocal();
-	void CopySelectionToClipboard();
-
-	// CRAP - should be removed
+	CTRect<float> GetEditRect() const;
+	void UpdateLayout();
+	bool CopySelectionToClipboard();
 	void UpdateFocus();
 
-	// return false if char isn't fit into edit line space and is not added by this reason
-	bool AddChar( const wchar_t chr );
-	int GetTextWidth( const int nFirstChars );
-	void SetTextToGfx( const std::wstring &szText );
-	//bool ProcessEvent( const struct SGameMessage &msg );
 protected:
 	NDb::SWindow *GetInstance() override
 	{
@@ -96,6 +81,8 @@ public:
 	bool OnButtonUp( const CVec2 &_vPos, const int nButton ) override;
 
 	void Reposition( const CTRect<float> &rcParent ) override;
+	using CWindow::SetPlacement;
+	void SetPlacement( float x, float y, float sizeX, float sizeY, uint32_t flags ) override;
 
 	// IEditLine
 	void SetCursor( const int nPos ) override;
