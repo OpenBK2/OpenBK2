@@ -1,0 +1,25 @@
+# Allow only the lobby sources and build scripts into the build context.
+**
+!CMakeLists.txt
+!cmake/*.cmake
+!cmake/versioninfo.rc.in
+!docker/server/tls/CMakeLists.txt
+!docker/server/entrypoint.py
+!scripts/server/online.py
+!OBK2_Examples/ExampleServerConfig/server.xml
+!OBK2_Examples/ExampleServerConfig/Messages/*.xml
+!Versions/Temporary/Engine/Sources/MemoryLib/**
+!Versions/Temporary/Engine/Sources/Misc/**
+!Versions/Temporary/Engine/Sources/Net/**
+!Versions/Temporary/Engine/Sources/Server/**
+!Versions/Temporary/Engine/Sources/Server_Client_Common/**
+!Versions/Temporary/Engine/Sources/System/**
+!Versions/Temporary/Engine/Sources/port/**
+!Versions/Temporary/Engine/Sources/vendor/musl-libm/**
+!Versions/Temporary/Engine/Sources/libdb/Logger.h
+**/test/**
+**/__pycache__/**
+**/*.key
+**/*.pem
+**/*.db*
+**/admin.ini

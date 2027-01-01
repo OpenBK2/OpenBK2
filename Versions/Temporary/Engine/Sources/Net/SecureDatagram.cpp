@@ -1,12 +1,14 @@
 #include "stdafx.h"
 
 #include "SecureDatagram.h"
+#include "System/PlatformPaths.h"
 
 #include <algorithm>
 #include <chrono>
 #include <cstdlib>
 #include <list>
 #include <mutex>
+#include <string>
 #include <vector>
 
 #include <openssl/err.h>
@@ -81,8 +83,10 @@ struct CSecureDatagram::SState
 		SSL_CTX_set_num_tickets( ctx.get(), 0 );
 		if ( !server )
 		{
+			// Read the installation's pin directly, independent of the working directory and mod VFS.
 			const char *file = std::getenv( "BK2_SERVER_PIN" );
-			std::unique_ptr<BIO, decltype( &BIO_free )> input( BIO_new_file( file ? file : "server.pem", "r" ), BIO_free );
+			const std::string path = file ? file : NSettings::GetInstallationDirectory() + "/Data/server.pem";
+			std::unique_ptr<BIO, decltype( &BIO_free )> input( BIO_new_file( path.c_str(), "r" ), BIO_free );
 			if ( !input )
 			{
 				return false;

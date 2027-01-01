@@ -5,6 +5,10 @@
 #include "MPConnectionSettings.h"
 #include "System/GlobalVars.h"
 
+#include <charconv>
+#include <cstdlib>
+#include <cstring>
+
 namespace NGameX
 {
 int GetMPGameVersion( const NDb::SMultiplayerConsts *pConsts )
@@ -19,6 +23,18 @@ int GetMPGameVersion( const NDb::SMultiplayerConsts *pConsts )
 
 SMPConnectionSettings GetMPConnectionSettings( const NDb::SMultiplayerConsts *pConsts )
 {
+	// The local launcher selects the bundled lobby for this process only. Leave LAN settings alone.
+	if ( const char *port = std::getenv( "OPENBK2_LOCAL_LOBBY_PORT" ) )
+	{
+		const char *end = port + std::strlen( port );
+		int value = 0;
+		const auto parsed = std::from_chars( port, end, value );
+		if ( parsed.ec == std::errc() && parsed.ptr == end && value > 0 && value <= 65535 )
+		{
+			return { "127.0.0.1", value, 3 };
+		}
+	}
+
 	const std::string szAddress = pConsts && !pConsts->szNivalNetIP.empty()
 	                                  ? pConsts->szNivalNetIP
 	                                  : NStr::ToMBCS( NGlobal::GetVar( "NivalNetIP", "localhost" ) );

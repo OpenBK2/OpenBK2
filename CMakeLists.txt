@@ -238,6 +238,13 @@ elseif(UNIX)
   add_link_options("-Wl,-z,noexecstack")
 endif()
 
+# The Linux service image has no game data, graphics SDK or editor.
+option(BK2_SERVER_ONLY "Configure only the Linux dedicated server and its libraries" OFF)
+if(BK2_SERVER_ONLY)
+    include(cmake/server_only.cmake)
+    return()
+endif()
+
 include(cmake/winapi.cmake)
 
 set(ZLIB_COMPAT ON)

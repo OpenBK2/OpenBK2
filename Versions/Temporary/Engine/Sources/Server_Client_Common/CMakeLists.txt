@@ -19,4 +19,6 @@ if(WIN32)
     target_link_libraries(Server_Client_Common PRIVATE winapi)
 endif()
 
-add_subdirectory(test)
+if(NOT BK2_SERVER_ONLY)
+    add_subdirectory(test)
+endif()

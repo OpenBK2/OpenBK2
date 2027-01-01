@@ -3,16 +3,48 @@
 include(ExternalProject)
 set(BK2_OPENSSL_ROOT "" CACHE PATH "Prebuilt static OpenSSL 4.1.1 prefix")
 
+# FindPerl can return a cached MSYS or Cygwin Perl even in a Visual Studio
+# environment. OpenSSL's VC targets require Perl with native Windows paths.
+function(bk2_windows_openssl_perl output)
+    find_package(Perl QUIET)
+    cmake_path(CONVERT "$ENV{PATH}" TO_CMAKE_PATH_LIST bins)
+    list(APPEND bins "C:/Strawberry/perl/bin" "C:/Perl/bin")
+
+    # TeX Live ships a native Perl outside its public bin directory.
+    find_program(tex_bin kpsewhich NO_CACHE)
+    if(tex_bin)
+        get_filename_component(tex_root "${tex_bin}/../../.." ABSOLUTE)
+        list(APPEND bins "${tex_root}/tlpkg/tlperl/bin")
+    endif()
+    list(TRANSFORM bins APPEND "/perl.exe")
+    list(PREPEND bins "${PERL_EXECUTABLE}")
+    list(REMOVE_DUPLICATES bins)
+    foreach(candidate IN LISTS bins)
+        if(EXISTS "${candidate}")
+            execute_process(COMMAND "${candidate}" -e "print $^O"
+                OUTPUT_VARIABLE platform RESULT_VARIABLE status ERROR_QUIET)
+            if(status EQUAL 0 AND platform STREQUAL "MSWin32")
+                message(STATUS "OpenSSL Windows Perl: ${candidate}")
+                set(${output} "${candidate}" PARENT_SCOPE)
+                return()
+            endif()
+        endif()
+    endforeach()
+    message(FATAL_ERROR
+        "OpenSSL requires native Windows Perl. Install Strawberry Perl or configure "
+        "with -DPERL_EXECUTABLE=C:/path/to/native/perl.exe. MSYS and Cygwin Perl cannot build VC targets.")
+endfunction()
+
 function(bk2_online_tls)
     if(POLICY CMP0135)
         cmake_policy(SET CMP0135 NEW)
     endif()
     set(prefix "${BK2_OPENSSL_ROOT}")
     if(NOT prefix)
-        find_package(Perl REQUIRED)
         set(prefix "${CMAKE_BINARY_DIR}/online-tls")
         set(configure_args no-shared no-tests no-docs no-module --libdir=lib "--prefix=${prefix}")
         if(WIN32)
+            bk2_windows_openssl_perl(PERL_EXECUTABLE)
             find_program(OPENSSL_MAKE nmake REQUIRED)
             if(CMAKE_SIZEOF_VOID_P EQUAL 8)
                 set(platform VC-WIN64A)
@@ -25,6 +57,7 @@ function(bk2_online_tls)
             # doubled path separator. Build it explicitly before installation.
             set(make_args /R MAKE=nmake build_libs "apps\\openssl.exe")
         else()
+            find_package(Perl REQUIRED)
             find_program(OPENSSL_MAKE NAMES gmake make REQUIRED)
             list(APPEND configure_args -fPIC -fvisibility=hidden)
             set(make_args -j4)

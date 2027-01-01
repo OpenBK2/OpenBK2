@@ -1,0 +1,19 @@
+name: openbk2
+
+services:
+  server:
+    image: ${BK2_IMAGE:-openbk2-server:local}
+    build:
+      context: .
+      dockerfile: docker/server/Dockerfile
+    ports:
+      - "${BK2_BIND_IP:-127.0.0.1}:${BK2_PORT:-4200}:4200/udp"
+    volumes:
+      - lobby-data:/var/lib/openbk2
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+
+volumes:
+  lobby-data:

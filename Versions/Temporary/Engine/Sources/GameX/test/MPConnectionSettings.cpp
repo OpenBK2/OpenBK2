@@ -10,11 +10,13 @@
 #include "System/WinVFS.h"
 
 #include <chrono>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <string>
 #include <vector>
 
+#include <boost/predef.h>
 #include <gtest/gtest.h>
 
 namespace
@@ -94,6 +96,31 @@ protected:
 };
 
 std::filesystem::path MPConnectionSettings::directory;
+
+TEST_F( MPConnectionSettings, LocalLauncherOverridesOnlyTheOnlineLobby )
+{
+	const char *name = "OPENBK2_LOCAL_LOBBY_PORT";
+	const char *previous = std::getenv( name );
+	const std::string saved = previous ? previous : "";
+	const bool hadValue = previous != nullptr;
+#if BOOST_OS_WINDOWS
+	ASSERT_EQ( _putenv_s( name, "44200" ), 0 );
+#else
+	ASSERT_EQ( setenv( name, "44200", 1 ), 0 );
+#endif
+	properties->szNivalNetIP = "data.example.invalid";
+	properties->nNivalNetPort = 4600;
+	const auto settings = NGameX::GetMPConnectionSettings( properties );
+	EXPECT_EQ( settings.szServerAddress, "127.0.0.1" );
+	EXPECT_EQ( settings.nServerPort, 44200 );
+	EXPECT_EQ( settings.nGameVersion, 3 );
+	EXPECT_EQ( NGameX::GetMPGameVersion( properties ), 9 );
+#if BOOST_OS_WINDOWS
+	EXPECT_EQ( _putenv_s( name, hadValue ? saved.c_str() : "" ), 0 );
+#else
+	EXPECT_EQ( hadValue ? setenv( name, saved.c_str(), 1 ) : unsetenv( name ), 0 );
+#endif
+}
 
 TEST_F( MPConnectionSettings, NoResourceOrFieldsKeepLegacySettingsAndDefaults )
 {

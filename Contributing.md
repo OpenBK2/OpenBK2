@@ -8,12 +8,20 @@ and clone the repository with the following command:
 git clone --recursive https://github.com/OpenBK2/OpenBK2.git
 ```
 
-# Visual Studio 2022
+# Visual Studio 2026
 
 Install [Microsoft Direct SDK (June 2010)](https://www.microsoft.com/en-us/download/details.aspx?id=6812).
 
 Install [Microsoft Visual Studio 2026](https://visualstudio.microsoft.com/downloads/) with the following workloads:
 - Desktop development with C++
+
+The game and server build OpenSSL with a native Windows Perl. CMake checks the
+configured interpreter, PATH, the usual Strawberry Perl and ActivePerl locations,
+and TeX Live's bundled Perl. It skips MSYS and Cygwin Perl, including stale
+entries in an existing build cache. If no native interpreter is available,
+install [Strawberry Perl](https://strawberryperl.com/) or set `PERL_EXECUTABLE`
+to the full path of a native `perl.exe` in the CMake cache. Reconfigure the same
+preset and look for `OpenSSL Windows Perl` in the output.
 
 Use `File -> Open -> Folder` menu (Ctrl+Shift+Alt+O) to open the cloned repository folder
 

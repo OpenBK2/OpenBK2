@@ -39,6 +39,8 @@ CMakePresets.json                             text eol=lf
 .github/**/*.yaml                             text eol=lf
 scripts/**/*.py                               text eol=lf
 scripts/**/*.sh                               text eol=lf
+compose.yaml                                  text eol=lf
+docker/server/**                              text eol=lf
 *.md                                          text eol=lf
 
 # The parser's fixture corpus: every byte is input to NLang::Parse, including

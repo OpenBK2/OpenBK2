@@ -5,11 +5,14 @@ connect. The service provides registration, chat, custom games, peer introductio
 and relay. Ladder and its statistics buttons are disabled. Direct player-to-player
 UDP and LAN play remain unencrypted. See [the security changes](../../docs/multiplayer-security-review.md).
 
+For an automatically provisioned SQLite lobby, follow the
+[Docker setup and deployment guide](../../docs/docker-server.md).
+
 ## Build and provision
 
 Build the `Server` and game targets with the usual project presets. Keep
 `BUILD_SERVER=ON` for the server. On Windows use the Visual Studio developer
-environment with its CMake, nmake and a native Windows Perl on PATH. On Linux
+environment with its CMake, nmake and a [native Windows Perl](../../Contributing.md#visual-studio-2026). On Linux
 install Perl, a C compiler and GNU Make in addition to the project's usual
 dependencies. The build downloads and checks the SHA-256 digest of
 [OpenSSL 4.1.1](https://github.com/openssl/openssl/releases/tag/openssl-4.1.1)
@@ -57,8 +60,8 @@ Ctrl+C or SIGTERM on Linux.
 
 ## Connecting game clients
 
-Distribute **only server.pem** through a trusted channel. Install it under the
-client process working directory or point `BK2_SERVER_PIN` at its absolute path.
+Distribute **only server.pem** through a trusted channel. Install it as
+`<game>/Data/server.pem` or point `BK2_SERVER_PIN` at its absolute path.
 Keep the pin in a location protected from modification by other users and mods.
 No trust-on-first-use prompt or plaintext fallback is available. The certificate
 expires after 365 days. To rotate, generate a new identity in an empty private

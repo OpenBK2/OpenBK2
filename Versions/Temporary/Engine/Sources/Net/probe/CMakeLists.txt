@@ -6,21 +6,7 @@
 # linking the module: CNodeAddressSet and the driver internals it reports on
 # are not exported. The sources are the module's own, so the behaviour is the
 # game's.
-bk2_add_executable(NetProbe NO_PCH
-    NetProbe.cpp
-    ../LinksManager.cpp
-    ../NetA4.cpp
-    ../NetAcks.cpp
-    ../NetAddress.cpp
-    ../NetInterfaces.cpp
-    ../NetLogin.cpp
-    ../NetLowest.cpp
-    ../NetPeer2Peer.cpp
-    ../NetServerInfo.cpp
-    ../NetStream.cpp)
+bk2_add_executable(NetProbe NO_PCH NetProbe.cpp)
 target_compile_definitions(NetProbe PRIVATE NET_STATIC_DEFINE)
-target_link_libraries(NetProbe PRIVATE MemoryLib Misc System fmt::fmt-header-only)
-if(WIN32)
-    target_link_libraries(NetProbe PRIVATE Ws2_32 Iphlpapi)
-endif()
+target_link_libraries(NetProbe PRIVATE NetTransportSources)
 install_runtime_dlls(NetProbe)

@@ -18,6 +18,9 @@ target_link_libraries(Game PRIVATE 3DLib 3Dmotor AILogic B2_M1_Terrain B2_M1_Wor
 configure_crashpad(Game)
 if(WIN32)
     target_link_libraries(Game PRIVATE winapi)
+    # Refresh the build-tree lobby DLLs even when their import libraries have not changed.
+    set_property(TARGET Game APPEND PROPERTY LINK_DEPENDS
+        $<TARGET_FILE:Net> $<TARGET_FILE:Client> $<TARGET_FILE:GameX> $<TARGET_FILE:Server_Client_Common>)
 else()
     # port/messagebox.h reports the startup failures main.cpp cannot log
     target_link_libraries(Game PRIVATE SDL3::SDL3-shared)

@@ -52,6 +52,10 @@ set(SOURCES
     XmlUtils.cpp
     ZipArchieve.cpp
 )
+if(BK2_SERVER_ONLY)
+    # No desktop windows, splash screen or password store in the lobby service.
+    list(REMOVE_ITEM SOURCES SplashScreen.cpp WinCursor.cpp WinFrame.cpp SecuredSettings.cpp)
+endif()
 bk2_add_library(System SHARED ${SOURCES})
 target_link_libraries(System PRIVATE MemoryLib Misc zlib Threads::Threads)
 target_link_libraries(System PUBLIC fmt::fmt-header-only Boost::uuid Boost::filesystem Boost::interprocess)
@@ -59,7 +63,7 @@ if(WIN32)
     target_sources(System PRIVATE PlatformPathsWindows.cpp SecuredSettingsWindows.cpp)
     set_source_files_properties(PlatformPathsWindows.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
     target_link_libraries(System PRIVATE winapi Advapi32 Shell32 Ole32)
-else()
+elseif(NOT BK2_SERVER_ONLY)
     # WinCursor decodes .cur itself and hands the pixels to SDL_CreateColorCursor
     target_sources(System PRIVATE SdlVideo.cpp)
     target_link_libraries(System PRIVATE SDL3::SDL3-shared)
@@ -76,4 +80,6 @@ else()
     endif()
 endif()
 
-add_subdirectory(test)
+if(NOT BK2_SERVER_ONLY)
+    add_subdirectory(test)
+endif()

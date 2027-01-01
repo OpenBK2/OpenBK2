@@ -965,3 +965,11 @@ context. Read `git diff` of every touched file before building.
 - A successful incremental OpenSSL install hid a Windows nmake issue.
   Exercise the ExternalProject in a separate build directory. Build the
   libraries and CLI explicitly before install_sw with implicit rules disabled.
+- An incremental Windows build left older Net.dll and GameX.dll beside the
+  executables when their import libraries stayed unchanged. Link dependencies
+  on the runtime DLLs refresh the post-build copies. Check their hashes before
+  testing a rebuilt Windows client against the Linux server.
+- My targeted builds missed the standalone NetProbe link, and using a
+  prebuilt TLS prefix missed FindPerl picking MSYS Perl. Keep the driver's
+  sources and libraries together for all three consumers. Check a normal
+  Release build with the original cache and a build without a TLS override.

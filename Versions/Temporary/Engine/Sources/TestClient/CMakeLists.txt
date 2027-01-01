@@ -46,6 +46,9 @@ target_link_libraries(TestClient PRIVATE
 
 if(WIN32)
     target_link_libraries(TestClient PRIVATE winapi)
+    # Keep the test executable's copies of the lobby DLLs current on incremental builds.
+    set_property(TARGET TestClient APPEND PROPERTY LINK_DEPENDS
+        $<TARGET_FILE:Net> $<TARGET_FILE:Client> $<TARGET_FILE:Server_Client_Common>)
 endif()
 
 # InternalPackets.cpp registers three packet classes of its own under the

@@ -54,8 +54,10 @@ online lobby server. `NivalNetIP` can be a DNS name or IPv4 address, `NivalNetPo
 selects its UDP endpoint, and `NetGameVersion` identifies the network protocol.
 The server must be reachable, and its `server.xml` values `Port` and `NetVersion`
 must match the client's effective port and protocol version. The online client
-also requires the lobby's trusted public certificate in `server.pem` in the
-process working directory or at the path specified by `BK2_SERVER_PIN`.
+also requires the lobby's trusted public certificate in `<game>/Data/server.pem`
+or at the path specified by `BK2_SERVER_PIN`. The [local Docker launcher](../../docs/docker-server.md)
+sets `OPENBK2_LOCAL_LOBBY_PORT` for the launched game only. A valid port selects
+`127.0.0.1` and online protocol 3 ahead of the resource and profile. LAN is unchanged.
 Obtain it directly from the server operator over a trusted channel. Login requires an
 account and password; registration also supplies a CD key and email. These
 remain user-specific and are not stored in the multiplayer resource.

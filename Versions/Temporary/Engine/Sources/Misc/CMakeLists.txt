@@ -30,4 +30,6 @@ if(WIN32)
     target_link_libraries(Misc PRIVATE Comctl32 winapi)
 endif()
 
-add_subdirectory(test)
+if(NOT BK2_SERVER_ONLY)
+    add_subdirectory(test)
+endif()

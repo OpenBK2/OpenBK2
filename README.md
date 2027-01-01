@@ -15,6 +15,12 @@ Please review the terms of the [license agreement](LICENSE.md) carefully before 
 - Windows (both 32 bit and 64 bit)
 - Linux
 
+## Online lobby
+
+Run `py -3 scripts/server/local.py --play` on Windows or
+`python3 scripts/server/local.py --play` on Linux with Docker and a current game build.
+The [Docker server guide](docs/docker-server.md) covers local play, deployment and backups.
+
 ## Tech stack
 
 NOTE: all proprietary libraries that the old game binaries depended on were replaced by open source alternatives  
