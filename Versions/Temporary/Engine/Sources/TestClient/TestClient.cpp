@@ -17,6 +17,7 @@
 #include "TestClientProcessor.h"
 
 #include <cstdint>
+#include <cstdlib>
 
 #include <fmt/format.h>
 
@@ -78,9 +79,8 @@ CTestClient::CTestClient( CCommands *_pCommands, const std::string &szCfgFile )
 
 	pTestClientProcessor = new CTestClientProcessor( szCfgFile );
 
-	int nPingerPeriod;
+	int nPingerPeriod = 0;
 	std::string szPingerName;
-	std::string szPingerPwd;
 	{
 		CFileStream stream( szCfgFile, CFileStream::WIN_READ_ONLY );
 		CPtr<IXmlSaver> pSaver = CreateXmlSaver( &stream, SAVER_MODE_READ );
@@ -90,10 +90,14 @@ CTestClient::CTestClient( CCommands *_pCommands, const std::string &szCfgFile )
 		pSaver->Add( "ServerIP", &szIP );
 		pSaver->Add( "PingerPeriod", &nPingerPeriod );
 		pSaver->Add( "PingerName", &szPingerName );
-		pSaver->Add( "PingerPassword", &szPingerPwd );
 	}
 	dwLastTesterCreationTime = GetCurrentTimeMilliseconds();
-	pPinger = new CPinger( nPingerPeriod, szPingerName, szPingerPwd, szIP, nPort, nNetVersion );
+	// Keep reusable account credentials out of the test client's XML.
+	const char *secret = std::getenv( "BK2_PINGER_PASSWORD" );
+	if ( secret && *secret && !szPingerName.empty() && nPingerPeriod > 0 )
+	{
+		pPinger = new CPinger( nPingerPeriod, szPingerName, secret, szIP, nPort, nNetVersion );
+	}
 
 	ForcePacketRegistration();
 }
@@ -105,15 +109,7 @@ void CTestClient::CommandLogin( const SCommand &cmd )
 	CNetPacket *pPacket = new CLoginPacket( 0, cmd.GetStr( 0 ), cmd.GetStr( 1 ) );
 	pServerClient->SendPacket( pPacket );
 
-	Singleton<IConsoleBuffer>()->WriteASCII(
-			CONSOLE_STREAM_CONSOLE,
-			fmt::format( "logging in server {}, port {}, gameversion {}, nickname {}, password {}...\n",
-	                 szIP,
-	                 nPort,
-	                 nNetVersion,
-	                 cmd.GetStr( 0 ),
-	                 cmd.GetStr( 1 ) )
-					.c_str() );
+	Singleton<IConsoleBuffer>()->WriteASCII( CONSOLE_STREAM_CONSOLE, "Login requested.\n" );
 	pTestClientProcessor->SetServerClient( pServerClient );
 }
 
@@ -124,19 +120,7 @@ void CTestClient::CommandRegister( const SCommand &cmd )
 	CNetPacket *pPacket = new CRegisterPacket( 0, cmd.GetStr( 0 ), cmd.GetStr( 1 ), cmd.GetStr( 2 ), cmd.GetStr( 3 ) );
 	pServerClient->SendPacket( pPacket );
 
-	Singleton<IConsoleBuffer>()->WriteASCII(
-			CONSOLE_STREAM_CONSOLE,
-			fmt::format(
-					"registering to server {}, port {}, gameversion {}, nickname {}, password {}, cdkey {}, email {}...\n",
-					szIP,
-					nPort,
-					nNetVersion,
-					cmd.GetStr( 0 ),
-					cmd.GetStr( 1 ),
-					cmd.GetStr( 2 ),
-					cmd.GetStr( 3 ) )
-					.c_str() );
-
+	Singleton<IConsoleBuffer>()->WriteASCII( CONSOLE_STREAM_CONSOLE, "Registration requested.\n" );
 	pTestClientProcessor->SetServerClient( pServerClient );
 }
 

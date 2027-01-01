@@ -2,6 +2,9 @@
 
 #include "Server_Client_Common/PacketProcessor.h"
 
+#include <future>
+#include <string>
+
 class CConnectServerProcessor : public CPacketProcessor
 {
 	OBJECT_NOCOPY_METHODS( CConnectServerProcessor );
@@ -15,7 +18,11 @@ class CConnectServerProcessor : public CPacketProcessor
 
 	EConnectState eConnectState;
 	CPtr<class CNet> pServer;
-	bool bCheckConnect;
+	bool bCheckConnect = false;
+	bool challengeReceived = false;
+	std::string realm;
+	std::future<std::string> derivation;
+	bool SendCredentials();
 
 	std::string szNick, szPassword;
 	std::string szCDKey;
@@ -23,12 +30,13 @@ class CConnectServerProcessor : public CPacketProcessor
 
 	enum EConnectType
 	{
+		ECT_NONE,
 		ECT_LOGIN,
 		ECT_REGISTER,
 		ECT_FORGOT_PASSWORD
 	};
 
-	EConnectType eConnectType;
+	EConnectType eConnectType = ECT_NONE;
 
 public:
 	CConnectServerProcessor()

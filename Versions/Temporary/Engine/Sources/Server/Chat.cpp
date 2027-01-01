@@ -119,6 +119,10 @@ void CChatLobby::CloseEmptyChannels()
 
 bool CChatLobby::ProcessChatPacket( CChatPacket *pPacket )
 {
+	if ( pPacket->wszMessage.size() > 1024 || pPacket->szNick.size() > 64 )
+	{
+		return true;
+	}
 	std::string szFromNick;
 	if ( !pClients->GetNick( pPacket->nClientID, &szFromNick ) )
 	{
@@ -178,7 +182,7 @@ bool CChatLobby::ProcessChatChannelPacket( CChatChannelPacket *pPacket )
 {
 	const int nID = pPacket->nClientID;
 	const std::string &szChannelName = pPacket->szChannelName;
-	if ( szChannelName == "" )
+	if ( szChannelName.empty() || szChannelName.size() > 64 )
 	{
 		return true;
 	}
@@ -246,9 +250,14 @@ bool CChatLobby::ProcessChatModifyIgnoreFriendListPacket( CChatModifyIgnoreFrien
 	{
 		return true;
 	}
+	if ( pPacket->szPlayer.empty() || pPacket->szPlayer.size() > 64 )
+	{
+		return true;
+	}
 	if ( pPacket->eChange == CChatModifyIgnoreFriendListPacket::ADD_IGNORE )
 	{
-		if ( !pClients->InIgnoreFriendList( pPacket->nClientID, pPacket->szPlayer, IGNORE_LIST ) )
+		if ( pClients->GetIgnoreFriendList( pPacket->nClientID, IGNORE_LIST ).size() < 256 &&
+		     !pClients->InIgnoreFriendList( pPacket->nClientID, pPacket->szPlayer, IGNORE_LIST ) )
 		{
 			pClients->AddIgnoreFriendPair( pPacket->nClientID, pPacket->szPlayer, IGNORE_LIST );
 		}
@@ -260,7 +269,7 @@ bool CChatLobby::ProcessChatModifyIgnoreFriendListPacket( CChatModifyIgnoreFrien
 	else if ( pPacket->eChange == CChatModifyIgnoreFriendListPacket::ADD_FRIEND )
 	{
 		std::list<std::string> currentFriendList = pClients->GetIgnoreFriendList( pPacket->nClientID, FRIEND_LIST );
-		if ( currentFriendList.size() > nMaxFriends )
+		if ( currentFriendList.size() >= nMaxFriends )
 		{
 			return true;
 		}
@@ -299,9 +308,13 @@ bool CChatLobby::ProcessChatGetIgnoreFriendListPacket( CChatGetIgnoreFriendListP
 
 bool CChatLobby::ProcessChatChannelByNickPacket( CChatChannelByNickPacket *pPacket )
 {
-	int nClientID;
-	pClients->GetClientID( pPacket->szNick, &nClientID );
-	if ( pClients->IsOnLine( nClientID ) && clientChannel.find( nClientID ) != clientChannel.end() )
+	if ( pPacket->szNick.empty() || pPacket->szNick.size() > 64 )
+	{
+		return true;
+	}
+	int nClientID = 0;
+	if ( pClients->GetClientID( pPacket->szNick, &nClientID ) && pClients->IsOnLine( nClientID ) &&
+	     clientChannel.find( nClientID ) != clientChannel.end() )
 	{
 		const std::string &szChannel = clientChannel[nClientID];
 		PushPacket( new CChatChannelByNickPacket( pPacket->nClientID, pPacket->szNick, szChannel ) );

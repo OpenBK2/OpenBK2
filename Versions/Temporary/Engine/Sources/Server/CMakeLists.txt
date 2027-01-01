@@ -1,7 +1,7 @@
 project(Server)
 
 # NivalNET, the dedicated lobby server: accounts, chat, the custom games list
-# and ladder matchmaking. It is not a game host and links none of the
+# and relay. Ladder and its SQL writers are retired. This target links no
 # simulation: the players' machines run the match peer to peer between
 # themselves, and this only introduces them and relays for the ones NAT keeps
 # apart.
@@ -22,7 +22,6 @@ project(Server)
 # each module that uses it compiles its own copy of those definitions.
 set(SOURCES
     Chat.cpp
-    ClientsLogGameResult.cpp
     clients.cpp
     CommandsInterface.cpp
     ControlLobby.cpp
@@ -30,9 +29,7 @@ set(SOURCES
     DatabaseMariaDb.cpp
     DatabaseSqlite.cpp
     GameLobby.cpp
-    HashMapConvertor.cpp
     InternalPackets.cpp
-    LadderLobby.cpp
     main.cpp
     Server.cpp
     StdAfx.cpp
@@ -59,9 +56,6 @@ target_link_libraries(Server PRIVATE
     fmt::fmt-header-only)
 
 if(WIN32)
-    # Terminal.cpp still calls WSAStartup and the Winsock spellings directly.
-    # It moves onto port/socket.h in step 3, at which point this guard is what
-    # keeps the POSIX build from asking for a library that is not there.
     target_link_libraries(Server PRIVATE Ws2_32 winapi)
 endif()
 
@@ -75,3 +69,5 @@ target_compile_definitions(Server PRIVATE SERVER_EXPORT=)
 # The DLLs this loads at run time, beside the executable in the build tree and
 # in the install. See cmake/runtimedlls.cmake.
 install_runtime_dlls(Server)
+
+target_link_libraries(Server PRIVATE OnlineTLS)

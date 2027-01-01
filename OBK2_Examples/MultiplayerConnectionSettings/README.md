@@ -53,7 +53,10 @@ These are the three configurable inputs used to select and connect to the
 online lobby server. `NivalNetIP` can be a DNS name or IPv4 address, `NivalNetPort`
 selects its UDP endpoint, and `NetGameVersion` identifies the network protocol.
 The server must be reachable, and its `server.xml` values `Port` and `NetVersion`
-must match the client's effective port and protocol version. Login requires an
+must match the client's effective port and protocol version. The online client
+also requires the lobby's trusted public certificate in `server.pem` in the
+process working directory or at the path specified by `BK2_SERVER_PIN`.
+Obtain it directly from the server operator over a trusted channel. Login requires an
 account and password; registration also supplies a CD key and email. These
 remain user-specific and are not stored in the multiplayer resource.
 

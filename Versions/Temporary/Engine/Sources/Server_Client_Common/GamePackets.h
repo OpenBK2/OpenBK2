@@ -462,20 +462,26 @@ public:
 	ZDATA
 	int nServerID = {};
 	int nConnection = {};
+	std::string registrationToken;
 
 	ZEND int operator&( IBinSaver &f ) override
 	{
 		f.Add( 2, &nServerID );
 		f.Add( 3, &nConnection );
+		f.Add( 4, &registrationToken );
 		return 0;
 	}
 
 	CNewGameConnectingClient() {}
 
-	CNewGameConnectingClient( const int nClientID, const int _nServerID, const int _nConnection )
+	CNewGameConnectingClient( const int nClientID,
+	                          const int _nServerID,
+	                          const int _nConnection,
+	                          const std::string &token = {} )
 		: CNetPacket( nClientID )
 		, nServerID( _nServerID )
 		, nConnection( _nConnection )
+		, registrationToken( token )
 	{
 	}
 };

@@ -122,6 +122,13 @@ public:
 	void WriteMsg( PACKET_ID nPkt, CBitStream *pBits, int nSizeLimit );
 	bool HasRedundantData() const;
 	int WriteBundle( PACKET_ID nPkt, CBitStream *pBits, bool bAllowExtraBlock );
+
+	// A stalled gap must not hold an unlimited list of acknowledged blocks.
+	bool HasExcessPendingBlocks() const
+	{
+		return channelInList.size() >= 2048;
+	}
+
 	void ReadMsg( CBitStream &bits );
 	void PumpIncoming();
 	void Rollback( const std::vector<PACKET_ID> &pkts );

@@ -3,6 +3,7 @@
 #include "LinksManager.h"
 #include "NetInterfaces.h"
 #include "NetLowest.h"
+#include "SecureDatagram.h"
 
 #include <algorithm>
 #include <cerrno>
@@ -72,8 +73,36 @@ CLinksManagerCommon::CLinksManagerCommon()
 	s = INVALID_SOCKET;
 }
 
+bool CLinksManagerCommon::StartOnline( bool server )
+{
+	auto channel = std::make_shared<CSecureDatagram>( s, server );
+	std::atomic_store( &secure, channel );
+	// Keep the failed channel installed so no send can fall back to plaintext.
+	return channel->Ready();
+}
+
+bool CLinksManagerCommon::BindConnection( const CNodeAddress &address )
+{
+	auto channel = std::atomic_load( &secure );
+	return channel && channel->Bind( address );
+}
+
+void CLinksManagerCommon::ReleaseConnection( const CNodeAddress &address )
+{
+	if ( auto channel = std::atomic_load( &secure ) )
+	{
+		channel->Release( address );
+	}
+}
+
+void CLinksManagerCommon::EndRegistration()
+{
+	std::atomic_store( &secure, std::shared_ptr<CSecureDatagram>() );
+}
+
 CLinksManagerCommon::~CLinksManagerCommon()
 {
+	EndRegistration();
 	if ( s != INVALID_SOCKET )
 	{
 		closesocket( s );
@@ -238,6 +267,10 @@ struct SPacket
 #endif
 bool CLinksManagerCommon::Send( const CNodeAddress &dst, CMemoryStream &pkt ) const
 {
+	if ( auto channel = std::atomic_load( &secure ) )
+	{
+		return channel->Send( dst, pkt );
+	}
 	if ( !IsGoodAddress( dst.addr ) )
 	{
 		return true;
@@ -283,6 +316,10 @@ bool CLinksManagerCommon::Send( const CNodeAddress &dst, CMemoryStream &pkt ) co
 
 bool CLinksManagerCommon::Recv( CNodeAddress *pSrc, CMemoryStream *pPkt ) const
 {
+	if ( auto channel = std::atomic_load( &secure ) )
+	{
+		return channel->Receive( pSrc, pPkt );
+	}
 	ASSERT( pSrc );
 	ASSERT( pPkt );
 

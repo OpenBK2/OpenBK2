@@ -10,9 +10,21 @@
 #include "Statistics.h"
 #include "System/XmlSaver.h"
 
+#include <algorithm>
 #include <cstdint>
 
 #include <fmt/format.h>
+
+namespace
+{
+bool ValidRoom( const SGameInfo &info )
+{
+	// Room names appear in terminal output and in other players' lobby lists.
+	return info.nMaxPlayers <= 16 && info.szName.size() <= 128 && info.szMapName.size() <= 512 &&
+	       info.szPassword.size() <= 256 && ( !info.bHasPassword || !info.szPassword.empty() ) &&
+	       std::none_of( info.szName.begin(), info.szName.end(), []( unsigned char c ) { return c < 32 || c == 127; } );
+}
+} // namespace
 
 CGameLobby::CGameLobby( CClients *_pClients, const std::string &_szCfgFile )
 	: pClients( _pClients )
@@ -102,20 +114,17 @@ void CGameLobby::ClientLeaved( const int nID )
 		lobbyClients.erase( nID );
 		clientsVersions.Remove( nID );
 
-		for ( std::unordered_map<int, SLobbyGameInfo>::iterator iter = lobbyGames.begin(); iter != lobbyGames.end();
-		      ++iter )
+		// GameInfoChanged can erase an empty game. Do it after releasing the iterator.
+		for ( auto &entry : lobbyGames )
 		{
-			SLobbyGameInfo &gameInfo = iter->second;
-			std::unordered_set<int>::iterator clients_iter = gameInfo.clients.find( nID );
-			if ( clients_iter != gameInfo.clients.end() )
+			if ( entry.second.clients.erase( nID ) )
 			{
-				gameInfo.clients.erase( nID );
+				const int game = entry.first;
+				GameInfoChanged( game );
+				break;
 			}
-
-			SetClientGameID( nID, -1 );
-			GameInfoChanged( iter->first );
 		}
-
+		SetClientGameID( nID, -1 );
 		InformThroughServerClients( nID );
 
 		SetClientLobbyID( nID, ERID_NO_LOBBY );
@@ -191,6 +200,11 @@ bool CGameLobby::ProcessGetLobbyClientsListPacket( CGetLobbyClientsListPacket *p
 
 bool CGameLobby::ProcessGameHeartBeatPacket( CGameHeartBeatPacket *pPacket )
 {
+	SCommonClientInfo client;
+	if ( !pClients->GetCommonClientInfo( pPacket->nClientID, &client ) || client.nGameID != pPacket->nGameID )
+	{
+		return true;
+	}
 	if ( !IsLobbyClient( pPacket->nClientID ) )
 	{
 		return false;
@@ -213,6 +227,11 @@ bool CGameLobby::ProcessGameHeartBeatPacket( CGameHeartBeatPacket *pPacket )
 
 bool CGameLobby::ProcessGameStartLoadingPacket( CGameStartLoadingPacket *pPacket )
 {
+	SCommonClientInfo client;
+	if ( !pClients->GetCommonClientInfo( pPacket->nClientID, &client ) || client.nGameID != pPacket->nGameID )
+	{
+		return true;
+	}
 	if ( !IsLobbyClient( pPacket->nClientID ) )
 	{
 		return false;
@@ -231,6 +250,11 @@ bool CGameLobby::ProcessGameStartLoadingPacket( CGameStartLoadingPacket *pPacket
 
 bool CGameLobby::ProcessConnectGamePacket( CConnectGamePacket *pPacket )
 {
+	SCommonClientInfo client;
+	if ( !pClients->GetCommonClientInfo( pPacket->nClientID, &client ) || client.nGameID >= 0 )
+	{
+		return true;
+	}
 	if ( !IsLobbyClient( pPacket->nClientID ) )
 	{
 		return false;
@@ -240,7 +264,7 @@ bool CGameLobby::ProcessConnectGamePacket( CConnectGamePacket *pPacket )
 	if ( iter != lobbyGames.end() )
 	{
 		SLobbyGameInfo &gameInfo = iter->second;
-		if ( !gameInfo.gameInfo.bCanConnect )
+		if ( !gameInfo.gameInfo.bCanConnect || !gameInfo.clients.count( gameInfo.owner ) )
 		{
 			PushPacket( new CConnectGameFailed( pPacket->nClientID, CConnectGameFailed::ER_GAME_CLOSE_TO_CONNECT ) );
 		}
@@ -248,7 +272,8 @@ bool CGameLobby::ProcessConnectGamePacket( CConnectGamePacket *pPacket )
 		{
 			PushPacket( new CConnectGameFailed( pPacket->nClientID, CConnectGameFailed::ER_WRONG_PASSWORD ) );
 		}
-		else if ( gameInfo.clients.size() >= gameInfo.gameInfo.nMaxPlayers )
+		else if ( gameInfo.gameInfo.nMaxPlayers <= 0 || gameInfo.clients.size() >= 16 ||
+		          gameInfo.clients.size() >= gameInfo.gameInfo.nMaxPlayers )
 		{
 			PushPacket( new CConnectGameFailed( pPacket->nClientID, CConnectGameFailed::ER_MAX_PLAYERS_REACHED ) );
 		}
@@ -310,6 +335,11 @@ void CGameLobby::InformThroughServerClients( const int nLeftGameClient )
 
 bool CGameLobby::ProcessLeaveGame( CLeaveGamePacket *pPacket )
 {
+	SCommonClientInfo client;
+	if ( !pClients->GetCommonClientInfo( pPacket->nClientID, &client ) || client.nGameID != pPacket->nGameID )
+	{
+		return true;
+	}
 	if ( !IsLobbyClient( pPacket->nClientID ) )
 	{
 		return false;
@@ -335,6 +365,11 @@ bool CGameLobby::ProcessLeaveGame( CLeaveGamePacket *pPacket )
 
 bool CGameLobby::ProcessWant2Connect2Client( CWant2Connect2Client *pPacket )
 {
+	if ( !pClients->SameRoom( pPacket->nClientID, pPacket->nClient2Connect ) ||
+	     pPacket->nMyConnect != pPacket->nClient2Connect )
+	{
+		return true;
+	}
 	if ( !IsLobbyClient( pPacket->nClientID ) || !IsLobbyClient( pPacket->nClient2Connect ) )
 	{
 		return false;
@@ -358,6 +393,16 @@ bool CGameLobby::ProcessWant2Connect2Client( CWant2Connect2Client *pPacket )
 
 bool CGameLobby::ProcessKickClient( CGameKickClient *pPacket )
 {
+	const auto room = lobbyGames.find( pPacket->nGameID );
+	if ( room == lobbyGames.end() || room->second.owner != pPacket->nClientID ||
+	     !room->second.clients.count( pPacket->nClientID ) )
+	{
+		return true;
+	}
+	if ( !room->second.clients.count( pPacket->nKicked ) || pPacket->nKicked == pPacket->nClientID )
+	{
+		return true;
+	}
 	if ( !IsLobbyClient( pPacket->nClientID ) )
 	{
 		return false;
@@ -444,12 +489,22 @@ bool CGameLobby::ProcessRemoveClient( CNetRemoveClient *pPacket )
 
 bool CGameLobby::ProcessCreateGame( CCreateGamePacket *pPacket )
 {
+	if ( pPacket->pInitialGameInfo && !ValidRoom( *pPacket->pInitialGameInfo ) )
+	{
+		return true;
+	}
+	SCommonClientInfo client;
+	if ( !pClients->GetCommonClientInfo( pPacket->nClientID, &client ) || client.nGameID >= 0 )
+	{
+		return true;
+	}
 	if ( !IsLobbyClient( pPacket->nClientID ) )
 	{
 		return false;
 	}
 
 	const int nGameID = CreateGame( 2 );
+	lobbyGames[nGameID].owner = pPacket->nClientID;
 	lobbyGames[nGameID].clients.insert( pPacket->nClientID );
 	SetClientGameID( pPacket->nClientID, nGameID );
 	PushPacket( new CConnectedGameID( pPacket->nClientID, nGameID ) );
@@ -513,6 +568,12 @@ bool CGameLobby::KillGame( const int nGameID )
 
 bool CGameLobby::ProcessKillGame( CKillGamePacket *pPacket )
 {
+	const auto room = lobbyGames.find( pPacket->nGameID );
+	if ( room == lobbyGames.end() || room->second.owner != pPacket->nClientID ||
+	     !room->second.clients.count( pPacket->nClientID ) )
+	{
+		return true;
+	}
 	if ( !IsLobbyClient( pPacket->nClientID ) )
 	{
 		return false;
@@ -553,12 +614,18 @@ bool CGameLobby::ProcessGetLobbyClients( CGetLobbyClientsPacket *pPacket )
 
 bool CGameLobby::ProcessUpdateGame( CUpdateGameInfo *pPacket )
 {
+	const auto room = lobbyGames.find( pPacket->gameInfo.nID );
+	if ( room == lobbyGames.end() || room->second.owner != pPacket->nClientID ||
+	     !room->second.clients.count( pPacket->nClientID ) )
+	{
+		return true;
+	}
 	if ( !IsLobbyClient( pPacket->nClientID ) )
 	{
 		return false;
 	}
 
-	if ( lobbyGames.find( pPacket->gameInfo.nID ) == lobbyGames.end() )
+	if ( !ValidRoom( pPacket->gameInfo ) )
 	{
 		return false;
 	}
@@ -569,7 +636,8 @@ bool CGameLobby::ProcessUpdateGame( CUpdateGameInfo *pPacket )
 	}
 
 	GameInfoChanged( pPacket->gameInfo.nID );
-	lobbyGames[pPacket->gameInfo.nID].gameInfo = pPacket->gameInfo;
+	room->second.gameInfo = pPacket->gameInfo;
+	room->second.gameInfo.nPlayers = static_cast<int>( room->second.clients.size() );
 
 	return true;
 }
@@ -591,6 +659,12 @@ const bool CGameLobby::GetGameInfo( const int nGameID, SGameInfo *pInfo ) const
 
 bool CGameLobby::ProcessSpecificGameInfo( CSpecificGameInfo *pPacket )
 {
+	const auto room = lobbyGames.find( pPacket->nGameID );
+	if ( room == lobbyGames.end() || room->second.owner != pPacket->nClientID ||
+	     !room->second.clients.count( pPacket->nClientID ) )
+	{
+		return true;
+	}
 	if ( !IsLobbyClient( pPacket->nClientID ) )
 	{
 		return false;
@@ -680,6 +754,11 @@ bool CGameLobby::GetGameClients( const int nGame, std::unordered_set<int> *pClie
 
 bool CGameLobby::ProcessThroughServerConnection( CThroughServerConnectionPacket *pPacket )
 {
+	SCommonClientInfo client;
+	if ( !pClients->GetCommonClientInfo( pPacket->nClientID, &client ) || client.nGameID != pPacket->nGameID )
+	{
+		return true;
+	}
 	if ( !IsLobbyClient( pPacket->nClientID ) )
 	{
 		return false;
@@ -693,7 +772,8 @@ bool CGameLobby::ProcessThroughServerConnection( CThroughServerConnectionPacket 
 	else
 	{
 		std::unordered_set<int> &clients = iter->second.clients;
-		if ( clients.find( pPacket->nClientWith ) == clients.end() )
+		if ( !pClients->SameRoom( pPacket->nClientID, pPacket->nClientWith ) ||
+		     clients.find( pPacket->nClientWith ) == clients.end() )
 		{
 			PushPacket( new CGameClientDead( pPacket->nClientID, pPacket->nClientWith ) );
 		}
@@ -736,12 +816,11 @@ bool CGameLobby::ProcessShowLobbyGames( CShowLobbyGamesPacket *pPacket )
 		{
 			SGameInfo &info = iter->second.gameInfo;
 			NI_ASSERT( iter->first == info.nID, fmt::format( "wrong ids for game, {}->{}", iter->first, info.nID ) );
-			szStr += fmt::format( "    \"{}\", id {}, max players {}, has_password-{}, password \"{}\"",
+			szStr += fmt::format( "    \"{}\", id {}, max players {}, has_password-{}",
 			                      info.szName,
 			                      info.nID,
 			                      info.nMaxPlayers,
-			                      (int)info.bHasPassword,
-			                      info.szPassword );
+			                      (int)info.bHasPassword );
 			if ( info.bCanConnect )
 			{
 				szStr += ", can connect";

@@ -269,6 +269,7 @@ include(cmake/dxvk.cmake)
 endif()
 include(cmake/fmod.cmake)
 include(cmake/fmt.cmake)
+include(cmake/online_openssl.cmake)
 include(cmake/spdlog.cmake)
 # After spdlog: libgr2 carries its call trace on it and reuses this tree's copy
 # rather than fetching a second one.

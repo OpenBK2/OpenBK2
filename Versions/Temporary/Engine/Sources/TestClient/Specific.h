@@ -1,14 +1,16 @@
 #pragma once
 
 #include <cstdarg>
+#include <cstdio>
 
 inline void WriteMSG( const char *pszFormat, ... )
 {
-	static char buff[1024];
+	// Remote chat and game text can exceed a console line.
+	char buff[1024] = {};
 
 	va_list va;
 	va_start( va, pszFormat );
-	vsprintf( buff, pszFormat, va );
+	std::vsnprintf( buff, sizeof( buff ), pszFormat, va );
 	va_end( va );
 
 	Singleton<IConsoleBuffer>()->WriteASCII( CONSOLE_STREAM_CONSOLE, buff );

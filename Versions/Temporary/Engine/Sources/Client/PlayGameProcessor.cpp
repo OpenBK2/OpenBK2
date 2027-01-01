@@ -59,12 +59,17 @@ void CPlayGameProcessor::StartServerConnect()
 	CNet::SetTimeOut( CONNECTION_TIMEOUT );
 	pLinksManager = new NNet::CGameLinksManager();
 	pLinksManager->Init( 0 );
+	// Registration uses the lobby's trust policy. Keep the UDP port for direct play.
+	if ( pNet->IsOnline() )
+	{
+		pLinksManager->StartOnline( false );
+	}
 	TRACE_UDP_LOG( "accepting socket={} registering with {}:{} net_version={}",
 	               pLinksManager->GetTracePort(),
 	               szServerIP,
 	               nServerPort,
 	               nNetGameVersion );
-	pAcceptGamersNet->InitAsClient( pLinksManager );
+	pAcceptGamersNet->InitAsClient( pLinksManager, pNet->IsOnline() );
 	pConnectServerProcessor = new CConnectServerProcessor( pAcceptGamersNet, false );
 	if ( serverAddress.SetInetName( szServerIP.c_str(), nServerPort ) )
 	{
@@ -904,8 +909,10 @@ void CPlayGameProcessor::ProcessConnectServerPacket( CConnectServerPacket *pPack
 {
 	if ( pPacket->eConnectionState == CConnectServerPacket::ECS_SUCCESS )
 	{
-		CPtr<CNetPacket> pNewGameConnectPacket = new CNewGameConnectingClient( 0, nMyServerID, 0 );
-		pAcceptGamersNet->SendPacket( pNewGameConnectPacket );
+		CPtr<CNetPacket> pNewGameConnectPacket =
+				new CNewGameConnectingClient( 0, nMyServerID, 0, pAcceptGamersNet->GetRegistrationToken() );
+		// Redeem the new socket's challenge on the logged-in lobby connection.
+		( pNet->IsOnline() ? pNet : pAcceptGamersNet )->SendPacket( pNewGameConnectPacket );
 		GetNetLogger()->Log( "client", fmt::format( "send acceptgamers net {}", GetPacketInfo( pPacket ) ) );
 
 		pConnectServerProcessor = 0;
@@ -936,6 +943,7 @@ bool CPlayGameProcessor::ProcessGameConnectingClientAccepted( CGameConnectingCli
 
 	pAcceptGamersNet = 0;
 	pLinksManager->BanAddress( *( serverAddress.GetSockAddr() ) );
+	pLinksManager->EndRegistration();
 	pAcceptGamersNet = new CNet( nNetGameVersion, nServerPort, 60 );
 	pAcceptGamersNet->InitAsServer( pLinksManager );
 	pAcceptGamersNet->StartGame();

@@ -39,6 +39,10 @@ bool CPacketsConvertor::ProcessDirectClientPacket( CDirectPacketToClient *pFromS
 	CPtr<CDirectPacketToClient> pDelete = pFromServerPacket;
 
 	CPtr<CNetPacket> pDirectPacket = pFromServerPacket->pPacket;
+	if ( !pDirectPacket )
+	{
+		return true;
+	}
 	pDirectPacket->nClientID = pFromServerPacket->nClient;
 	PushPacket( pDirectPacket );
 
@@ -64,10 +68,10 @@ CServerClient::CServerClient( const char *pServerIPAddress,
 	TRACE_UDP_LOG(
 			"opening online lobby connection to {}:{} net_version={}", pServerIPAddress, nServerPort, nNetGameVersion );
 	pNet = new CNet( nNetGameVersion, nServerPort, nTimeOut );
-	pNet->InitAsClient();
+	const bool ready = pNet->InitAsClient();
 
 	NNet::CNodeAddress address;
-	if ( address.SetInetName( pServerIPAddress, nServerPort ) )
+	if ( ready && address.SetInetName( pServerIPAddress, nServerPort ) )
 	{
 		CMemoryStream pwd;
 		pNet->ConnectGame( address, pwd );
@@ -108,7 +112,7 @@ CNetPacket *CServerClient::GetPacket()
 	}
 	else
 	{
-		CNetPacket *pPacket = pPlayGameProcessor->GetPacket();
+		CNetPacket *pPacket = pPlayGameProcessor ? pPlayGameProcessor->GetPacket() : nullptr;
 		if ( pPacket && pPacket->nClientID == 0 )
 		{
 			GetNetLogger()->Log( "client", fmt::format( "from net {}", GetPacketInfo( pPacket ) ) );
@@ -120,7 +124,7 @@ CNetPacket *CServerClient::GetPacket()
 
 void CServerClient::GetPacketsFromNet()
 {
-	if ( bDebugPaused )
+	if ( bDebugPaused || !pPlayGameProcessor )
 	{
 		return;
 	}
@@ -157,6 +161,11 @@ void CServerClient::SendPacket( CNetPacket *pPacket2Process )
 
 	bool bProcessed = false;
 	CPtr<CNetPacket> pPacket = pPacket2Process;
+	if ( !pPlayGameProcessor )
+	{
+		// Resolution and pin failures have already queued a connection failure.
+		return;
+	}
 
 	GetNetLogger()->Log( "client", fmt::format( "send {}", GetPacketInfo( pPacket ) ) );
 

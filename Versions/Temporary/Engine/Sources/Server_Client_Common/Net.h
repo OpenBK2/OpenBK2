@@ -2,6 +2,10 @@
 
 #include "Server_Client_Common_export.h"
 
+#include <functional>
+#include <list>
+#include <string>
+
 class CNetPacket;
 
 namespace NNet
@@ -26,6 +30,9 @@ class SERVER_CLIENT_COMMON_EXPORT CNet : public CObjectBase
 	bool bDebugNetPaused;
 	std::list<CPtr<CNetPacket>> pausePackets;
 	int nTimeOut;
+	bool online = false;
+	bool server = false;
+	std::string registrationToken;
 
 	void SendZipped( const int nClientID, const CMemoryStream &memStream );
 	CNetPacket *UnzipPacketIfNecessary( CNetPacket *pPacket );
@@ -36,8 +43,24 @@ public:
 	CNet( const int nApplicationID, const int nServerPort, const int nTimeout );
 
 	bool InitAsServer();
+
+	bool IsOnline() const
+	{
+		return online;
+	}
+
+	void SetRegistrationToken( const std::string &token )
+	{
+		registrationToken = token;
+	}
+
+	const std::string &GetRegistrationToken() const
+	{
+		return registrationToken;
+	}
+
 	bool InitAsClient();
-	bool InitAsClient( NNet::ILinksManager *pLinksManager );
+	bool InitAsClient( NNet::ILinksManager *pLinksManager, bool registration = false );
 	bool InitAsServer( NNet::ILinksManager *pLinksManager );
 
 	void StartGame();
@@ -54,7 +77,9 @@ public:
 	void SetPeerTransport( int nClientID, bool bReceiveBundles, bool bSendBundles );
 
 	void SendPacket( CNetPacket *pPacket );
-	CNetPacket *ReceivePacket();
+	// Inspect the driver-assigned sender and frame header before allocating the body.
+	using TAdmission = std::function<bool( int client, int type, int size )>;
+	CNetPacket *ReceivePacket( const TAdmission &admit = {} );
 
 	static const float GetTimeOut();
 	static void SetTimeOut( const float fTimeOut );

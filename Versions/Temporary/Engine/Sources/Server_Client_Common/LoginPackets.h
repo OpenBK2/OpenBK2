@@ -2,7 +2,7 @@
 
 #include "NetPacket.h"
 
-#include <cstdint>
+#include <string>
 
 class CLoginPacket : public CNetPacket
 {
@@ -15,8 +15,7 @@ public:
 
 	ZEND int operator&( IBinSaver &f ) override
 	{
-		f.Add( 2, &szNick );
-		f.Add( 3, &szPassword );
+		// Local UI input only. The login processor sends a derived credential.
 		return 0;
 	}
 
@@ -42,10 +41,7 @@ public:
 
 	ZEND int operator&( IBinSaver &f ) override
 	{
-		f.Add( 2, &szNick );
-		f.Add( 3, &szPassword );
-		f.Add( 4, &szCDKey );
-		f.Add( 5, &szEmail );
+		// Local UI input only. The login processor sends a derived credential.
 		return 0;
 	}
 
@@ -127,18 +123,20 @@ class CCheckConnectPacket : public CNetPacket
 	OBJECT_NOCOPY_METHODS( CCheckConnectPacket )
 public:
 	ZDATA
-	int64_t nNumber;
+	std::string realm;
+	std::string registrationToken;
 
 	ZEND int operator&( IBinSaver &f ) override
 	{
-		f.Add( 2, &nNumber );
+		f.Add( 2, &realm );
+		f.Add( 3, &registrationToken );
 		return 0;
 	}
 
 	CCheckConnectPacket() {}
 
-	CCheckConnectPacket( const int64_t _nNumber )
-		: nNumber( _nNumber )
+	explicit CCheckConnectPacket( const std::string &_realm )
+		: realm( _realm )
 	{
 	}
 };
@@ -154,19 +152,16 @@ public:
 	};
 
 	ZDATA
-	int nPrime1, nPrime2;
 	std::string szNick;
-	std::string szPassword;
+	std::string clientSecret;
 	std::string szCDKey;
 	std::string szEmail;
 	EConnectType eConnectType;
 
 	ZEND int operator&( IBinSaver &f ) override
 	{
-		f.Add( 2, &nPrime1 );
-		f.Add( 3, &nPrime2 );
 		f.Add( 4, &szNick );
-		f.Add( 5, &szPassword );
+		f.Add( 5, &clientSecret );
 		f.Add( 6, &szCDKey );
 		f.Add( 7, &szEmail );
 		f.Add( 8, &eConnectType );
@@ -175,18 +170,14 @@ public:
 
 	CCheckConnectAnswerPacket() {}
 
-	CCheckConnectAnswerPacket( const int _nPrime1,
-	                           const int _nPrime2,
-	                           const EConnectType _eConnectType,
+	CCheckConnectAnswerPacket( const EConnectType _eConnectType,
 	                           const std::string &_szNick,
-	                           const std::string &_szPassword,
+	                           const std::string &_clientSecret,
 	                           const std::string &_szCDKey,
 	                           const std::string &_szEmail )
-		: nPrime1( _nPrime1 )
-		, nPrime2( _nPrime2 )
-		, eConnectType( _eConnectType )
+		: eConnectType( _eConnectType )
 		, szNick( _szNick )
-		, szPassword( _szPassword )
+		, clientSecret( _clientSecret )
 		, szCDKey( _szCDKey )
 		, szEmail( _szEmail )
 	{

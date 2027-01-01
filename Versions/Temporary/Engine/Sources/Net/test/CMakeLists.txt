@@ -2,6 +2,7 @@
 # without sockets, worker threads, or new DLL exports.
 add_unit_test(NetTransport MemoryLib Misc System fmt::fmt-header-only SOURCES
     ../LinksManager.cpp
+    ../SecureDatagram.cpp
     ../NetA4.cpp
     ../NetAcks.cpp
     ../NetAddress.cpp
@@ -20,3 +21,5 @@ target_compile_definitions(NetPacketLifetime_test PRIVATE NET_STATIC_DEFINE)
 if(WIN32)
     target_link_libraries(NetTransport_test PRIVATE Ws2_32 Iphlpapi)
 endif()
+
+target_link_libraries(NetTransport_test PRIVATE OnlineTLS)

@@ -61,6 +61,7 @@ CTestClientProcessor::CTestClientProcessor( const std::string &szCfgFile )
 
 	CFileStream stream( szCfgFile, CFileStream::WIN_READ_ONLY );
 	CPtr<IXmlSaver> pSaver = CreateXmlSaver( &stream, SAVER_MODE_READ );
+	dwHeartBeatPeriod = 10000;
 	pSaver->Add( "GameHeartBeatPeriod", &dwHeartBeatPeriod );
 	pSaver = 0;
 	Singleton<IConsoleBuffer>()->WriteASCII( CONSOLE_STREAM_CONSOLE,
@@ -599,7 +600,7 @@ bool CTestClientProcessor::ProcessConnectGameFailed( CConnectGameFailed *pPacket
 			break;
 	}
 	szStr += "\n";
-	WriteMSG( szStr.c_str() );
+	WriteMSG( "%s", szStr.c_str() );
 
 	gameClients.clear();
 
@@ -779,7 +780,7 @@ bool CTestClientProcessor::ProcessShowGameClients( CTestShowGameClients *pPacket
 		}
 		szStr += "\n";
 
-		WriteMSG( szStr.c_str() );
+		WriteMSG( "%s", szStr.c_str() );
 	}
 
 	return true;
@@ -800,14 +801,14 @@ bool CTestClientProcessor::ProcessLadderInvitePacket( CLadderInvitePacket *pPack
 		szText += fmt::format( "{} ", *it );
 	}
 	szText += "\n";
-	WriteMSG( szText.c_str() );
+	WriteMSG( "%s", szText.c_str() );
 	szText = "Team 2 : ";
 	for ( std::list<int>::iterator it = ladderGameTeam2.begin(); it != ladderGameTeam2.end(); ++it )
 	{
 		szText += fmt::format( "{} ", *it );
 	}
 	szText += "\n";
-	WriteMSG( szText.c_str() );
+	WriteMSG( "%s", szText.c_str() );
 
 	CPtr<CNetPacket> pDelete = pPacket;
 	if ( pServerClient )

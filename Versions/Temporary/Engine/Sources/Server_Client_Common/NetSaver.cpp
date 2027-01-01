@@ -10,6 +10,8 @@
 // UTF16LEToWide and WideToUTF16LE, for the wide strings packets carry
 #include "port/unicode.h"
 
+#include <cstring>
+
 //*******************************************************************
 //*                     CUnknownPacket                              *
 //*******************************************************************
@@ -48,6 +50,110 @@ class CNetSaver : public IBinSaver
 	CMemoryStream *pRes;
 	ESaverMode mode;
 	bool bInvalidPacket = false;
+	bool fromClient = false;
+	int depth = 0;
+	int rootType = 0;
+	size_t budget = 32 * 1024 * 1024;
+
+	bool Available( int size )
+	{
+		if ( bInvalidPacket || size < 0 || size > pRes->GetSize() - pRes->GetPosition() )
+		{
+			bInvalidPacket = true;
+			return false;
+		}
+		return true;
+	}
+
+	bool AllowAllocation( int count, size_t width, int rows, bool exactBytes ) override
+	{
+		if ( count < 0 || rows < 0 || count > 16 * 1024 * 1024 || rows > 65536 || ( !exactBytes && count > 65536 ) ||
+		     !width || ( rows && size_t( count ) > budget / width / rows ) )
+		{
+			bInvalidPacket = true;
+			return false;
+		}
+		const size_t cost = size_t( count ) * width * rows;
+		if ( !Available( exactBytes ? static_cast<int>( cost ) : 0 ) )
+		{
+			return false;
+		}
+		budget -= cost;
+		return true;
+	}
+
+	bool AllowedType( int type ) const
+	{
+		// Only network registrations belong on the wire. Local driver events
+		// and administrative objects must never be constructed from bytes.
+		if ( depth >= 8 || type == 22 || type == 23 || type < 1 ||
+		     ( type > 255 && type != 0x19245C01 &&
+		       ( fromClient || depth != 1 || rootType != 40 || NObjectFactory::IsRegistered( type ) ) ) )
+		{
+			return false;
+		}
+		if ( !fromClient )
+		{
+			return depth > 0 || type != 0x19245C01;
+		}
+		// IDs correspond to PacketsRegistration.cpp. The lobby forwards
+		// opaque peer messages without instantiating the game's object types.
+		if ( depth == 0 )
+		{
+			switch ( type )
+			{
+				case 4:
+				case 5:
+				case 7:
+				case 10:
+				case 18:
+				case 19:
+				case 25:
+				case 26:
+				case 27:
+				case 28:
+				case 30:
+				case 32:
+				case 33:
+				case 34:
+				case 35:
+				case 36:
+				case 38:
+				case 40:
+				case 42:
+				case 43:
+				case 45:
+				case 48:
+				case 54:
+				case 57:
+				case 59:
+				case 61:
+				case 62:
+				case 63:
+				case 67:
+					return true;
+				default:
+					return false;
+			}
+		}
+		if ( depth != 1 )
+		{
+			return false;
+		}
+		switch ( rootType )
+		{
+			case 36:
+				return type == 0x19245C01 || type == 255;
+			case 42:
+				return type == 102 || type == 255;
+			case 40:
+				return type == 11 || type == 93 || type == 95 || type == 101 || ( type >= 104 && type <= 112 );
+			case 45:
+				return type == 92 || type == 94 || ( type >= 101 && type <= 112 );
+			default:
+				return false;
+		}
+	}
 
 	bool StartChunk( const chunk_id idChunk, int nChunkNumber ) override
 	{
@@ -66,6 +172,14 @@ class CNetSaver : public IBinSaver
 	{
 		if ( mode == SAVER_MODE_READ )
 		{
+			if ( !Available( nSize ) )
+			{
+				if ( nSize > 0 )
+				{
+					std::memset( pData, 0, nSize );
+				}
+				return;
+			}
 			pRes->Read( pData, nSize );
 		}
 		else
@@ -83,7 +197,16 @@ class CNetSaver : public IBinSaver
 		int nSize;
 		if ( mode == SAVER_MODE_READ )
 		{
+			if ( !Available( 4 ) )
+			{
+				return;
+			}
 			pRes->Read( &nSize, 4 );
+			if ( nSize > 65536 || !AllowAllocation( nSize, 1, 1, true ) )
+			{
+				bInvalidPacket = true;
+				return;
+			}
 			data.resize( nSize );
 			if ( nSize != 0 )
 			{
@@ -120,7 +243,16 @@ class CNetSaver : public IBinSaver
 		int nSize;
 		if ( mode == SAVER_MODE_READ )
 		{
+			if ( !Available( 4 ) )
+			{
+				return;
+			}
 			pRes->Read( &nSize, 4 );
+			if ( nSize > 65536 || !AllowAllocation( nSize, 2, 1, true ) )
+			{
+				bInvalidPacket = true;
+				return;
+			}
 			if ( nSize > 0 )
 			{
 				std::string utf16( size_t( nSize ) * 2, '\0' );
@@ -190,7 +322,20 @@ class CNetSaver : public IBinSaver
 	CObjectBase *LoadObject() override
 	{
 		TPACKET_ID cTypeID;
+		if ( !Available( sizeof( cTypeID ) ) )
+		{
+			return nullptr;
+		}
 		pRes->Read( &cTypeID, sizeof( cTypeID ) );
+		if ( !AllowedType( cTypeID ) )
+		{
+			bInvalidPacket = true;
+			return nullptr;
+		}
+		if ( depth == 0 )
+		{
+			rootType = cTypeID;
+		}
 		if ( cTypeID == 255 )
 		{
 			return 0;
@@ -202,7 +347,9 @@ class CNetSaver : public IBinSaver
 				CPtr<CObjectBase> pObject = MakeObject<CObjectBase>( cTypeID );
 				if ( pObject )
 				{
+					++depth;
 					pObject->operator&( *this );
+					--depth;
 				}
 
 				// Discard the outer relay envelope too if its nested peer packet failed to decode.
@@ -258,16 +405,17 @@ public:
 	{
 	}
 
-	CNetSaver( CMemoryStream *_pRes, ESaverMode _mode )
+	CNetSaver( CMemoryStream *_pRes, ESaverMode _mode, bool client )
 		: pRes( _pRes )
 		, mode( _mode )
+		, fromClient( client )
 	{
 	}
 };
 
-IBinSaver *CreateNetSaver( CMemoryStream *pStream, ESaverMode mode )
+IBinSaver *CreateNetSaver( CMemoryStream *pStream, ESaverMode mode, bool fromClient )
 {
-	return new CNetSaver( pStream, mode );
+	return new CNetSaver( pStream, mode, fromClient );
 }
 
 void AddNetPacketBytes( IBinSaver &saver, IBinSaver::chunk_id id, std::vector<char> *pData )

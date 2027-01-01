@@ -1,7 +1,6 @@
 #include "stdafx.h"
 
 #include "CustomLobby.h"
-#include "LadderLobby.h"
 #include "Server.h"
 #include "Server_Client_Common/Commands.h"
 
@@ -71,6 +70,10 @@ int main( int argc, char **argv )
 {
 	std::signal( SIGINT, &OnStopSignal );
 	std::signal( SIGTERM, &OnStopSignal );
+#if !BOOST_OS_WINDOWS
+	// A console disconnect during a TLS write is a session error.
+	std::signal( SIGPIPE, SIG_IGN );
+#endif
 
 	// Two options, both of which override server.xml. The file is where a
 	// server that always runs the same way should say so; these are for
@@ -102,7 +105,7 @@ int main( int argc, char **argv )
 			std::fprintf( stderr, "unrecognised option: %s\n", szArg.c_str() );
 			std::fprintf( stderr,
 			              "usage: Server [--database mysql|sqlite] [--database-file PATH] [--sqlite]\n"
-			              "  Without either, server.xml decides, and by default that is mysql.\n" );
+			              "  Without either, server.xml decides, defaulting to sqlite.\n" );
 			return 1;
 		}
 	}
@@ -138,11 +141,15 @@ int main( int argc, char **argv )
 	CObj<CCommands> pCmds = new CCommands( true );
 	CObj<CGameServer> pGameServer = new CGameServer( pCmds, szCfgFile, szBackend, szDatabaseFile );
 
+	if ( !pGameServer->IsReady() )
+	{
+		return 1;
+	}
+
 	// Order matters: CGameServer's constructor has already added the control
 	// lobby and the chat lobby, and lobbies[0] gets first refusal on every
 	// packet. See CGameServer::RecievePackets.
 	pGameServer->AddLobby( new CCustomLobby( pGameServer->GetClients(), szCfgFile ) );
-	pGameServer->AddLobby( new CLadderLobby( pGameServer->GetClients(), szCfgFile ) );
 
 	WriteMSG( "Server running. Send SIGINT or SIGTERM to stop.\n" );
 

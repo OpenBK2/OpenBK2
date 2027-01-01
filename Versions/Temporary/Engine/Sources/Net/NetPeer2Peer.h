@@ -48,7 +48,7 @@ public:
 	void SendBroadcast( CMemoryStream &pkt );
 	void SendDirect( UCID addr, CMemoryStream &pkt );
 	bool GetMessage( SMessage *pRes );
-	void ProcessPacket( UCID addr, CMemoryStream &pkt, bool bIsBroadcast );
+	void ProcessPacket( UCID addr, CMemoryStream &pkt, bool bIsBroadcast, bool directOnly = false );
 	void AddNewClient( UCID addr, CMemoryStream &addrInfo, bool bIsBroadcast );
 	void KickClient( UCID addr, bool bIsBroadcast );
 	bool IsActive( UCID addr );

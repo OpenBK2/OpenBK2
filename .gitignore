@@ -111,3 +111,9 @@ __pycache__/
 
 # Special ASYNC debug helper files - replays and log reports
 async_debug/
+
+# Local lobby secrets and SQLite files
+server.key
+admin.ini
+nivalnet-secure.db
+nivalnet-secure.db-*

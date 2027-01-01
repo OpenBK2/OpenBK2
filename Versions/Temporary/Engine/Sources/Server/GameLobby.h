@@ -15,12 +15,14 @@ class CGameLobby : public CPacketProcessor
 	CPtr<class CClients> pClients;
 	std::unordered_map<int, std::unordered_set<int>> throughServerClients;
 
-	uint32_t dwGameTimeOut;
-	uint32_t dwGameLoadingTimeOut;
+	uint32_t dwGameTimeOut = 30000;
+	uint32_t dwGameLoadingTimeOut = 300000;
 	std::string szCfgFile;
 
 	struct SLobbyGameInfo
 	{
+		// Room ownership is set by the lobby and never read from game metadata.
+		int owner = -1;
 		uint64_t nLastGameHeartBeat;
 		std::unordered_set<int> clients;
 		SGameInfo gameInfo;

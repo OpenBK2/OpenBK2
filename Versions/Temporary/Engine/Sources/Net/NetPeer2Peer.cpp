@@ -678,7 +678,7 @@ static void ReadRest( CMemoryStream &src, CMemoryStream *pDst )
 	src.ReadTo( pDst, src.GetSize() - src.GetPosition() );
 }
 
-void CP2PTracker::ProcessPacket( const UCID addr, CMemoryStream &pkt, bool bIsBroadcast )
+void CP2PTracker::ProcessPacket( const UCID addr, CMemoryStream &pkt, bool bIsBroadcast, bool directOnly )
 {
 	SPeer *pWho = GetClient( addr );
 	if ( !pWho || !pWho->IsActive() )
@@ -688,6 +688,11 @@ void CP2PTracker::ProcessPacket( const UCID addr, CMemoryStream &pkt, bool bIsBr
 	pkt.Seek( 0 );
 	EPacket t = (EPacket)0;
 	pkt.Read( &t, 1 );
+	// Lobby membership comes from the driver, never from a remote peer announcement.
+	if ( directOnly && t != PKT_DIRECT_MSG )
+	{
+		return;
+	}
 	switch ( t )
 	{
 		case PKT_ADD_CLIENT:

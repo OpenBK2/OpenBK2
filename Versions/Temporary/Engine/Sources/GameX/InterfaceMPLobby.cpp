@@ -82,13 +82,9 @@ void CInterfaceMPLobby::InitControls()
 	pStatsButton = GetChildChecked<IButton>( pMain, "MyLadderStats", true );
 	pBackButton = GetChildChecked<IButton>( pMain, "ButtonBack", true );
 
-	const bool bMPDemo = NGlobal::GetVar( "MP_DEMO", 0 ) != 0;
-	const bool bMPLadderDemo = NGlobal::GetVar( "MP_LADDER_DEMO", 0 ) != 0;
-	if ( bMPDemo && !bMPLadderDemo )
-	{
-		pLadderButton->Enable( false );
-		pStatsButton->Enable( false );
-	}
+	// The online service now offers custom games only.
+	pLadderButton->Enable( false );
+	pStatsButton->Enable( false );
 	pPostMessage = GetChildChecked<IButton>( pMain, "ButtonPostMessage", true );
 }
 
@@ -190,7 +186,6 @@ bool CInterfaceMPLobby::Execute( const std::string &szSender, const std::string 
 
 bool CInterfaceMPLobby::OnLadderGameReaction()
 {
-	NMainLoop::Command( ML_COMMAND_MP_LADDER_GAME, "" );
 	return true;
 }
 
@@ -310,7 +305,7 @@ bool CInterfaceMPLobby::OnClientMenu( const std::string &szSender )
 		pClientInfoWindow->ShowWindow( true );
 	}
 
-	Singleton<IMPToUIManager>()->AddUIMessage( new SMPUILadderInfoRequestMessage( szSelectedClient, true ) );
+	// Ranked statistics are no longer available.
 	pNicksList->SelectItem( 0 );
 	if ( pPostMessage )
 	{
@@ -529,8 +524,6 @@ bool CInterfaceMPLobby::OnLadderCancelReaction()
 
 bool CInterfaceMPLobby::OnLadderStatsReaction()
 {
-	NMainLoop::Command( ML_COMMAND_MP_LADDER_STATISTICS,
-	                    NStr::ToMBCS( NGlobal::GetVar( "Multiplayer.PlayerName", L"Player" ).GetString() ).c_str() );
 	return true;
 }
 

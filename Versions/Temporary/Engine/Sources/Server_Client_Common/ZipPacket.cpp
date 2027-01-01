@@ -16,10 +16,14 @@ void CZipPacket::Zip( const CMemoryStream &inStream )
 	buffer.SetSize( nSize );
 }
 
-void CZipPacket::UnZip( CMemoryStream *pOutStream ) const
+bool CZipPacket::UnZip( CMemoryStream *output ) const
 {
-	pOutStream->SetSize( nUnzippedSize );
-	uLongf nNewSize = nUnzippedSize;
-	uncompress( pOutStream->GetBufferForWrite(), &nNewSize, buffer.GetBuffer(), buffer.GetSize() );
-	NI_ASSERT( nNewSize == nUnzippedSize, "Size after decompression differs!" )
+	if ( !nUnzippedSize || nUnzippedSize > 16 * 1024 * 1024 || !buffer.GetSize() )
+	{
+		return false;
+	}
+	output->SetSize( nUnzippedSize );
+	uLongf actual = nUnzippedSize;
+	return uncompress( output->GetBufferForWrite(), &actual, buffer.GetBuffer(), buffer.GetSize() ) == Z_OK &&
+	       actual == nUnzippedSize;
 }

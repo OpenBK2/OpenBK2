@@ -1,5 +1,7 @@
 project(Net)
 set(SOURCES
+    SecureDatagram.cpp
+    OnlinePassword.cpp
     LinksManager.cpp
     NetA4.cpp
     NetAcks.cpp
@@ -22,3 +24,5 @@ if(WIN32)
 endif()
 add_subdirectory(test)
 add_subdirectory(probe)
+
+target_link_libraries(Net PRIVATE OnlineTLS)

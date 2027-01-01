@@ -2,12 +2,14 @@
 
 #include "ConnectServerProcessor.h"
 #include "Net/NetDriver.h"
+#include "Net/OnlinePassword.h"
 #include "Server_Client_Common/CommonPackets.h"
 #include "Server_Client_Common/LoginPackets.h"
 #include "Server_Client_Common/Net.h"
-#include "Server_Client_Common/PrimeNumbers.h"
 
+#include <chrono>
 #include <cstdint>
+#include <utility>
 
 #include <fmt/format.h>
 
@@ -68,58 +70,81 @@ bool CConnectServerProcessor::Segment()
 			NI_ASSERT( false, fmt::format( "Uknown connection state {}", (int)eConnectState ) );
 	}
 
+	if ( bCheckConnect && challengeReceived && eConnectType != ECT_NONE )
+	{
+		if ( !SendCredentials() )
+		{
+			PushPacket(
+					new CConnectServerPacket( CConnectServerPacket::ECS_FAILED, CConnectServerPacket::ERR_WRONG_PASSWORD ) );
+			return false;
+		}
+	}
 	return true;
 }
 
-bool CConnectServerProcessor::ProcessCheckConnect( CCheckConnectPacket *pCheckConnectPacket )
+bool CConnectServerProcessor::ProcessCheckConnect( CCheckConnectPacket *packet )
 {
-	if ( bCheckConnect )
+	if ( !bCheckConnect && !challengeReceived && pServer->IsOnline() )
 	{
-		CPtr<CPrimeNumbers> pPrime = new CPrimeNumbers();
-
-		int nCnt = 0;
-		while ( nCnt < pPrime->GetNNumbers() &&
-		        pPrime->GetPrime( nCnt ) <= std::sqrt( double( pCheckConnectPacket->nNumber ) ) )
-		{
-			const int64_t nPrime1 = pPrime->GetPrime( nCnt );
-			const int64_t nModule = pCheckConnectPacket->nNumber % nPrime1;
-			if ( nModule == 0 )
-			{
-				const int64_t nPrime2 = pCheckConnectPacket->nNumber / nPrime1;
-				NI_ASSERT( pPrime->IsPrime( nPrime2 ), "Wrong prime" );
-
-				CNetPacket *pPacket;
-				if ( eConnectType != ECT_FORGOT_PASSWORD )
-				{
-					pPacket = new CCheckConnectAnswerPacket( nPrime1,
-					                                         nPrime2,
-					                                         eConnectType == ECT_LOGIN ? CCheckConnectAnswerPacket::ECT_LOGIN
-					                                                                   : CCheckConnectAnswerPacket::ECT_REGISTER,
-					                                         szNick,
-					                                         szPassword,
-					                                         szCDKey,
-					                                         szEMail );
-				}
-				else
-				{
-					pPacket = new CForgottenPasswordPacket( szNick, szEMail );
-				}
-				pPacket->nClientID = 0;
-				pServer->SendPacket( pPacket );
-				return true;
-			}
-
-			++nCnt;
-		}
-
-		NI_ASSERT( false, fmt::format( "Can't factorize number {}", pCheckConnectPacket->nNumber ) );
+		challengeReceived = true;
+		pServer->SetRegistrationToken( packet->registrationToken );
+		PushPacket( new CConnectServerPacket( CConnectServerPacket::ECS_SUCCESS, CConnectServerPacket::ERR_UNKNOWN ) );
+		return true;
 	}
-
+	// Wait for both the authenticated server's realm and the local login request.
+	if ( bCheckConnect && !challengeReceived )
+	{
+		challengeReceived = true;
+		realm = packet->realm;
+	}
 	return true;
+}
+
+bool CConnectServerProcessor::SendCredentials()
+{
+	if ( eConnectType == ECT_FORGOT_PASSWORD )
+	{
+		bCheckConnect = false;
+		pServer->SendPacket( new CForgottenPasswordPacket( szNick, szEMail ) );
+		return true;
+	}
+	try
+	{
+		if ( !derivation.valid() )
+		{
+			// Leave the UI responsive while Argon2id runs. Only the derived secret
+			// is serializable, and the worker owns its copy of the input.
+			derivation = std::async( std::launch::async, NPassword::ClientSecret, std::move( szPassword ), realm, szNick );
+			return true;
+		}
+		if ( derivation.wait_for( std::chrono::seconds( 0 ) ) != std::future_status::ready )
+		{
+			return true;
+		}
+		auto secret = derivation.get();
+		if ( secret.empty() )
+		{
+			return false;
+		}
+		auto type =
+				eConnectType == ECT_LOGIN ? CCheckConnectAnswerPacket::ECT_LOGIN : CCheckConnectAnswerPacket::ECT_REGISTER;
+		pServer->SendPacket( new CCheckConnectAnswerPacket( type, szNick, secret, szCDKey, szEMail ) );
+		bCheckConnect = false;
+		szCDKey.clear();
+		return true;
+	}
+	catch ( const std::exception & )
+	{
+		return false;
+	}
 }
 
 bool CConnectServerProcessor::ProcessLoginPacket( CLoginPacket *pLoginPacket )
 {
+	if ( !bCheckConnect || eConnectType != ECT_NONE )
+	{
+		return true;
+	}
 	eConnectType = ECT_LOGIN;
 	szNick = pLoginPacket->szNick;
 	szPassword = pLoginPacket->szPassword;
@@ -129,6 +154,10 @@ bool CConnectServerProcessor::ProcessLoginPacket( CLoginPacket *pLoginPacket )
 
 bool CConnectServerProcessor::ProcessRegisterPacket( CRegisterPacket *pRegisterPacket )
 {
+	if ( !bCheckConnect || eConnectType != ECT_NONE )
+	{
+		return true;
+	}
 	eConnectType = ECT_REGISTER;
 	szNick = pRegisterPacket->szNick;
 	szPassword = pRegisterPacket->szPassword;
@@ -140,6 +169,10 @@ bool CConnectServerProcessor::ProcessRegisterPacket( CRegisterPacket *pRegisterP
 
 bool CConnectServerProcessor::ProcessForgottenPasswordPacket( CForgottenPasswordPacket *pPacket )
 {
+	if ( !bCheckConnect || eConnectType != ECT_NONE )
+	{
+		return true;
+	}
 	eConnectType = ECT_FORGOT_PASSWORD;
 	szNick = pPacket->szNick;
 	szEMail = pPacket->szEMail;
@@ -149,7 +182,7 @@ bool CConnectServerProcessor::ProcessForgottenPasswordPacket( CForgottenPassword
 
 bool CConnectServerProcessor::ProcessNewClient( CNetNewClient *pPacket )
 {
-	if ( !bCheckConnect )
+	if ( !bCheckConnect && !pServer->IsOnline() )
 	{
 		PushPacket( new CConnectServerPacket( CConnectServerPacket::ECS_SUCCESS, CConnectServerPacket::ERR_UNKNOWN ) );
 	}

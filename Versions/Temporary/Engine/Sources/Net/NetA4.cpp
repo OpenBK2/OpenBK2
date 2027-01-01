@@ -312,6 +312,13 @@ void CNetDriver::AddNewP2PClient( const SClientAddressInfo &addr, CP2PTracker::U
 
 void CNetDriver::RemoveClient( CP2PTracker::UCID nID )
 {
+	if ( consts.online && !bIsClient )
+	{
+		if ( SPeer *peer = GetClient( nID ) )
+		{
+			pLinks->ReleaseConnection( peer->currentAddr );
+		}
+	}
 	clients.erase( nID );
 }
 
@@ -338,7 +345,8 @@ bool CNetDriver::SendDirect( int nClient, const CMemoryStream &_pkt )
 {
 	std::lock_guard criticalSectionLock( netDriverCriticalSection );
 	// Check before the P2P type byte is added or the encoded length can overflow.
-	if ( _pkt.GetSize() > N_MAX_FRAME_SIZE - 1 )
+	if ( _pkt.GetSize() > consts.MaxFrameSize() - 1 ||
+	     ( consts.online && ( p2p.packets.size() >= 2048 || sendingBytes + _pkt.GetSize() > 32 * 1024 * 1024 ) ) )
 	{
 		return false;
 	}
@@ -356,6 +364,10 @@ bool CNetDriver::SendDirect( int nClient, const CMemoryStream &_pkt )
 
 	if ( pDst )
 	{
+		if ( consts.online )
+		{
+			sendingBytes += pkt.GetSize();
+		}
 		p2p.SendDirect( pDst->clientID, pkt );
 	}
 
@@ -449,6 +461,10 @@ bool CNetDriver::GetMessage( EMessage *pMsg, int *pClientID, std::vector<int> *p
 		}
 		*pPkt = msg.pkt;
 		//
+		if ( consts.online && ( msg.msg == DIRECT || msg.msg == BROADCAST ) )
+		{
+			queuedBytes -= msg.pkt.GetSize();
+		}
 		msgQueue.pop_front();
 	}
 
@@ -489,6 +505,10 @@ void CNetDriver::ProcessLogin( const CNodeAddress &addr, CBitStream &bits )
 				}
 				else
 				{
+					if ( consts.online && !pLinks->BindConnection( addr ) )
+					{
+						return;
+					}
 					bAddp2pClient = true;
 				}
 			}
@@ -564,8 +584,13 @@ void CNetDriver::ProcessNormal( const CNodeAddress &addr, CBitStream &bits, int 
 		return;
 	}
 	SPeer *peer = GetClient( clientID );
-	if ( !peer || ( bBundled && !peer->bReceiveBundles ) )
+	if ( !peer || ( consts.online && peer->currentAddr != addr ) || ( bBundled && !peer->bReceiveBundles ) )
 	{
+		return;
+	}
+	if ( consts.online && peer->data.HasExcessPendingBlocks() )
+	{
+		RejectFrame( peer );
 		return;
 	}
 	peer->currentAddr = addr;
@@ -600,7 +625,8 @@ void CNetDriver::ProcessIncomingMessages()
 	//	CNodeAddress addr;
 	static CMemoryStream pkts;
 	bool bContinue = true;
-	while ( bContinue && pLinks->Recv( &addr, &pkts ) )
+	int remaining = 512;
+	while ( bContinue && ( !consts.online || remaining-- > 0 ) && pLinks->Recv( &addr, &pkts ) )
 	{
 		if ( pkts.GetSize() == 0 )
 		{
@@ -611,6 +637,21 @@ void CNetDriver::ProcessIncomingMessages()
 		pkts.Read( &cmd, 1 );
 
 		CBitStream bits( pkts.GetBufferForWrite() + 1, CBitStream::read, pkts.GetSize() - 1 );
+		if ( consts.online )
+		{
+			// The authenticated lobby link only carries a password-free driver
+			// login and direct frames. LAN discovery and shortcuts are peer-only.
+			const int size = pkts.GetSize() - 1;
+			constexpr int header = sizeof( APPLICATION_ID ) + sizeof( int ) + sizeof( CNodeAddressSet );
+			const bool loginRequest = !bIsClient && cmd == LOGIN && size == header + 2 && bits.GetCurrentPtr()[header] == 0 &&
+			                          bits.GetCurrentPtr()[header + 1] == 0;
+			const bool serverReply = bIsClient && ( ( cmd == ACCEPTED && size == header + 4 ) ||
+			                                        ( cmd == REJECTED && size == 8 ) || ( cmd == KICK && size == 4 ) );
+			if ( !loginRequest && !serverReply && cmd != NORMAL && !( cmd == LOGOUT && size == 4 ) )
+			{
+				continue;
+			}
+		}
 		switch ( cmd )
 		{
 			case NORMAL:
@@ -775,6 +816,16 @@ void CNetDriver::AddOutputMessage( EMessage msg,
 	{
 		return;
 	}
+	// Disconnect a slow online consumer instead of queuing unbounded data.
+	if ( consts.online && ( msg == DIRECT || msg == BROADCAST ) )
+	{
+		if ( msgQueue.size() >= 2048 || queuedBytes + data.GetSize() > 32 * 1024 * 1024 )
+		{
+			RejectFrame( pPeer );
+			return;
+		}
+		queuedBytes += data.GetSize();
+	}
 	SMessage &res = msgQueue.emplace_back();
 	res.msg = msg;
 	res.pkt = data;
@@ -825,7 +876,7 @@ void CNetDriver::PollMessages( SPeer *pPeer )
 			const uint32_t nSize = nEncodedSize >> 1;
 			// Every P2P frame has at least a type byte. Reject negative legacy
 			// lengths without converting them to a huge allocation or stalled read.
-			if ( nSize == 0 || nSize > N_MAX_FRAME_SIZE )
+			if ( nSize == 0 || nSize > static_cast<uint32_t>( consts.MaxFrameSize() ) )
 			{
 				RejectFrame( pPeer );
 				return;
@@ -850,7 +901,7 @@ void CNetDriver::PollMessages( SPeer *pPeer )
 		cout << "receive packet from " << pPeer->addr.GetFastName() << " size=" << pkt.GetSize() << endl;
 #endif
 		pkt.Seek( 0 );
-		p2p.ProcessPacket( pPeer->clientID, pkt, bIsBroadcast );
+		p2p.ProcessPacket( pPeer->clientID, pkt, bIsBroadcast, consts.online );
 		pkt.SetSizeDiscard( 0 );
 		pPeer->nIncomingPacketSize = -1;
 	}
@@ -934,7 +985,18 @@ void CNetDriver::StepActive( float fDeltaTime )
 		SPeer *pPeer = GetClient( p.addr );
 		if ( pPeer )
 		{
-			if ( !WritePacket( &pPeer->data.outList, p.pkt ) )
+			auto &queue = pPeer->data.outList;
+			bool full = false;
+			if ( consts.online )
+			{
+				int bytes = p.pkt.GetSize() + 4;
+				for ( const auto &frame : queue )
+				{
+					bytes += frame.GetSize();
+				}
+				full = queue.size() >= 512 || bytes > 8 * 1024 * 1024;
+			}
+			if ( full || !WritePacket( &queue, p.pkt ) )
 			{
 				invalidFrames.push_back( pPeer->clientID );
 			}
@@ -951,6 +1013,7 @@ void CNetDriver::StepActive( float fDeltaTime )
 		}
 	}
 	p2p.packets.resize( 0 );
+	sendingBytes = 0;
 	// Kicking can enqueue P2P control messages, so do it after consuming the
 	// outgoing vector instead of invalidating the frame currently being inspected.
 	for ( CP2PTracker::UCID clientID : invalidFrames )
@@ -985,7 +1048,7 @@ void CNetDriver::StepActive( float fDeltaTime )
 			{
 				continue;
 			}
-			if ( sendData && peer.bTryShortcut )
+			if ( sendData && !consts.online && peer.bTryShortcut )
 			{
 				for ( int k = 0;; ++k )
 				{

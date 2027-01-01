@@ -14,6 +14,14 @@ constexpr int N_MAX_FRAME_SIZE = 0x3fffffff;
 
 struct SNetDriverConsts
 {
+	// Explicit online policy. Leave large LAN and direct replay frames alone.
+	bool online = false;
+
+	int MaxFrameSize() const
+	{
+		return online ? 4 * 1024 * 1024 : N_MAX_FRAME_SIZE;
+	}
+
 	// время, после которого drop клиента
 	int fTimeout;
 	// время, после которого удаление сервера из serverslist
@@ -35,6 +43,14 @@ struct SNetDriverConsts
 // abstraction from SOCKET
 struct ILinksManager : public CObjectBase
 {
+	// A lobby login reserves its DTLS association until the driver retires the ID.
+	virtual bool BindConnection( const CNodeAddress & )
+	{
+		return false;
+	}
+
+	virtual void ReleaseConnection( const CNodeAddress & ) {}
+
 	// Where to send a request that every game on the local networks should see:
 	// the broadcast address of each, at nPort.
 	virtual void MakeBroadcastAddrs( std::vector<CNodeAddress> *pRes, int nPort ) const = 0;

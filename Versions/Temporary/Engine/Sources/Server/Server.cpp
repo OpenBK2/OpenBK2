@@ -13,10 +13,11 @@
 #include "Server_Client_Common/CommonPackets.h"
 #include "Server_Client_Common/LobbiesIDs.h"
 #include "Server_Client_Common/Net.h"
-#include "Server_Client_Common/NetLogger.h"
 #include "Statistics.h"
 #include "System/XmlSaver.h"
 #include "Terminal.h"
+
+#include <cstdlib>
 
 #include <fmt/format.h>
 
@@ -47,12 +48,8 @@ CGameServer::CGameServer( CCommands *_pCommands,
 	std::string szServerName, szDBName;
 	int nTerminalPort = 0;
 
-	// mysql unless told otherwise, which is what the shipped server.xml
-	// expects. Neither key is in that file, and a key an XML saver does not
-	// find leaves its variable alone, so these defaults are what an untouched
-	// configuration gets.
-	std::string szBackend = "mysql";
-	std::string szDatabaseFile = "nivalnet.db";
+	std::string szBackend = "sqlite";
+	std::string szDatabaseFile = "../nivalnet-secure.db";
 	{
 		CFileStream stream( szCfgFile, CFileStream::WIN_READ_ONLY );
 		CPtr<IXmlSaver> pSaver = CreateXmlSaver( &stream, SAVER_MODE_READ );
@@ -88,30 +85,14 @@ CGameServer::CGameServer( CCommands *_pCommands,
 		szDatabaseFile = szDatabaseFileOverride;
 	}
 
+	if ( ( szBackend != "mysql" && szBackend != "sqlite" ) || nPort <= 0 || nPort > 65535 || nTerminalPort < 0 ||
+	     nTerminalPort > 65535 )
+	{
+		WriteMSG( "Invalid database backend or listener port.\n" );
+		return;
+	}
 	const bool bUseSqlite = ( szBackend == "sqlite" );
 	pDatabase = bUseSqlite ? CreateSqliteDatabase() : CreateMariaDbDatabase();
-
-	const bool bRegisterClosedBetaUsers = false;
-	std::vector<std::string> names;
-	std::vector<std::string> passwords;
-	std::vector<std::string> emails;
-	if ( bRegisterClosedBetaUsers )
-	{
-		SDbConnection betaConnection;
-		betaConnection.szHost = "127.0.0.1";
-		betaConnection.szUser = "NivalNET";
-		betaConnection.szDatabase = "test";
-		pDatabase->Connect( betaConnection );
-
-		CDbResult result;
-		pDatabase->Query( "SELECT name, pwd, email FROM users", &result );
-		for ( int i = 0; i < result.GetRowCount(); ++i )
-		{
-			names.push_back( result.Get( i, 0 ) );
-			passwords.push_back( result.Get( i, 1 ) );
-			emails.push_back( result.Get( i, 2 ) );
-		}
-	}
 
 	SDbConnection connection;
 	if ( bUseSqlite )
@@ -123,65 +104,37 @@ CGameServer::CGameServer( CCommands *_pCommands,
 	else
 	{
 		connection.szHost = szServerName;
-		connection.szUser = "NivalNET";
+		const char *user = std::getenv( "BK2_DB_USER" );
+		const char *secret = std::getenv( "BK2_DB_PASSWORD" );
+		if ( !user || !*user || !secret || !*secret )
+		{
+			WriteMSG( "Set BK2_DB_USER and BK2_DB_PASSWORD for MariaDB.\n" );
+			return;
+		}
+		connection.szUser = user;
+		connection.szPassword = secret;
 		connection.szDatabase = szDBName;
 	}
-	// Reported, not asserted. NI_ASSERT expands to nothing while _DO_ASSERT_SLOW
-	// is undefined, which is every build that exists, so a failure here was
-	// swallowed and the success message printed regardless. The server then ran
-	// with no database at all, announcing that it had one, and the only sign of
-	// trouble was every query retrying once and failing twice.
-	//
-	// It carries on rather than giving up, because that is what it did before
-	// and because the failure is usually a database that has not been started
-	// yet. Nothing will work until it is: every login, chat and ladder path is
-	// a query.
-	const bool bConnected = pDatabase->Connect( connection );
-	if ( bConnected )
-	{
-		WriteMSG( "Database connection established.\n" );
-	}
-	else
+	if ( !pDatabase->Connect( connection ) )
 	{
 		WriteMSG( "Database connection FAILED: %s\n", pDatabase->GetLastError().c_str() );
+		return;
 	}
-	if ( bUseSqlite )
-	{
-		WriteMSG( "Database: sqlite, file %s\n", szDatabaseFile.c_str() );
-	}
-	else
-	{
-		WriteMSG( "Database: mysql, server %s, name %s\n", szServerName.c_str(), szDBName.c_str() );
-	}
-
+	WriteMSG( "Database connection established.\n" );
 	pClients = new CClients( pDatabase );
-
-	if ( bRegisterClosedBetaUsers )
+	if ( pClients->GetLoginRealm().size() != 43 )
 	{
-		for ( int i = 0; i < names.size(); ++i )
-		{
-			std::string szName = names[i];
-			std::string szPwd = passwords[i];
-			std::string szEmail = emails[i];
-			if ( !pClients->IsNickRegistered( szName ) )
-			{
-				pClients->Register( szName, szPwd, szName + szPwd + std::to_string( names.size() ), szEmail );
-			}
-		}
+		WriteMSG( "Missing or invalid login realm. Check the secure database and permissions.\n" );
+		return;
 	}
-
-	//		for ( int i = 0; i < 10000; ++i )
-	//		{
-	//			string szText = std::to_string(  i );
-	//			pClients->Register( szText, szText, szText );
-	//		}
 
 	pNet = new CNet( nNetVersion, nPort, 30 );
 	CNet::SetTimeOut( 20.0f );
 	const bool bSuccess = pNet->InitAsServer();
 	if ( !bSuccess )
 	{
-		WriteMSG( "Cannot bind socket to the port %d\n", nPort );
+		WriteMSG( "Cannot initialize DTLS on port %d. Check server.pem and server.key.\n", nPort );
+		return;
 	}
 
 	pNet->StartGame();
@@ -196,6 +149,7 @@ CGameServer::CGameServer( CCommands *_pCommands,
 	nDatabasePingTime = GetLongTickCount();
 	nLastStatisticsLogTime = GetLongTickCount() - nServerStatisticsLogPeriod;
 	pTerminal = new CTerminal( pCommands, nTerminalPort );
+	bReady = true;
 }
 
 void CGameServer::AddLobby( CPacketProcessor *pLobby )
@@ -216,6 +170,8 @@ void CGameServer::ProcessCommands()
 			continue;
 		}
 
+		// Record administrative actions without logging raw command arguments.
+		WriteMSG( "Admin command %d\n", static_cast<int>( cmd.nCmd ) );
 		PROCESS_CMD_FUNC pfnFunc = iter->second;
 		( this->*pfnFunc )( cmd );
 	}
@@ -235,12 +191,41 @@ void CGameServer::ProcessCommands()
 
 void CGameServer::RecievePackets()
 {
-	while ( CPtr<CNetPacket> pPacket = pNet->ReceivePacket() )
+	const uint64_t now = GetLongTickCount();
+	if ( now >= resetTraffic )
 	{
+		traffic.clear();
+		resetTraffic = now + 1000;
+	}
+	// Only wire frames pass through this gate. Local connection and removal events
+	// are driver-owned and must be processed even if the client exceeded its budget.
+	const CNet::TAdmission admit = [&]( int client, int type, int size )
+	{
+		// Packet IDs are defined in Server_Client_Common/PacketsRegistration.cpp.
+		const bool authentication = type == 4 || type == 63;
+		const bool relay = type == 40 || type == 45;
+		const bool chat = type == 27 || type == 28 || ( type >= 54 && type <= 62 );
+		auto &rate = traffic[client];
+		if ( ++rate.packets > 1024 || ( !relay && ++rate.control > 100 ) || ( chat && ++rate.chat > 10 ) ||
+		     ( authentication && size > 2048 ) || ( !relay && size > 65536 ) )
+		{
+			pNet->Kick( client );
+			return false;
+		}
+		return authentication != pClients->IsOnLine( client );
+	};
+	// Keep packet floods from starving authentication, timeouts and the console.
+	for ( int iPacket = 0; iPacket < 512; ++iPacket )
+	{
+		CPtr<CNetPacket> pPacket = pNet->ReceivePacket( admit );
+		if ( !pPacket )
+		{
+			break;
+		}
 		const bool bOnline = pClients->IsOnLine( pPacket->nClientID );
 		const bool bControlProcessed = lobbies[0]->ProcessPacket( pPacket );
 
-		int i = 0;
+		int i = 1;
 		if ( bOnline && !bControlProcessed )
 		{
 			while ( i < lobbies.size() && !lobbies[i]->ProcessPacket( pPacket ) )
@@ -248,9 +233,6 @@ void CGameServer::RecievePackets()
 				++i;
 			}
 		}
-#ifndef _FINALRELEASE
-		pClients->Log( pPacket->nClientID, fmt::format( "receive {}, {}", GetPacketInfo( pPacket ), i ) );
-#endif
 	}
 }
 
@@ -261,9 +243,6 @@ void CGameServer::SendPackets()
 		int nPacketsPerLobbyLeft = 200;
 		while ( CPtr<CNetPacket> pPacket = lobbies[i]->GetPacket() )
 		{
-#ifndef _FINALRELEASE
-			pClients->Log( pPacket->nClientID, fmt::format( "{} send {}", i, GetPacketInfo( pPacket ) ) );
-#endif
 			pNet->SendPacket( pPacket );
 			--nPacketsPerLobbyLeft;
 			if ( nPacketsPerLobbyLeft == 0 && lobbies[i]->CanBePaused() )
@@ -290,12 +269,9 @@ void CGameServer::Segment()
 	if ( nTime > nDatabasePingTime + 60000 ) // once per minute
 	{
 		nDatabasePingTime = GetLongTickCount();
-		// Spins until the database answers, which is what the mysql_ping loop
-		// this replaces did. The whole server is this one thread, so a database
-		// that stays down stops everything, including the terminal. Left as it
-		// was rather than changed here; it wants its own commit.
-		while ( !pDatabase->IsAlive() )
+		if ( !pDatabase->IsAlive() )
 		{
+			WriteMSG( "Database unavailable. Account operations will fail closed.\n" );
 		}
 	}
 
@@ -469,6 +445,13 @@ void CGameServer::CommandShowStatistics( const SCommand &cmd )
 
 void CGameServer::CommandBroadcast( const SCommand &cmd )
 {
+	if ( cmd.params.empty() || cmd.params[0].empty() ||
+	     cmd.params[0].find_first_not_of( "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-." ) !=
+	         std::string::npos ||
+	     cmd.params[0].find( ".." ) != std::string::npos )
+	{
+		return;
+	}
 	const std::string szFileName = "../Messages/" + cmd.params[0];
 	std::string szText;
 	{

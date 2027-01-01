@@ -1,5 +1,15 @@
 # How clients communicate in a multiplayer match
 
+## Protected online connections
+
+The lobby, relay and registration sockets require DTLS 1.3 and a pinned
+server certificate. During registration the temporary DTLS connection receives
+a one-time token. Its owner returns that token on the persistent, authenticated
+lobby connection. The client then releases the registration session and keeps
+the local UDP port for direct traffic. The direct and LAN paths remain unencrypted.
+See the [server and client setup](../OBK2_Examples/ExampleServerConfig/README.md)
+and [security changes](multiplayer-security-review.md).
+
 ## Direct first, with measured relay fallback (2026-11-24)
 
 Online pairs prefer direct UDP. When joining a room, each pair gets two direct

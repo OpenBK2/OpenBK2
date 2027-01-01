@@ -2,6 +2,7 @@
 
 #include "CommonPackets.h"
 #include "Net.h"
+#include "Net/LinksManager.h"
 #include "Net/NetAddress.h"
 #include "Net/NetDriver.h"
 #include "NetSaver.h"
@@ -23,9 +24,13 @@ CNet::CNet( const int _nApplicationID, const int _nServerPort, const int _nTimeO
 
 bool CNet::InitAsServer()
 {
-	pNetDriver = NNet::CreateNetDriver( NNet::SNetDriverConsts( nTimeOut ), false );
+	NNet::SNetDriverConsts limits( nTimeOut );
+	limits.online = true;
+	pNetDriver = NNet::CreateNetDriver( limits, false );
 	CPtr<NNet::ILinksManager> pLinksManager = NNet::CreateServerLinksManager( nServerPort );
-	if ( pLinksManager )
+	online = true;
+	server = true;
+	if ( pLinksManager && static_cast<NNet::CLinksManagerCommon *>( pLinksManager.GetPtr() )->StartOnline( server ) )
 	{
 		pNetDriver->Init( nApplicationID, nServerPort, false, pLinksManager );
 		return true;
@@ -38,9 +43,13 @@ bool CNet::InitAsServer()
 
 bool CNet::InitAsClient()
 {
-	pNetDriver = NNet::CreateNetDriver( NNet::SNetDriverConsts( nTimeOut ), false );
+	NNet::SNetDriverConsts limits( nTimeOut );
+	limits.online = true;
+	pNetDriver = NNet::CreateNetDriver( limits, false );
 	CPtr<NNet::ILinksManager> pLinksManager = NNet::CreateClientLinksManager();
-	if ( pLinksManager )
+	online = true;
+	server = false;
+	if ( pLinksManager && static_cast<NNet::CLinksManagerCommon *>( pLinksManager.GetPtr() )->StartOnline( server ) )
 	{
 		pNetDriver->Init( nApplicationID, nServerPort, true, pLinksManager );
 		return true;
@@ -51,11 +60,13 @@ bool CNet::InitAsClient()
 	}
 }
 
-bool CNet::InitAsClient( NNet::ILinksManager *pLinksManager )
+bool CNet::InitAsClient( NNet::ILinksManager *pLinksManager, bool registration )
 {
 	if ( pLinksManager )
 	{
-		pNetDriver = NNet::CreateNetDriver( NNet::SNetDriverConsts( nTimeOut ), false );
+		NNet::SNetDriverConsts limits( nTimeOut );
+		online = limits.online = registration;
+		pNetDriver = NNet::CreateNetDriver( limits, false );
 		pNetDriver->Init( nApplicationID, nServerPort, true, pLinksManager );
 		return true;
 	}
@@ -109,15 +120,17 @@ const int CNet::GetRejectReason() const
 	return pNetDriver->GetRejectReason();
 }
 
-CNetPacket *CNet::ReceivePacket()
+CNetPacket *CNet::ReceivePacket( const TAdmission &admit )
 {
-	if ( !bDebugNetPaused )
+	if ( !bDebugNetPaused && pNetDriver )
 	{
 		CMemoryStream memStream;
 		NNet::IDriver::EMessage eMsgID;
 		int nClientID;
 
-		while ( pNetDriver && pNetDriver->GetMessage( &eMsgID, &nClientID, 0, &memStream ) )
+		int attempts = 16;
+		while ( ( !online || attempts-- > 0 ) && pNetDriver &&
+		        pNetDriver->GetMessage( &eMsgID, &nClientID, 0, &memStream ) )
 		{
 			CPtr<CNetPacket> pNetPacket;
 			{
@@ -127,9 +140,27 @@ CNetPacket *CNet::ReceivePacket()
 					case NNet::IDriver::BROADCAST:
 					{
 						memStream.Seek( 0 );
+						if ( server )
 						{
-							CPtr<IBinSaver> pSaver = CreateNetSaver( &memStream, SAVER_MODE_READ );
+							TPACKET_ID type = 0;
+							if ( !admit || memStream.GetSize() < sizeof( type ) )
+							{
+								continue;
+							}
+							memStream.Read( &type, sizeof( type ) );
+							if ( !admit( nClientID, type, memStream.GetSize() ) )
+							{
+								continue;
+							}
+							memStream.Seek( 0 );
+						}
+						{
+							CPtr<IBinSaver> pSaver = CreateNetSaver( &memStream, SAVER_MODE_READ, server );
 							pSaver->Add( 1, &pNetPacket );
+						}
+						if ( !pNetPacket || memStream.GetPosition() != memStream.GetSize() )
+						{
+							continue;
 						}
 						pNetPacket = UnzipPacketIfNecessary( pNetPacket );
 						break;
@@ -193,19 +224,26 @@ CNetPacket *CNet::UnzipPacketIfNecessary( CNetPacket *pPacket )
 	{
 		CPtr<CNetPacket> pNetPacket = pPacket;
 		CMemoryStream unzippedStream;
-		pZipPacket->UnZip( &unzippedStream );
+		if ( online || !pZipPacket->UnZip( &unzippedStream ) )
+		{
+			return nullptr;
+		}
 		unzippedStream.Seek( 0 );
 		{
 			CPtr<IBinSaver> pSaver = CreateNetSaver( &unzippedStream, SAVER_MODE_READ );
 			pSaver->Add( 1, &pNetPacket );
 		}
-		return pNetPacket.Extract();
+		return unzippedStream.GetPosition() == unzippedStream.GetSize() ? pNetPacket.Extract() : nullptr;
 	}
 	return pPacket;
 }
 
 void CNet::SendPacket( CNetPacket *pPacket )
 {
+	if ( !pNetDriver )
+	{
+		return;
+	}
 	if ( !bDebugNetPaused )
 	{
 		CPtr<CNetPacket> pNetPacket = pPacket;
@@ -217,7 +255,8 @@ void CNet::SendPacket( CNetPacket *pPacket )
 			pSaver->Add( 1, &pNetPacket );
 		}
 
-		if ( memStream.GetSize() > MIN_PACKET_SIZE_TO_ZIP )
+		// Do not mix secrets with compressed lobby data, including socket registration.
+		if ( !online && memStream.GetSize() > MIN_PACKET_SIZE_TO_ZIP && NObjectFactory::GetObjectTypeID( pPacket ) != 7 )
 		{
 			SendZipped( pNetPacket->nClientID, memStream );
 		}

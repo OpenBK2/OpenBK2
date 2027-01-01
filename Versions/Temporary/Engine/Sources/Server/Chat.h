@@ -19,8 +19,8 @@ class CChatLobby : public CPacketProcessor
 	std::string szCfgFile;
 	static std::wstring wszWelcomeText;
 	uint64_t nLastRefreshTime;
-	int nRefreshTime; // time interval between refreshes
-	int nMaxFriends;
+	int nRefreshTime = 500; // time interval between refreshes
+	int nMaxFriends = 20;
 
 	void DeleteOfflineClients();
 	void CloseEmptyChannels();

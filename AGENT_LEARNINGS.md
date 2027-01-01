@@ -955,3 +955,13 @@ context. Read `git diff` of every touched file before building.
   only repositions children, so a direct width change could leave the caret
   outside the edit field. Exercise both resize paths and check the actual
   draw origin, clip and caret in screen pixels as well as the stored text.
+
+## Online lobby and direct UDP
+
+- I initially applied the lobby receive budget to every UDP driver. This
+  broke the peer transport test that drains a large frame after a gap.
+  Use the explicit online driver flag for lobby limits and rerun NetTransport
+  and ClientConnectionRemoval, including the slow real-socket cases.
+- A successful incremental OpenSSL install hid a Windows nmake issue.
+  Exercise the ExternalProject in a separate build directory. Build the
+  libraries and CLI explicitly before install_sw with implicit rules disabled.

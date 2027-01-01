@@ -91,6 +91,9 @@ private:
 	CLoginSupport login;
 	CP2PTracker p2p;
 	std::list<SMessage> msgQueue;
+	// Keep aggregate online queue budgets independent from frame counts.
+	int queuedBytes = 0;
+	int sendingBytes = 0;
 	bool bAcceptNewClients;
 	CPtr<ILinksManager> pLinks; // created/destroyed only in Init/Destroy
 	int nGamePort;

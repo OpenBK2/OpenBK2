@@ -9,6 +9,7 @@
 #include "Net/NetLowest.h"
 #include "port/time.h"
 #include "Server_Client_Common/GamePackets.h"
+#include "Server_Client_Common/LoginPackets.h"
 #include "Server_Client_Common/NetSaver.h"
 
 #include <atomic>
@@ -329,6 +330,49 @@ CPtr<CNetPacket> Deserialize( CMemoryStream &stream )
 	CPtr<IBinSaver> saver = CreateNetSaver( &stream, SAVER_MODE_READ );
 	saver->Add( 1, &result );
 	return result;
+}
+
+CPtr<CNetPacket> ReadClientFrame( CMemoryStream &stream )
+{
+	stream.Seek( 0 );
+	CPtr<CNetPacket> packet;
+	CPtr<IBinSaver> reader = CreateNetSaver( &stream, SAVER_MODE_READ, true );
+	reader->Add( 1, &packet );
+	return packet;
+}
+
+TEST( LobbySecurity, LocalCredentialsNeverSerialize )
+{
+	// An accidental send of the UI request contains no fields beyond its type.
+	const std::string input = "mock-password-123";
+	auto login = Serialize( new CLoginPacket( 0, "nick", input ) );
+	auto registration = Serialize( new CRegisterPacket( 0, "nick", input, "key", "mail" ) );
+	EXPECT_EQ( login.GetSize(), sizeof( TPACKET_ID ) );
+	EXPECT_EQ( registration.GetSize(), sizeof( TPACKET_ID ) );
+	EXPECT_FALSE( ReadClientFrame( login ) );
+	EXPECT_FALSE( ReadClientFrame( registration ) );
+}
+
+TEST( LobbySecurity, OnlyValidClientEnvelopesAreDecoded )
+{
+	for ( int type : { 17, 22, 23, 24, 49, 50, 51, 52, 65, 70 } )
+	{
+		CMemoryStream stream;
+		stream << type;
+		EXPECT_FALSE( ReadClientFrame( stream ) );
+	}
+
+	auto ping = Serialize( new CPingPacket( 0, 2, 42 ) );
+	EXPECT_TRUE( ReadClientFrame( ping ) );
+	CMemoryStream nested;
+	nested << int( 40 ) << teammateID << int( 22 );
+	EXPECT_FALSE( ReadClientFrame( nested ) );
+
+	auto response = Serialize(
+			new CCheckConnectAnswerPacket( CCheckConnectAnswerPacket::ECT_LOGIN, "nick", std::string( 43, 'A' ), "", "" ) );
+	EXPECT_TRUE( ReadClientFrame( response ) );
+	response.SetSize( response.GetSize() - 1 );
+	EXPECT_FALSE( ReadClientFrame( response ) );
 }
 
 CPtr<CNetPacket> RoundTrip( CNetPacket *packet )

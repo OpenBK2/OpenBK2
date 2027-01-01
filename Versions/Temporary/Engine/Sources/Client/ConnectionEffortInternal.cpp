@@ -82,6 +82,11 @@ CSimpleClientEffort::CSimpleClientEffort( const int _nMyServerID,
 	pConnet2PlayersNet = new CNet( nGameNetVersion, nServerPort, nTimeOut );
 	pLinksManager = new NNet::CGameLinksManager();
 	pLinksManager->Init( 0 );
+	// Registration uses the lobby's trust policy. Keep the UDP port for direct play.
+	if ( pNet->IsOnline() )
+	{
+		pLinksManager->StartOnline( false );
+	}
 	TRACE_UDP_PEER( nClientServerID,
 	                nSetupID,
 	                0,
@@ -92,7 +97,7 @@ CSimpleClientEffort::CSimpleClientEffort( const int _nMyServerID,
 	                szServerIP,
 	                nServerPort,
 	                nGameNetVersion );
-	pConnet2PlayersNet->InitAsClient( pLinksManager );
+	pConnet2PlayersNet->InitAsClient( pLinksManager, pNet->IsOnline() );
 
 	if ( !serverAddress.SetInetName( szServerIP.c_str(), nServerPort ) )
 	{
@@ -204,6 +209,7 @@ bool CSimpleClientEffort::ProcessClientConnectInfo( CClientGameConnectInfo *pPac
 		pConnectServerProcessor = 0;
 		pConnet2PlayersNet = 0;
 		pLinksManager->BanAddress( *( serverAddress.GetSockAddr() ) );
+		pLinksManager->EndRegistration();
 
 		szClientIP = pPacket->szIP;
 		nClientPort = pPacket->nPort;
@@ -441,9 +447,10 @@ void CSimpleClientEffort::ProcessConnectServerPacket( CConnectServerPacket *pPac
 			pszWaitingFor = "lobby registration acknowledgement";
 			NDirectUDP::Peer( nClientServerID, nSetupID, nAttempt, "registration UDP login succeeded, sending registration" );
 #endif
-			CPtr<CNetPacket> pPacket = new CNewGameConnectingClient( 0, nMyServerID, nClientServerID );
-			// The server must advertise the socket retained for the peer connection.
-			pConnet2PlayersNet->SendPacket( pPacket );
+			CPtr<CNetPacket> pPacket =
+					new CNewGameConnectingClient( 0, nMyServerID, nClientServerID, pConnet2PlayersNet->GetRegistrationToken() );
+			// The lobby authenticates the socket using its one-time DTLS challenge.
+			( pNet->IsOnline() ? pNet : pConnet2PlayersNet )->SendPacket( pPacket );
 		}
 		else
 		{

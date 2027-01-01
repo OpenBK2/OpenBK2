@@ -1,207 +1,306 @@
 #include "stdafx.h"
 
+#include "Net/OnlinePassword.h"
+#include "port/socket.h"
 #include "Server_Client_Common/Commands.h"
 #include "Terminal.h"
 
 #include <chrono>
 #include <cstdarg>
-#include <cstdint>
-#include <mutex>
-#include <thread>
+#include <fstream>
+#include <future>
+#include <map>
 
-const int INPUT_BUFFER_SIZE = 255;
+#include <openssl/err.h>
+#include <openssl/ssl.h>
 
-static std::mutex csClientSocketReading;
-static std::mutex csClientSocketWriting;
-CObj<CTerminal> pTheTerminal;
-
-// An ordinary function now, since std::thread takes one. It also no longer
-// has to be spelled in DWORD and LPVOID to match LPTHREAD_START_ROUTINE, which
-// is what the tree's move to the cstdint types had quietly broken.
-static void TheTerminalThreadProc( CTerminal *pTerminal )
+namespace
 {
-	for ( ;; )
-	{
-		std::this_thread::sleep_for( std::chrono::milliseconds( 30 ) );
-		pTerminal->MTSegment();
-	}
-}
+using TClock = std::chrono::steady_clock;
+CTerminal *terminal = nullptr;
 
-CTerminal::CTerminal( CCommands *_pCommands, const int _nPort )
-	: pCommands( _pCommands )
-	, nPort( _nPort )
-	, bClientIsOK( false )
+bool ReadConfig( std::string *user, std::string *verifier, std::string *bindAddress, std::string *salt )
 {
-	pTheTerminal = this;
-
-	// Winsock alone needs starting before a socket exists. LinksManager does
-	// this for the game's own sockets in a static constructor, but that lives
-	// in another module and is not guaranteed to have run, and asking twice is
-	// harmless: the library counts.
-#if BOOST_OS_WINDOWS
-	WSADATA wsaData;
-	WSAStartup( MAKEWORD( 1, 1 ), &wsaData );
-#endif
-
-	listeningSocket = socket( AF_INET,       // Go over TCP/IP
-	                          SOCK_STREAM,   // This is a stream-oriented socket
-	                          IPPROTO_TCP ); // Use TCP rather than UDP
-
-	if ( listeningSocket == INVALID_SOCKET )
+	std::ifstream file( "../admin.ini" );
+	std::string line;
+	std::map<std::string, std::string> values;
+	if ( !std::getline( file, line ) || line != "[admin]" )
 	{
-		WriteMSG( "Terminal: cannot create the socket, the remote console will not be available\n" );
-		return;
+		return false;
 	}
-
-	// Use a sockaddr_in struct to fill in address information
-	sockaddr_in serverInfo;
-	memset( &serverInfo, 0, sizeof( serverInfo ) );
-
-	serverInfo.sin_family = AF_INET;
-	serverInfo.sin_addr.s_addr = INADDR_ANY; // Since this socket is listening for connections,
-	// any local address will do
-	serverInfo.sin_port = htons( nPort ); // Convert integer 8888 to network-byte order
-	// and insert into the port field
-
-	// sizeof( serverInfo ), not sizeof( sockaddr ): they are the same size for
-	// AF_INET, but the length belongs to the structure being passed.
-	if ( bind( listeningSocket, reinterpret_cast<sockaddr *>( &serverInfo ), sizeof( serverInfo ) ) < 0 )
+	while ( std::getline( file, line ) )
 	{
-		WriteMSG( "Terminal: cannot bind port %d, the remote console will not be available\n", nPort );
-		closesocket( listeningSocket );
-		listeningSocket = INVALID_SOCKET;
-		return;
-	}
-
-	if ( listen( listeningSocket, 1 ) < 0 )
-	{
-		WriteMSG( "Terminal: cannot listen on port %d, the remote console will not be available\n", nPort );
-		closesocket( listeningSocket );
-		listeningSocket = INVALID_SOCKET;
-		return;
-	}
-	readingThread = std::thread( &TheTerminalThreadProc, this );
-	readingThread.detach();
-}
-
-void CTerminal::Segment()
-{
-	if ( !readCache.empty() )
-	{
-		std::string szError;
-		std::string szLineEntered;
+		auto pos = line.find( '=' );
+		if ( pos == std::string::npos || !values.emplace( line.substr( 0, pos ), line.substr( pos + 1 ) ).second )
 		{
-			std::lock_guard lock( csClientSocketReading );
-			szLineEntered = readCache.front();
-			readCache.pop_front();
+			return false;
 		}
-		pCommands->LineEntered( szLineEntered, &szError );
-		WriteMSG( "%s", szError.c_str() );
 	}
+	*user = values["username"];
+	*salt = values["salt"];
+	*verifier = values["verifier"];
+	*bindAddress = values.count( "bind" ) ? values["bind"] : "127.0.0.1";
+	return !user->empty() && user->size() <= 64 && verifier->find( "$argon2id$" ) == 0 && !bindAddress->empty() &&
+	       salt->size() == 32 && salt->find_first_not_of( "0123456789abcdef" ) == std::string::npos && values.size() <= 4;
 }
+} // namespace
 
-void CTerminal::MTSegment()
+// Nonblocking, one management session at a time. Never forward output from
+// before authentication, or carry buffered commands into a later session.
+struct CTerminal::SConsole
 {
-	if ( !bClientIsOK )
+	SOCKET listener = INVALID_SOCKET;
+	SOCKET client = INVALID_SOCKET;
+	std::unique_ptr<SSL_CTX, decltype( &SSL_CTX_free )> ctx{ nullptr, SSL_CTX_free };
+	std::unique_ptr<SSL, decltype( &SSL_free )> ssl{ nullptr, SSL_free };
+	std::string user, verifier, salt, input, output;
+	std::future<bool> verification;
+	bool authenticated = false;
+	TClock::time_point deadline{}, nextAccept{};
+	int writing = 0;
+
+	~SConsole()
 	{
-		SOCKET newSocket = accept( listeningSocket, 0, 0 );
+		Disconnect();
+		if ( listener != INVALID_SOCKET )
 		{
-			if ( newSocket != INVALID_SOCKET )
+			closesocket( listener );
+		}
+	}
+
+	void Disconnect()
+	{
+		ssl.reset();
+		if ( client != INVALID_SOCKET )
+		{
+			closesocket( client );
+			client = INVALID_SOCKET;
+		}
+		authenticated = false;
+		input.clear();
+		output.clear();
+		writing = 0;
+		nextAccept = TClock::now() + std::chrono::seconds( 1 );
+	}
+
+	bool Start( int port )
+	{
+		std::string bindAddress;
+		if ( port < 1 || port > 65535 || !ReadConfig( &user, &verifier, &bindAddress, &salt ) )
+		{
+			return false;
+		}
+		ctx.reset( SSL_CTX_new( TLS_server_method() ) );
+		if ( !ctx || !SSL_CTX_set_min_proto_version( ctx.get(), TLS1_3_VERSION ) ||
+		     !SSL_CTX_set_max_proto_version( ctx.get(), TLS1_3_VERSION ) ||
+		     !SSL_CTX_set1_groups_list( ctx.get(), "X25519MLKEM768" ) ||
+		     !SSL_CTX_set1_sigalgs_list( ctx.get(), "mldsa65" ) ||
+		     SSL_CTX_use_certificate_file( ctx.get(), "../server.pem", SSL_FILETYPE_PEM ) != 1 ||
+		     SSL_CTX_use_PrivateKey_file( ctx.get(), "../server.key", SSL_FILETYPE_PEM ) != 1 ||
+		     !SSL_CTX_check_private_key( ctx.get() ) )
+		{
+			return false;
+		}
+		SSL_CTX_set_num_tickets( ctx.get(), 0 );
+		SSL_CTX_set_mode( ctx.get(), SSL_MODE_ACCEPT_MOVING_WRITE_BUFFER );
+		sockaddr_in address = {};
+		address.sin_family = AF_INET;
+		address.sin_port = htons( static_cast<unsigned short>( port ) );
+		address.sin_addr.s_addr = inet_addr( bindAddress.c_str() );
+		if ( address.sin_addr.s_addr == INADDR_NONE )
+		{
+			return false;
+		}
+		listener = socket( AF_INET, SOCK_STREAM, IPPROTO_TCP );
+		unsigned long flag = 1;
+		return listener != INVALID_SOCKET && ioctlsocket( listener, FIONBIO, &flag ) == 0 &&
+		       bind( listener, reinterpret_cast<sockaddr *>( &address ), sizeof( address ) ) == 0 &&
+		       listen( listener, 4 ) == 0;
+	}
+
+	bool Retry( int result )
+	{
+		const int error = SSL_get_error( ssl.get(), result );
+		return error == SSL_ERROR_WANT_READ || error == SSL_ERROR_WANT_WRITE;
+	}
+
+	bool Step( CCommands *commands )
+	{
+		const auto now = TClock::now();
+		ERR_clear_error();
+		if ( verification.valid() )
+		{
+			if ( verification.wait_for( std::chrono::seconds( 0 ) ) != std::future_status::ready )
 			{
-				{
-					std::lock_guard lock( csClientSocketWriting );
-					acceptedSocket = newSocket;
-					bClientIsOK = true;
-				}
-				OutString( "\nConnected to Nival.Net\n" );
-				while ( bClientIsOK )
-				{
-					std::this_thread::sleep_for( std::chrono::milliseconds( 200 ) );
-					ReadToCache();
-				}
+				return true;
+			}
+			if ( !verification.get() || now >= deadline )
+			{
+				std::fprintf( stderr, "Admin authentication failed.\n" );
+				return false;
+			}
+			authenticated = true;
+			deadline = now + std::chrono::minutes( 5 );
+			output = "OK\n";
+			std::fprintf( stderr, "Admin authenticated.\n" );
+		}
+		if ( client == INVALID_SOCKET )
+		{
+			if ( now < nextAccept )
+			{
+				return true;
+			}
+			client = accept( listener, nullptr, nullptr );
+			if ( client == INVALID_SOCKET )
+			{
+				return true;
+			}
+			unsigned long flag = 1;
+			ssl.reset( SSL_new( ctx.get() ) );
+			if ( ioctlsocket( client, FIONBIO, &flag ) || !ssl || !SSL_set_fd( ssl.get(), static_cast<int>( client ) ) )
+			{
+				return false;
+			}
+			SSL_set_accept_state( ssl.get() );
+			deadline = now + std::chrono::seconds( 15 );
+		}
+		if ( now >= deadline )
+		{
+			return false;
+		}
+		if ( !SSL_is_init_finished( ssl.get() ) )
+		{
+			int result = SSL_accept( ssl.get() );
+			if ( result != 1 )
+			{
+				return Retry( result );
+			}
+			// Disclose the public client salt only after the pinned handshake.
+			output = "SALT " + salt + "\n";
+			return true;
+		}
+		if ( !output.empty() )
+		{
+			if ( !writing )
+			{
+				writing = static_cast<int>( output.size() );
+			}
+			int result = SSL_write( ssl.get(), output.data(), writing );
+			if ( result <= 0 )
+			{
+				return Retry( result );
+			}
+			output.erase( 0, result );
+			writing = 0;
+		}
+		if ( input.find( '\n' ) == std::string::npos )
+		{
+			char bytes[1024];
+			int count = SSL_read( ssl.get(), bytes, sizeof( bytes ) );
+			if ( count <= 0 )
+			{
+				return Retry( count );
+			}
+			input.append( bytes, count );
+			if ( input.size() > 4096 || input.find( '\0' ) != std::string::npos )
+			{
+				return false;
 			}
 		}
-	}
-}
-
-void CTerminal::OutString( const std::string &szString )
-{
-	std::lock_guard lock( csClientSocketWriting );
-	writeCache.push_back( szString );
-	if ( bClientIsOK )
-	{
-		while ( !writeCache.empty() && bClientIsOK )
+		const size_t end = input.find( '\n' );
+		if ( end == std::string::npos )
 		{
-			const std::string &szOutString = writeCache.front();
-			int nSent = send( acceptedSocket, szOutString.c_str(), szOutString.size(), 0 );
-			if ( nSent < 0 )
+			return input.size() <= 1024;
+		}
+		if ( end > 1024 )
+		{
+			return false;
+		}
+		std::string line = input.substr( 0, end );
+		input.erase( 0, end + 1 );
+		if ( !authenticated )
+		{
+			auto split = line.find( '\t' );
+			if ( split == std::string::npos || !input.empty() || line.size() - split - 1 != 43 )
 			{
-				return;
+				return false;
 			}
-			writeCache.pop_front();
+			verification =
+					std::async( std::launch::async,
+			                [password = line.substr( split + 1 ), hash = verifier, match = line.substr( 0, split ) == user]()
+			                { return NPassword::Verify( password, hash ) && match; } );
+			return true;
 		}
+		deadline = now + std::chrono::minutes( 5 );
+		std::string error;
+		commands->LineEntered( line, &error );
+		WriteMSG( "%s", error.c_str() );
+		return true;
 	}
-}
+};
 
-void CTerminal::ReadToCache()
+CTerminal::CTerminal( CCommands *commands, int port )
+	: pCommands( commands )
 {
-	static std::vector<char> buffer( INPUT_BUFFER_SIZE + 1 );
-	buffer[INPUT_BUFFER_SIZE] = 0;
-	int nBytesReceived = 0;
-	while ( bClientIsOK )
+	auto session = std::make_shared<SConsole>();
+	if ( session->Start( port ) )
 	{
-		nBytesReceived = recv( acceptedSocket, &buffer[0], INPUT_BUFFER_SIZE, 0 );
-		if ( nBytesReceived < 1 || nBytesReceived > INPUT_BUFFER_SIZE )
-		{
-			bClientIsOK = false;
-			break;
-		}
-		buffer[nBytesReceived] = 0;
-		{
-			std::lock_guard lock( csClientSocketReading );
-			readCache.push_back( &buffer[0] );
-		}
+		console = session;
+		terminal = this;
+		WriteMSG( "TLS admin console enabled.\n" );
+	}
+	else
+	{
+		WriteMSG( "Admin console disabled. Check admin.ini, TLS and TerminalPort if needed.\n" );
 	}
 }
 
 CTerminal::~CTerminal()
 {
-	if ( listeningSocket != INVALID_SOCKET )
+	if ( terminal == this )
 	{
-		closesocket( listeningSocket );
+		terminal = nullptr;
 	}
-#if BOOST_OS_WINDOWS
-	WSACleanup();
-#endif
 }
 
-// Everything the server has to say goes through here.
-//
-// It used to say it only down the terminal socket, and only once CTerminal
-// existed, which is the last thing CGameServer's constructor builds. So every
-// message about starting up was discarded before it could be read: the port it
-// bound, the database it connected to, and "Cannot bind socket to the port"
-// when it did not. Running the server in a console produced no output at all,
-// ever, and the only way to see anything was to connect to the terminal port
-// afterwards and wait for something new to happen.
-//
-// So stdout first and unconditionally, then the terminal if there is one. The
-// remote console keeps working exactly as it did; it is no longer the only
-// reader.
-void WriteMSG( const char *pszFormat, ... )
+void CTerminal::Segment()
 {
-	char buff[1024];
-
-	va_list va;
-	va_start( va, pszFormat );
-	vsprintf( buff, pszFormat, va );
-	va_end( va );
-
-	fputs( buff, stdout );
-	fflush( stdout );
-
-	if ( pTheTerminal )
+	if ( !console )
 	{
-		pTheTerminal->OutString( buff );
+		return;
+	}
+	try
+	{
+		if ( !console->Step( pCommands ) )
+		{
+			console->Disconnect();
+		}
+	}
+	catch ( const std::exception & )
+	{
+		console->Disconnect();
+	}
+}
+
+void CTerminal::OutString( const std::string &text )
+{
+	if ( console && console->authenticated && console->output.size() + text.size() <= 65536 )
+	{
+		console->output += text;
+	}
+}
+
+void WriteMSG( const char *format, ... )
+{
+	char buffer[4096] = {};
+	va_list args;
+	va_start( args, format );
+	std::vsnprintf( buffer, sizeof( buffer ), format, args );
+	va_end( args );
+	std::fputs( buffer, stdout );
+	std::fflush( stdout );
+	if ( terminal )
+	{
+		terminal->OutString( buffer );
 	}
 }

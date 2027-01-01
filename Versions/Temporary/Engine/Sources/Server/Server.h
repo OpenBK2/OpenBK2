@@ -2,6 +2,9 @@
 
 #include "Server_Client_Common/CommandsInterface.h"
 
+#include <cstdint>
+#include <unordered_map>
+
 class CPacketProcessor;
 struct IDatabase;
 
@@ -16,7 +19,7 @@ class CGameServer : public CObjectBase
 
 	std::vector<CPtr<CPacketProcessor>> lobbies;
 	uint64_t nLastStatisticsLogTime;
-	int nServerStatisticsLogPeriod;
+	int nServerStatisticsLogPeriod = 900000;
 
 	typedef void ( CGameServer::*PROCESS_CMD_FUNC )( const SCommand &cmd );
 	std::unordered_map<int, PROCESS_CMD_FUNC> processCmdsFuncs;
@@ -26,6 +29,17 @@ class CGameServer : public CObjectBase
 	// it. Kept alive past the lobbies, which hold pointers into CClients.
 	CObj<IDatabase> pDatabase;
 	uint64_t nDatabasePingTime;
+	bool bReady = false;
+
+	struct STraffic
+	{
+		int packets = 0;
+		int chat = 0;
+		int control = 0;
+	};
+
+	std::unordered_map<int, STraffic> traffic;
+	uint64_t resetTraffic = 0;
 	//
 	void CommandClientsList( const SCommand &cmd );
 	void CommandClientState( const SCommand &cmd );
@@ -43,8 +57,7 @@ public:
 	CGameServer() {}
 
 	// szBackend selects the database: "mysql" for a MariaDB or MySQL daemon,
-	// "sqlite" for a file. Empty takes what server.xml says, and what that says
-	// by default is mysql, which is what the shipped configuration expects.
+	// "sqlite" for a file. Empty uses server.xml, with SQLite as the default.
 	// szDatabaseFile overrides the file name the sqlite backend opens.
 	CGameServer( class CCommands *pCommands,
 	             const std::string &szCfgFile,
@@ -58,6 +71,11 @@ public:
 	}
 
 	void AddLobby( CPacketProcessor *pLobby );
+
+	bool IsReady() const
+	{
+		return bReady;
+	}
 
 	void Segment();
 };

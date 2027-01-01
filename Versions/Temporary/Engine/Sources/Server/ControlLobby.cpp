@@ -2,14 +2,17 @@
 
 #include "clients.h"
 #include "ControlLobby.h"
+#include "Misc/Time64.h"
+#include "Net/OnlinePassword.h"
 #include "Server_Client_Common/CommonPackets.h"
 #include "Server_Client_Common/GamePackets.h"
 #include "Server_Client_Common/LoginPackets.h"
 #include "Server_Client_Common/Net.h"
-#include "Server_Client_Common/PrimeNumbers.h"
 #include "Statistics.h"
 #include "System/XmlSaver.h"
 
+#include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <utility>
 
@@ -28,7 +31,6 @@ CControlLobby::CControlLobby( CClients *_pClients, CNet *_pNet, const std::strin
 	REGISTER_PACKET_PROCESSOR( &CControlLobby::ProcessForgottenPasswordPacket );
 	pClients = _pClients;
 	pNet = _pNet;
-	pPrime = new CPrimeNumbers();
 	szCfgFile = _szCfgFile;
 
 	ReloadConfig();
@@ -52,191 +54,149 @@ void CControlLobby::ReloadConfig()
 
 bool CControlLobby::ProcessNewClient( CNetNewClient *pPacket )
 {
-	connecting.insert( pPacket->nClientID );
-
-	const int nPrimes = pPrime->GetNNumbers();
-	const int64_t nPrimeNumber1 = pPrime->GetPrime( rand() % nPrimes );
-	const int64_t nPrimeNumber2 = pPrime->GetPrime( rand() % nPrimes );
-
-	const int64_t nAskedNumber = nPrimeNumber1 * nPrimeNumber2;
-	askedNumbers[pPacket->nClientID] = nAskedNumber;
-
-	CCheckConnectPacket *pCheckPacket = new CCheckConnectPacket( nAskedNumber );
-	pCheckPacket->nClientID = pPacket->nClientID;
-
-	PushPacket( pCheckPacket );
-
+	const int client = pPacket->nClientID;
+	auto token = NPassword::Token();
+	if ( token.empty() )
+	{
+		pNet->Kick( client );
+		return true;
+	}
+	connecting[client] = GetLongTickCount();
+	tokens[client] = token;
+	auto *request = new CCheckConnectPacket( pClients->GetLoginRealm() );
+	request->nClientID = client;
+	request->registrationToken = token;
+	PushPacket( request );
 	return true;
 }
 
-bool CControlLobby::ProcessCheckConnectAnswer( CCheckConnectAnswerPacket *pPacket )
+void CControlLobby::Reject( int client )
 {
-	if ( connecting.find( pPacket->nClientID ) == connecting.end() )
+	auto *response =
+			new CConnectServerPacket( CConnectServerPacket::ECS_FAILED, CConnectServerPacket::ERR_WRONG_PASSWORD );
+	response->nClientID = client;
+	PushPacket( response );
+}
+
+bool CControlLobby::ProcessCheckConnectAnswer( CCheckConnectAnswerPacket *packet )
+{
+	const int client = packet->nClientID;
+	if ( !tokens.erase( client ) )
 	{
-		pNet->Kick( pPacket->nClientID );
-		connecting.erase( pPacket->nClientID );
-		askedNumbers.erase( pPacket->nClientID );
 		return true;
 	}
-
-	if ( !pPrime->IsPrime( pPacket->nPrime1 ) || !pPrime->IsPrime( pPacket->nPrime2 ) ||
-	     (int64_t)pPacket->nPrime1 * (int64_t)pPacket->nPrime2 != askedNumbers[pPacket->nClientID] )
+	const bool registration = packet->eConnectType == CCheckConnectAnswerPacket::ECT_REGISTER;
+	const auto &nick = packet->szNick;
+	auto valid = []( const std::string &text, size_t limit )
 	{
-		pNet->Kick( pPacket->nClientID );
-		connecting.erase( pPacket->nClientID );
-		askedNumbers.erase( pPacket->nClientID );
+		return text.size() <= limit &&
+		       std::none_of( text.begin(), text.end(), []( unsigned char c ) { return c < 32 || c == 127; } );
+	};
+	const auto now = GetLongTickCount();
+	if ( now >= resetTime )
+	{
+		resetTime = now + 60000;
+		attempts.clear();
+		total = 0;
+	}
+	if ( ( !registration && packet->eConnectType != CCheckConnectAnswerPacket::ECT_LOGIN ) || nick.empty() ||
+	     !valid( nick, 64 ) || packet->clientSecret.size() != 43 ||
+	     packet->clientSecret.find_first_not_of( "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+/" ) !=
+	         std::string::npos ||
+	     ( registration &&
+	       ( packet->szCDKey.empty() || !valid( packet->szCDKey, 96 ) || !valid( packet->szEmail, 254 ) ) ) ||
+	     jobs.size() >= 2 || total >= 120 || ++attempts["ip/" + pNet->GetIP( client )] > 20 ||
+	     ++attempts["account/" + nick] > 6 )
+	{
+		Reject( client );
 		return true;
 	}
-
-	if ( pClients->IsCriticalBusy() )
+	++total;
+	std::string verifier;
+	const bool found = !registration && pClients->GetVerifier( nick, &verifier );
+	SLogin job{ client, ++serial, nick, packet->szCDKey, packet->szEmail, registration, {} };
+	// Missing accounts also consume one KDF invocation. Never send a verifier to a client.
+	try
 	{
-		pClients->RecalcDBOverload();
-		CConnectServerPacket *pAnswerPacket =
-				new CConnectServerPacket( CConnectServerPacket::ECS_FAILED, CConnectServerPacket::ERR_CRITICAL_BUSY );
-		pAnswerPacket->nClientID = pPacket->nClientID;
-		PushPacket( pAnswerPacket );
-		connecting.erase( pPacket->nClientID );
-		askedNumbers.erase( pPacket->nClientID );
-		return true;
+		job.result = std::async( std::launch::async,
+		                         [password = std::move( packet->clientSecret ), verifier, found, registration]()
+		                         {
+															 if ( found )
+															 {
+																 return NPassword::Verify( password, verifier ) ? verifier : std::string();
+															 }
+															 auto hash = NPassword::Hash( password );
+															 return registration ? hash : std::string();
+														 } );
+		pending[client] = job.serial;
+		jobs.push_back( std::move( job ) );
 	}
-
-	// rude nick?
-	if ( pClients->IsBadNick( pPacket->szNick ) )
+	catch ( const std::exception & )
 	{
-		CConnectServerPacket *pAnswerPacket =
-				new CConnectServerPacket( CConnectServerPacket::ECS_FAILED, CConnectServerPacket::ERR_BAD_NICK );
-		pAnswerPacket->nClientID = pPacket->nClientID;
-
-		PushPacket( pAnswerPacket );
-		connecting.erase( pPacket->nClientID );
-		askedNumbers.erase( pPacket->nClientID );
-		return true;
+		pending.erase( client );
+		Reject( client );
 	}
+	return true;
+}
 
-	// nick isn't registered, trying to login?
-	if ( pPacket->eConnectType == CCheckConnectAnswerPacket::ECT_LOGIN && !pClients->IsNickRegistered( pPacket->szNick ) )
+bool CControlLobby::Segment()
+{
+	for ( auto it = connecting.begin(); it != connecting.end(); )
 	{
-		CConnectServerPacket *pAnswerPacket =
-				new CConnectServerPacket( CConnectServerPacket::ECS_FAILED, CConnectServerPacket::ERR_NOT_REGISTERED );
-		pAnswerPacket->nClientID = pPacket->nClientID;
-
-		PushPacket( pAnswerPacket );
-		connecting.erase( pPacket->nClientID );
-		askedNumbers.erase( pPacket->nClientID );
-		return true;
-	}
-
-	const std::string szCDKey = pPacket->eConnectType == CCheckConnectAnswerPacket::ECT_REGISTER
-	                                ? pPacket->szCDKey
-	                                : pClients->GetCDKey( pPacket->szNick );
-
-	// already online?
-	if ( pClients->IsOnLine( pPacket->szNick ) || pClients->IsCDKeyOnline( szCDKey ) )
-	{
-		CConnectServerPacket *pAnswerPacket =
-				new CConnectServerPacket( CConnectServerPacket::ECS_FAILED, CConnectServerPacket::ERR_ALREADY_ONLINE );
-		pAnswerPacket->nClientID = pPacket->nClientID;
-
-		PushPacket( pAnswerPacket );
-		connecting.erase( pPacket->nClientID );
-		askedNumbers.erase( pPacket->nClientID );
-		return true;
-	}
-
-	// not correct cdkey?
-	if ( pPacket->eConnectType == CCheckConnectAnswerPacket::ECT_REGISTER &&
-	     !pClients->IsCorrectCDKey( pPacket->szCDKey ) && bCheckCDKeyIsValid )
-	{
-		CConnectServerPacket *pAnswerPacket =
-				new CConnectServerPacket( CConnectServerPacket::ECS_FAILED, CConnectServerPacket::ERR_WRONG_CD_KEY );
-		pAnswerPacket->nClientID = pPacket->nClientID;
-
-		PushPacket( pAnswerPacket );
-		connecting.erase( pPacket->nClientID );
-		askedNumbers.erase( pPacket->nClientID );
-		return true;
-	}
-
-	// banned nick?
-	if ( pClients->IsBannedNick( pPacket->szNick ) )
-	{
-		CConnectServerPacket *pAnswerPacket =
-				new CConnectServerPacket( CConnectServerPacket::ECS_FAILED, CConnectServerPacket::ERR_BANNED_NICK );
-		pAnswerPacket->nClientID = pPacket->nClientID;
-
-		PushPacket( pAnswerPacket );
-		connecting.erase( pPacket->nClientID );
-		askedNumbers.erase( pPacket->nClientID );
-		return true;
-	}
-
-	// nick is already registered, trying to register?
-	if ( pPacket->eConnectType == CCheckConnectAnswerPacket::ECT_REGISTER &&
-	     pClients->IsNickRegistered( pPacket->szNick ) )
-	{
-		CConnectServerPacket *pAnswerPacket =
-				new CConnectServerPacket( CConnectServerPacket::ECS_FAILED, CConnectServerPacket::ERR_ALREADY_REGISTERED );
-		pAnswerPacket->nClientID = pPacket->nClientID;
-
-		PushPacket( pAnswerPacket );
-		connecting.erase( pPacket->nClientID );
-		askedNumbers.erase( pPacket->nClientID );
-		return true;
-	}
-
-	// banned cdkey?
-	if ( szCDKey != "" && pClients->IsBannedCDKey( szCDKey ) )
-	{
-		CConnectServerPacket *pAnswerPacket =
-				new CConnectServerPacket( CConnectServerPacket::ECS_FAILED, CConnectServerPacket::ERR_BANNED_CDKEY );
-		pAnswerPacket->nClientID = pPacket->nClientID;
-
-		PushPacket( pAnswerPacket );
-		connecting.erase( pPacket->nClientID );
-		askedNumbers.erase( pPacket->nClientID );
-		return true;
-	}
-
-	// wrong password?
-	if ( pPacket->eConnectType == CCheckConnectAnswerPacket::ECT_LOGIN )
-	{
-		const std::string szStr = pClients->GetPassword( pPacket->szNick );
-		if ( szStr != pPacket->szPassword )
+		if ( GetLongTickCount() - it->second > 20000 )
 		{
-			CConnectServerPacket *pAnswerPacket =
-					new CConnectServerPacket( CConnectServerPacket::ECS_FAILED, CConnectServerPacket::ERR_WRONG_PASSWORD );
-			pAnswerPacket->nClientID = pPacket->nClientID;
-
-			PushPacket( pAnswerPacket );
-			connecting.erase( pPacket->nClientID );
-			askedNumbers.erase( pPacket->nClientID );
-			return true;
+			pending.erase( it->first );
+			tokens.erase( it->first );
+			pNet->Kick( it->first );
+			it = connecting.erase( it );
+		}
+		else
+		{
+			++it;
 		}
 	}
-
-	if ( pPacket->eConnectType == CCheckConnectAnswerPacket::ECT_REGISTER )
+	for ( auto it = jobs.begin(); it != jobs.end(); )
 	{
-		pClients->Register( pPacket->szNick, pPacket->szPassword, pPacket->szCDKey, pPacket->szEmail );
+		if ( it->result.wait_for( std::chrono::seconds( 0 ) ) != std::future_status::ready )
+		{
+			++it;
+			continue;
+		}
+		SLogin job = std::move( *it );
+		it = jobs.erase( it );
+		const int client = job.client;
+		const auto active = pending.find( client );
+		if ( active == pending.end() || active->second != job.serial )
+		{
+			continue;
+		}
+		pending.erase( active );
+		std::string hash;
+		try
+		{
+			hash = job.result.get();
+		}
+		catch ( const std::exception & )
+		{
+			Reject( client );
+			continue;
+		}
+		std::string current;
+		if ( hash.empty() || pClients->IsOnLine( job.nick ) ||
+		     ( job.registration ? !pClients->Register( job.nick, hash, job.key, job.email, bCheckCDKeyIsValid )
+		                        : ( !pClients->GetVerifier( job.nick, &current ) || current != hash ) ) ||
+		     !pClients->SetOnLine( job.nick, client ) )
+		{
+			Reject( client );
+			continue;
+		}
+		connecting.erase( client );
+		auto *response = new CConnectServerPacket( CConnectServerPacket::ECS_SUCCESS, CConnectServerPacket::ERR_UNKNOWN );
+		response->nClientID = client;
+		PushPacket( response );
+		PushPacket( new CMyIDPacket( client ) );
+		NStatistics::GetGlobal( "TotalLogins" )->Add( 1.0f );
 	}
-
-	pClients->SetOnLine( pPacket->szNick, pPacket->nClientID );
-
-	CConnectServerPacket *pAnswerPacket =
-			new CConnectServerPacket( CConnectServerPacket::ECS_SUCCESS, CConnectServerPacket::ERR_UNKNOWN );
-	pAnswerPacket->nClientID = pPacket->nClientID;
-	PushPacket( pAnswerPacket );
-
-	CMyIDPacket *pClientIDPacket = new CMyIDPacket( pPacket->nClientID );
-	PushPacket( pClientIDPacket );
-
-	connecting.erase( pPacket->nClientID );
-	askedNumbers.erase( pPacket->nClientID );
-
-#ifndef CONSOLE_LOG_SILENCE
-	WriteMSG( "new client %s\n", pPacket->szNick );
-#endif
-	NStatistics::GetGlobal( "TotalLogins" )->Add( 1.0f );
-
 	return true;
 }
 
@@ -246,19 +206,24 @@ bool CControlLobby::ProcessRemoveClient( CNetRemoveClient *pNetRemoveClient )
 	if ( pClients->GetNick( pNetRemoveClient->nClientID, &szNick ) )
 	{
 #ifndef CONSOLE_LOG_SILENCE
-		WriteMSG( "client %s removed\n", szNick );
+		WriteMSG( "client %s removed\n", szNick.c_str() );
 #endif
 	}
 
 	pClients->SetOffLine( pNetRemoveClient->nClientID );
 	connecting.erase( pNetRemoveClient->nClientID );
-	askedNumbers.erase( pNetRemoveClient->nClientID );
+	pending.erase( pNetRemoveClient->nClientID );
+	tokens.erase( pNetRemoveClient->nClientID );
 
 	return false;
 }
 
 bool CControlLobby::ProcessCommonClientStatePacket( CCommonClientStatePacket *pPacket )
 {
+	if ( pPacket->eState != ES_ONLINE && pPacket->eState != ES_AWAY && pPacket->eState != ES_INGAME )
+	{
+		return true;
+	}
 	SCommonClientInfo clientInfo;
 	if ( pClients->GetCommonClientInfo( pPacket->nClientID, &clientInfo ) )
 	{
@@ -272,20 +237,44 @@ bool CControlLobby::ProcessCommonClientStatePacket( CCommonClientStatePacket *pP
 bool CControlLobby::ProcessNewConnectingClient( CNewGameConnectingClient *pPacket )
 {
 	const int nClientID = pPacket->nClientID;
-	pClients->SetGameConnectInfo(
-			pPacket->nServerID, pPacket->nConnection, pNet->GetIP( nClientID ), pNet->GetPort( nClientID ) );
-
-	CPtr<CGameConnectingClientAccepted> pAnswerPacket =
-			new CGameConnectingClientAccepted( pPacket->nServerID, pPacket->nConnection );
-	PushPacket( pAnswerPacket );
-
-	connecting.erase( pPacket->nClientID );
+	// The driver supplies the authenticated owner. The single-use token was
+	// delivered only to the separate DTLS socket whose address we advertise.
+	if ( nClientID != pPacket->nServerID || pPacket->registrationToken.size() != 43 ||
+	     ( pPacket->nConnection != 0 && !pClients->SameRoom( nClientID, pPacket->nConnection ) ) )
+	{
+		return true;
+	}
+	const auto token = std::find_if(
+			tokens.begin(), tokens.end(), [&]( const auto &entry ) { return entry.second == pPacket->registrationToken; } );
+	if ( token == tokens.end() )
+	{
+		return true;
+	}
+	const int probe = token->first;
+	tokens.erase( token );
+	const auto start = connecting.find( probe );
+	if ( start == connecting.end() || GetLongTickCount() - start->second > 20000 )
+	{
+		return true;
+	}
+	const std::string ip = pNet->GetIP( probe );
+	const int port = pNet->GetPort( probe );
+	if ( ip.empty() || port <= 0 )
+	{
+		return true;
+	}
+	pClients->SetGameConnectInfo( nClientID, pPacket->nConnection, ip, port );
+	PushPacket( new CGameConnectingClientAccepted( nClientID, pPacket->nConnection ) );
 
 	return true;
 }
 
 bool CControlLobby::ProcessDirectClientPacket( CDirectPacketToClient *pPacket )
 {
+	if ( !pPacket->pPacket || !pClients->SameRoom( pPacket->nClientID, pPacket->nClient ) )
+	{
+		return true;
+	}
 	std::swap( pPacket->nClient, pPacket->nClientID );
 	PushPacket( pPacket );
 
@@ -294,6 +283,10 @@ bool CControlLobby::ProcessDirectClientPacket( CDirectPacketToClient *pPacket )
 
 bool CControlLobby::ProcessThroughServerGamePacket( CThroughServerGamePacket *pPacket )
 {
+	if ( !pPacket->pGamePacket || !pClients->SameRoom( pPacket->nClientID, pPacket->nClient ) )
+	{
+		return true;
+	}
 	std::swap( pPacket->nClient, pPacket->nClientID );
 	PushPacket( pPacket );
 
@@ -309,27 +302,8 @@ bool CControlLobby::ProcessPingPacket( CPingPacket *pPacket )
 
 bool CControlLobby::ProcessForgottenPasswordPacket( CForgottenPasswordPacket *pPacket )
 {
-	if ( !pClients->IsNickRegistered( pPacket->szNick ) )
-	{
-		CPtr<CForgottenPasswordAnswerPacket> pAnswerPacket =
-				new CForgottenPasswordAnswerPacket( pPacket->nClientID, CForgottenPasswordAnswerPacket::NICK_NOT_REGISTERED );
-		PushPacket( pAnswerPacket );
-		return true;
-	}
-	std::string szEmail = pClients->GetEmail( pPacket->szNick );
-
-	if ( pPacket->szEMail != szEmail )
-	{
-		CPtr<CForgottenPasswordAnswerPacket> pAnswerPacket =
-				new CForgottenPasswordAnswerPacket( pPacket->nClientID, CForgottenPasswordAnswerPacket::INVALID_EMAIL );
-		PushPacket( pAnswerPacket );
-		return true;
-	}
-
-	// TODO: implement the procedure
-
-	CPtr<CForgottenPasswordAnswerPacket> pAnswerPacket = new CForgottenPasswordAnswerPacket(
-			pPacket->nClientID, CForgottenPasswordAnswerPacket::SORRY_SERVICE_IS_NOT_IMPLEMENTED_YET );
-	PushPacket( pAnswerPacket );
+	// No recovery address has been verified. Give the same response for every request.
+	PushPacket( new CForgottenPasswordAnswerPacket(
+			pPacket->nClientID, CForgottenPasswordAnswerPacket::SORRY_SERVICE_IS_NOT_IMPLEMENTED_YET ) );
 	return true;
 }

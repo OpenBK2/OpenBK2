@@ -257,6 +257,10 @@ private:
 			{
 				Add( 2, &nSize );
 			}
+			if ( !AllowAllocation( nSize, sizeof( T ) ) )
+			{
+				return;
+			}
 			data.resize( nSize );
 		}
 		else
@@ -278,6 +282,10 @@ private:
 		if ( IsReading() )
 		{
 			data.clear();
+			if ( !AllowAllocation( nSize, sizeof( T ), 1, true ) )
+			{
+				return;
+			}
 			data.resize( nSize );
 		}
 		if ( nSize > 0 )
@@ -306,9 +314,17 @@ private:
 			{
 				int nBuckets;
 				Add( 4, &nBuckets );
+				if ( !AllowAllocation( nBuckets, sizeof( void * ) ) )
+				{
+					return;
+				}
 				data.rehash( nBuckets );
 			}
 			std::vector<T1> indices;
+			if ( !AllowAllocation( nSize, sizeof( T1 ) + sizeof( T2 ) ) )
+			{
+				return;
+			}
 			indices.resize( nSize );
 			for ( i = 0; i < nSize; ++i )
 			{
@@ -384,6 +400,10 @@ private:
 				// bucket layout is irrelevant because iteration comes from the list.
 				int nBuckets;
 				Add( 4, &nBuckets );
+			}
+			if ( !AllowAllocation( nSize, sizeof( T1 ) + sizeof( T2 ) ) )
+			{
+				return;
 			}
 			data.reserve( nSize );
 
@@ -497,6 +517,10 @@ private:
 		Add( 2, &nYSize );
 		if ( IsReading() )
 		{
+			if ( !AllowAllocation( nXSize, sizeof( T ), nYSize ) )
+			{
+				return;
+			}
 			a.SetSizes( nXSize, nYSize );
 		}
 		for ( int i = 0; i < nXSize * nYSize; i++ )
@@ -513,12 +537,23 @@ private:
 		Add( 2, &nYSize );
 		if ( IsReading() )
 		{
+			if ( !AllowAllocation( nXSize, sizeof( T ), nYSize ) )
+			{
+				return;
+			}
 			a.SetSizes( nXSize, nYSize );
 		}
 		if ( nXSize * nYSize > 0 )
 		{
 			DataChunk( 3, &a[0][0], sizeof( T ) * nXSize * nYSize, 1 );
 		}
+	}
+
+	// Network readers validate counts before any container allocation. File
+	// readers retain their existing formats and limits.
+	virtual bool AllowAllocation( int count, size_t width, int rows = 1, bool exactBytes = false )
+	{
+		return true;
 	}
 
 	virtual bool StartChunk( const chunk_id idChunk, int nChunkNumber ) = 0;
@@ -607,6 +642,10 @@ public:
 		}
 		if ( IsReading() )
 		{
+			if ( !AllowAllocation( nSize, 1, 1, true ) )
+			{
+				return;
+			}
 			pStr->SetSize( nSize );
 		}
 		DataChunk( 1, pStr->GetBufferForWrite(), nSize, 1 );
@@ -745,6 +784,10 @@ public:
 				Add( 2, &nSize );
 			}
 			data.clear();
+			if ( !AllowAllocation( nSize, sizeof( T1 ) + 2 * sizeof( void * ) ) )
+			{
+				return;
+			}
 			data.insert( data.begin(), nSize, T1() );
 		}
 		else

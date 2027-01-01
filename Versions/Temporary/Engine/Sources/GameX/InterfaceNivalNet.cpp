@@ -25,7 +25,7 @@
 #include <boost/uuid/uuid_generators.hpp>
 #include <boost/uuid/uuid_io.hpp>
 
-const int nMIN_PASSWORD = 4;
+const int nMIN_PASSWORD = 12;
 const int nMIN_USERNAME = 4;
 
 // CInterfaceNivalNet

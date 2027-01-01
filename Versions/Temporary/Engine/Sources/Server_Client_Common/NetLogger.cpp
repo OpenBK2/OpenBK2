@@ -1,7 +1,7 @@
 #include "stdafx.h"
 
-#include "LogSaver.h"
 #include "NetLogger.h"
+#include "NetPacket.h"
 #include "port/time.h"
 #include "System/FilePath.h"
 #include "System/FileUtils.h"
@@ -24,7 +24,8 @@ void CNetLogger::OpenLogFile( const std::string &szNick )
 	std::string szFullName;
 	NFile::GetFullName( &szFullName, "..\\Logs\\" );
 	NFile::CreatePath( szFullName.c_str() );
-	szFullName += szNick + ".log";
+	// Never construct a filesystem path from a player name.
+	szFullName += "network.log";
 
 	logs[szNick] = fopen( szFullName.c_str(), "a" );
 	if ( logs[szNick] == 0 )
@@ -116,33 +117,8 @@ CNetLogger *GetNetLogger()
 	return pLogger;
 }
 
-static IBinSaver *pLogSaver = 0;
-static std::string *pszLogStr = 0;
-
-static struct SLogSaverLife
-{
-	SLogSaverLife()
-	{
-		pszLogStr = new std::string;
-		pLogSaver = CreateLogSaver( pszLogStr );
-	}
-
-	~SLogSaverLife()
-	{
-		delete pLogSaver;
-		delete pszLogStr;
-	}
-} logSaverLife;
-
 const char *GetPacketInfo( CNetPacket *pPacket )
 {
-#ifndef _DONT_LOG_PACKETS
-	CPtr<CNetPacket> pNetPacket = pPacket;
-	*pszLogStr = "";
-	pLogSaver->Add( 1, &pNetPacket );
-
-	return pszLogStr->c_str();
-#else
-	return "";
-#endif
+	// Packet fields can include account, room and session secrets in any build.
+	return pPacket ? typeid( *pPacket ).name() : "null";
 }

@@ -2,29 +2,47 @@
 
 #include "Server_Client_Common/PacketProcessor.h"
 
+#include <cstdint>
+#include <future>
+#include <list>
+#include <map>
+#include <string>
+
 class CControlLobby : public CPacketProcessor
 {
 	OBJECT_NOCOPY_METHODS( CControlLobby )
 
-	CPtr<class CPrimeNumbers> pPrime;
 	CPtr<class CClients> pClients;
 	CPtr<class CNet> pNet;
 
 	std::string szCfgFile;
-	bool bCheckCDKeyIsValid;
+	bool bCheckCDKeyIsValid = true;
 
-	std::unordered_set<int> connecting;
-	std::unordered_map<int, int64_t> askedNumbers;
+	struct SLogin
+	{
+		int client;
+		uint64_t serial;
+		std::string nick, key, email;
+		bool registration;
+		std::future<std::string> result;
+	};
+
+	// Only the KDF runs on a worker. Client state and SQL stay on the lobby thread.
+	std::list<SLogin> jobs;
+	std::map<int, uint64_t> connecting, pending;
+	std::map<int, std::string> tokens;
+	std::map<std::string, unsigned> attempts;
+	uint64_t resetTime = 0;
+	uint64_t serial = 0;
+	unsigned total = 0;
+	void Reject( int client );
 
 public:
 	CControlLobby() {}
 
 	CControlLobby( class CClients *pClients, class CNet *pNet, const std::string &szCfgFile );
 
-	bool Segment() override
-	{
-		return true;
-	}
+	bool Segment() override;
 
 	void ReloadConfig() override;
 	//
